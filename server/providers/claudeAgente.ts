@@ -1,0 +1,91 @@
+/**
+ * Chamada ao Claude para o agente v2, pelo SDK oficial: streaming (respostas longas), pesquisa nas fontes oficiais
+ * (web_search e web_fetch restritas aos domínios da especificação, item 4.3) e retomada das pausas da pesquisa
+ * (stop_reason "pause_turn"). Devolve o texto final, que deve ser o JSON pedido.
+ */
+import Anthropic from '@anthropic-ai/sdk';
+import { DOMINIOS_PESQUISA } from '../../shared/agente';
+import { PROVIDER_TIMEOUT_MS } from '../config';
+import { redigirSegredos } from '../sanitize';
+import { ProviderError, type ParteEntrada } from './types';
+
+export interface ChamadaClaude {
+  apiKey: string;
+  model: string;
+  system: string;
+  partes: ParteEntrada[];
+  /** Pesquisa na web oficial: máximo de buscas e de páginas abertas. 0 = sem pesquisa. */
+  buscas: number;
+  paginas: number;
+  signal?: AbortSignal;
+  /** Avisa o progresso da pesquisa (para a tela). */
+  aoPesquisar?: (descricao: string) => void;
+}
+
+/** Haiku usa as versões básicas das ferramentas; os demais modelos atuais, as com filtragem dinâmica. */
+function ferramentas(model: string, buscas: number, paginas: number) {
+  if (buscas <= 0 && paginas <= 0) return undefined;
+  const basico = /haiku/.test(model);
+  return [
+    { type: basico ? 'web_search_20250305' : 'web_search_20260209', name: 'web_search', max_uses: buscas, allowed_domains: DOMINIOS_PESQUISA },
+    { type: basico ? 'web_fetch_20250910' : 'web_fetch_20260209', name: 'web_fetch', max_uses: paginas, allowed_domains: DOMINIOS_PESQUISA },
+  ] as unknown as Anthropic.Messages.ToolUnion[];
+}
+
+function conteudo(partes: ParteEntrada[]): Anthropic.Messages.ContentBlockParam[] {
+  return partes.map((p) =>
+    p.kind === 'text'
+      ? { type: 'text' as const, text: p.text }
+      : { type: 'document' as const, source: { type: 'base64' as const, media_type: 'application/pdf' as const, data: p.base64 }, title: p.name },
+  );
+}
+
+function erroAmigavel(e: unknown): ProviderError {
+  if (e instanceof Anthropic.APIUserAbortError) return new ProviderError('Análise cancelada pelo usuário.', 499, false);
+  if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return new ProviderError('Claude: chave de API inválida ou sem acesso ao modelo escolhido.', 401, false);
+  if (e instanceof Anthropic.NotFoundError) return new ProviderError('Claude: modelo não encontrado. Escolha outro nível nas configurações.', 404, false);
+  if (e instanceof Anthropic.RateLimitError) return new ProviderError('Claude: limite de uso excedido. Aguarde alguns minutos.', 429, false);
+  if (e instanceof Anthropic.BadRequestError) return new ProviderError(`Claude: requisição recusada (${redigirSegredos(e.message).slice(0, 240)}).`, 400, false);
+  if (e instanceof Anthropic.APIConnectionTimeoutError) return new ProviderError('Claude: tempo limite excedido.', 504, false);
+  if (e instanceof Anthropic.APIError) return new ProviderError(`Claude: serviço indisponível (HTTP ${e.status ?? '?'}).`, 502, false);
+  return new ProviderError('Claude: falha de rede ao contatar o provedor.', 502, false);
+}
+
+export async function chamarClaude(c: ChamadaClaude): Promise<{ texto: string; pesquisas: number }> {
+  const client = new Anthropic({ apiKey: c.apiKey, timeout: PROVIDER_TIMEOUT_MS, maxRetries: 2 });
+  const tools = ferramentas(c.model, c.buscas, c.paginas);
+  const messages: Anthropic.Messages.MessageParam[] = [{ role: 'user', content: conteudo(c.partes) }];
+  let pesquisas = 0;
+  // o sistema é estável entre as análises: fica em cache
+  const system: Anthropic.Messages.TextBlockParam[] = [{ type: 'text', text: c.system, cache_control: { type: 'ephemeral' } }];
+  for (let volta = 0; volta < 8; volta++) {
+    let msg: Anthropic.Messages.Message;
+    try {
+      const stream = client.messages.stream({ model: c.model, max_tokens: 64000, system, messages, ...(tools ? { tools } : {}) }, { signal: c.signal });
+      stream.on('contentBlock', (b) => {
+        if (b.type === 'server_tool_use') {
+          pesquisas++;
+          const inp = b.input as { query?: string; url?: string };
+          c.aoPesquisar?.(inp.query ? `pesquisando "${String(inp.query).slice(0, 80)}"` : inp.url ? `lendo ${String(inp.url).slice(0, 90)}` : 'pesquisando');
+        }
+      });
+      msg = await stream.finalMessage();
+    } catch (e) {
+      throw erroAmigavel(e);
+    }
+    if (msg.stop_reason === 'pause_turn') {
+      // a pesquisa pausou: devolve o turno ao servidor para continuar
+      messages.push({ role: 'assistant', content: msg.content });
+      continue;
+    }
+    if (msg.stop_reason === 'refusal') throw new ProviderError('Claude: o modelo recusou a solicitação. Tente outro nível.', 502, false);
+    if (msg.stop_reason === 'max_tokens') throw new ProviderError('Claude: resposta truncada por limite de tokens. Reduza o volume de peças.', 502, false);
+    const texto = msg.content
+      .filter((b): b is Anthropic.Messages.TextBlock => b.type === 'text')
+      .map((b) => b.text)
+      .join('');
+    if (!texto.trim()) throw new ProviderError(`Claude: resposta sem conteúdo (${msg.stop_reason ?? 'desconhecido'}).`, 502, false);
+    return { texto, pesquisas };
+  }
+  throw new ProviderError('Claude: a pesquisa não terminou (pausas demais).', 504, false);
+}

@@ -44,7 +44,7 @@ gcloud run deploy "$SERVICE" \
   --max-instances 2 \
   --cpu 1 --memory 1Gi \
   --concurrency 10 \
-  --timeout 300 \
+  --timeout 3600 \
   --set-secrets SESSION_SECRET=session-secret:latest,ADMIN_PASSWORD=admin-password:latest \
   --set-env-vars NODE_ENV=production,STORE=firestore,ADMIN_EMAIL="$ADMIN_EMAIL"
 

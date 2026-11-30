@@ -19,16 +19,13 @@ interface DocumentUploadSectionProps {
   onUpdateFile: (id: string, patch: Partial<UploadedFileItem>) => void;
   notes: string;
   setNotes: (val: string) => void;
-  appealType: string;
-  setAppealType: (val: string) => void;
   onAnalyze: () => void;
   isAnalyzing: boolean;
   onLoadSample: () => void;
   onError: (msg: string) => void;
   stageMessage: string;
-  motor: { nome: string; pronto: boolean };
+  motor: { nome: string; pronto: boolean; pesquisa: boolean };
   onConfigurar: () => void;
-  prazoForm: React.ReactNode;
   canAnalyze: boolean;
   pendencias: string[];
   casos: CasoResumo[];
@@ -45,7 +42,7 @@ const PAPEIS = [
   { v: 'acordao_embargos' as const, r: 'Acórdão (ED)' },
   { v: 'recurso_especial' as const, r: 'Recurso especial' },
   { v: 'recurso_extraordinario' as const, r: 'Recurso extraord.' },
-  { v: 'guia_preparo' as const, r: 'Guia de custas' },
+  { v: 'contrarrazoes' as const, r: 'Contrarrazões' },
   { v: 'outro' as const, r: 'Outro documento' },
 ];
 
@@ -57,8 +54,6 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
   onUpdateFile,
   notes,
   setNotes,
-  appealType,
-  setAppealType,
   onAnalyze,
   isAnalyzing,
   onLoadSample,
@@ -66,7 +61,6 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
   stageMessage,
   motor,
   onConfigurar,
-  prazoForm,
   canAnalyze,
   pendencias,
   casos,
@@ -233,8 +227,8 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
     { papel: 'acordao', titulo: 'Acórdão recorrido', dica: 'O acórdão que julgou a apelação ou o agravo.', exigencia: 'obrigatória', arquivos: lista('acordao'), multiplo: false },
     { papel: 'acordao_embargos', titulo: 'Acórdão dos embargos de declaração', dica: 'Se houve embargos. Acórdão que acolhe ou rejeita embargos é reconhecido pelo texto.', exigencia: 'se houver', arquivos: lista('acordao_embargos'), multiplo: false },
     { papel: 'recurso_especial', titulo: 'Recursos', dica: 'Especial e extraordinário, juntos ou separados; o tipo vem do nome do arquivo.', exigencia: 'obrigatória', arquivos: lista('recurso_especial', 'recurso_extraordinario'), multiplo: true },
-    { papel: 'guia_preparo', titulo: 'Guias de custas e comprovantes', dica: 'Nomes com preparo, custas, guia ou pagamento entram aqui sozinhos.', exigencia: 'se houver', arquivos: lista('guia_preparo'), multiplo: true },
-    { papel: 'outro', titulo: 'Outros documentos', dica: 'Decisão de gratuidade, procuração, contrarrazões ou outra peça útil.', exigencia: 'opcional', arquivos: lista('outro'), multiplo: true },
+    { papel: 'contrarrazoes', titulo: 'Contrarrazões', dica: 'As preliminares de inadmissibilidade do recorrido são respondidas uma a uma.', exigencia: 'se houver', arquivos: lista('contrarrazoes'), multiplo: true },
+    { papel: 'outro', titulo: 'Outros documentos', dica: 'Peça útil ao exame (ex.: decisão monocrática recorrida, acórdão paradigma).', exigencia: 'opcional', arquivos: lista('outro', 'guia_preparo'), multiplo: true },
   ];
 
   const anexar = (papel: UploadedFileItem['role'], multiplo: boolean, titulo: string) => (
@@ -260,7 +254,7 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_21rem]">
         <div className="min-w-0">
           <h1 className="font-serif text-[32px] font-semibold leading-[1.1] tracking-[-0.015em] text-tinta">Novo exame</h1>
-          <p className="mt-2 max-w-xl text-[15px] text-tinta-2">Anexe o acórdão recorrido, os recursos e, se houver, as guias de custas. O texto dos PDFs é lido aqui no navegador antes de qualquer envio.</p>
+          <p className="mt-2 max-w-xl text-[15px] text-tinta-2">Anexe o acórdão recorrido, os recursos e, se houver, o acórdão dos embargos e as contrarrazões. O texto dos PDFs é lido aqui no navegador antes do envio.</p>
 
           <section aria-labelledby="autos-titulo" className="mt-8 overflow-hidden rounded-lg border border-linha bg-folha">
             <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-linha px-5 py-3.5">
@@ -331,7 +325,7 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
                 id="notas"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Ex.: gratuidade deferida em 1º grau; feriado municipal comprovado no mov. 15.2"
+                placeholder="Ex.: o capítulo sobre juros está nas p. 20 a 24 do recurso; há REsp adesivo do autor"
                 rows={3}
                 className={`${campoArea} resize-y`}
               />
@@ -341,22 +335,18 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
 
         <aside className="lg:pt-[5.5rem]">
           <Folha as="div" className="space-y-5 p-5 lg:sticky lg:top-6">
-            {prazoForm}
-
-            <div className="border-t border-linha pt-5">
-              <Rotulo htmlFor="foco">Recursos a examinar</Rotulo>
-              <select id="foco" value={appealType} onChange={(e) => setAppealType(e.target.value)} className={campoSelect}>
-                <option value="auto">Identificar automaticamente</option>
-                <option value="resp">Recurso especial (STJ)</option>
-                <option value="re">Recurso extraordinário (STF)</option>
-                <option value="ambos">Ambos, em conjunto</option>
-              </select>
-            </div>
+            <p className="text-[13px] leading-snug text-tinta-2">
+              O agente examina cabimento, precedentes qualificados e os requisitos de cada capítulo, e um verificador independente confere cada fonte.
+              <span className="mt-1.5 block text-tinta-3">Fora do exame: tempestividade, preparo, gratuidade e representação (outra equipe).</span>
+            </p>
 
             <div className="flex items-baseline justify-between gap-3 border-t border-linha pt-4 text-[13px]">
               <span className="text-tinta-3">
                 Motor: <span className="text-tinta">{motor.nome}</span>
                 {!motor.pronto && <span className="text-atencao">, sem chave</span>}
+                {motor.pronto && !motor.pesquisa && (
+                  <span className="mt-0.5 block text-atencao">Sem pesquisa nas fontes oficiais: só o Claude pesquisa. Súmulas e precedentes ficarão sem confirmação.</span>
+                )}
               </span>
               <button type="button" onClick={onConfigurar} className="font-medium text-toga underline-offset-2 hover:underline">
                 {motor.pronto ? 'Alterar' : 'Configurar'}

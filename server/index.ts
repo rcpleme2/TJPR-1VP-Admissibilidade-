@@ -25,11 +25,14 @@ import { ProviderError } from './providers/types';
 import { listarModelos } from './providers/modelos';
 import { NOME_ZIP_EXTENSAO, ziparPasta } from './zip';
 import { baixarLink, ErroLink } from './baixarLink';
+import { confirmadorBaseStj, executarAgente } from './agente/orquestrar';
+import { AnaliseSchema, VerificacaoSchema, type ResultadoAgente } from '../shared/agente';
+import { checarPorCodigo, consolidar, paginasDoTexto } from '../shared/agenteChecagens';
 import { niveisResolvidos, reserva } from './modelosNivel';
 import { NIVEIS } from '../shared/modelos';
 import { baseStj, configurarBaseStj, statusBaseStj } from './temasStj';
 import { buscarTemas, temaPorNumero } from '../shared/temasStj';
-import { INSTRUCOES_PADRAO } from './prompt';
+import { especificacao } from './agente/especificacao';
 import { redigirSegredos } from './sanitize';
 
 dotenv.config();
@@ -96,18 +99,30 @@ export function createApp(store: Store) {
   app.use('/api/casos', autenticar, rotas.casos);
   app.use('/api/base-precedentes', autenticar, rotas.base);
 
+  // Caso de exemplo no formato do agente v2: as etapas 2 (código) e 4 (consolidação) rodam de verdade sobre ele.
   app.get('/api/sample-case', autenticar, async (_req, res) => {
-    const fixture = JSON.parse(readFileSync(path.resolve(__dirname, IS_PROD ? '../server/fixtures/sample-case.json' : 'fixtures/sample-case.json'), 'utf8')) as ModelOutput;
+    const caso = JSON.parse(readFileSync(path.resolve(__dirname, IS_PROD ? '../server/fixtures/caso-exemplo-v2.json' : 'fixtures/caso-exemplo-v2.json'), 'utf8'));
+    const analise = AnaliseSchema.parse(caso.analise);
+    const verificacao = VerificacaoSchema.parse(caso.verificacao);
+    const docs = caso.documentos.map((d: { id: string; nome: string; papel: string; texto: string }) => ({ id: d.id, nome: d.nome, papel: d.papel, paginas: paginasDoTexto(d.texto) }));
     const base = await baseStj(3000);
-    res.json({
-      success: true,
-      data: enriquecer(fixture, { provedor: 'exemplo', modelo: 'caso-simulado', geradoEm: new Date().toISOString() }, undefined, base ? { base: base.indice, consultadoEm: base.atualizadaEm } : undefined),
-    });
+    const checagens = checarPorCodigo(analise, docs, confirmadorBaseStj(base?.indice));
+    const data: ResultadoAgente = {
+      versao: 2,
+      documentos: docs.map((d: { id: string; nome: string; papel: string }) => ({ id: d.id, nome: d.nome, papel: d.papel })),
+      analise,
+      verificacao,
+      checagens,
+      consolidacao: consolidar(analise, checagens, verificacao),
+      pesquisaWeb: true,
+      meta: { provedor: 'exemplo', modelo: 'caso-simulado', geradoEm: new Date().toISOString() },
+    };
+    res.json({ success: true, data, aviso: caso.aviso });
   });
 
   const limiteModelos = rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Muitas consultas seguidas. Aguarde um minuto.' } });
 
-  app.get('/api/instrucoes-padrao', autenticar, (_req, res) => res.json({ instrucoes: INSTRUCOES_PADRAO }));
+  app.get('/api/instrucoes-padrao', autenticar, (_req, res) => res.json({ instrucoes: especificacao().analista }));
 
   app.post('/api/modelos', autenticar, limiteModelos, async (req: Request, res: Response) => {
     const provider = req.body?.provider;
@@ -203,8 +218,14 @@ export function createApp(store: Store) {
       ip: hashIp(req.ip),
     };
     try {
-      const r = await executarAnalise(dados, apiKey, (mensagem) => enviar({ type: 'stage', mensagem }), abort.signal);
-      enviar({ type: 'result', data: r.data, securityWarnings: r.avisosSeguranca });
+      // o agente leva minutos (duas chamadas, com pesquisa): um sinal periódico mantém a conexão viva
+      const pulso = setInterval(() => enviar({ type: 'ping' }), 20_000);
+      try {
+        const r = await executarAgente(dados, apiKey, (mensagem) => enviar({ type: 'stage', mensagem }), abort.signal);
+        enviar({ type: 'result', data: r.data, securityWarnings: r.avisosSeguranca });
+      } finally {
+        clearInterval(pulso);
+      }
       auditar({ ...meta, ok: true, ms: Date.now() - inicio });
     } catch (err) {
       const msg =
@@ -240,6 +261,7 @@ export function createApp(store: Store) {
 }
 
 async function iniciar() {
+  especificacao(); // falha cedo se o documento do agente estiver ausente ou com marcadores quebrados
   const store = await criarStore();
   await semearAdmin(store, auditar);
   const app = createApp(store);

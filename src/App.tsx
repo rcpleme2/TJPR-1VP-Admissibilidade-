@@ -9,9 +9,10 @@ import { avisosSobrestamento, obterSobrestamento } from '../shared/sobrestamento
 import { ConsultaPrecedentes } from './components/ConsultaPrecedentes';
 import { EngineSettings, nomeMotor } from './components/EngineSettings';
 import { ConfiguracoesModal } from './components/ConfiguracoesModal';
-import { ENTRADAS_VAZIAS, PrazoForm } from './components/PrazoForm';
+import { ENTRADAS_VAZIAS } from './components/PrazoForm';
 import { TechnicalGuideModal } from './components/TechnicalGuideModal';
 import { PDFExportModal } from './components/PDFExportModal';
+import { ResultadoAgenteView } from './components/ResultadoAgenteView';
 import {
   AdmissibilityAnalysisResult,
   ChecklistStatus,
@@ -26,10 +27,11 @@ import { verificarPrazos } from '../shared/prazos';
 import { LIMITES } from '../shared/schema';
 import type { EntradaBase } from '../shared/precedentesBase';
 import { analisar, buscarConfig, buscarInstrucoesPadrao, carregarExemplo, type ConfigServidor } from './lib/api';
-import { baixarMinutaWord } from './lib/exportWord';
+import { baixarMinutaWord, baixarTextoWord } from './lib/exportWord';
 import { apagarDadosLocais, lerChaves, lerConfig, lerInstrucoes, salvarChaves, salvarConfig, salvarInstrucoes, type ConfigMotor } from './lib/storage';
 import { ErroApi, nuvem, type UsuarioNuvem } from './lib/nuvem';
-import type { Caso, CasoResumo, StatusCaso } from '../shared/registro';
+import { comNumero, ehAgente, numeroDe, type Caso, type CasoResumo, type RegistroDados, type StatusCaso } from '../shared/registro';
+import { semMarcadores, type ResultadoAgente } from '../shared/agente';
 import { LoginView } from './components/LoginView';
 import { AlertasSeguranca } from './components/AlertasSeguranca';
 import { nivelDoValor, ROTULO_NIVEL } from '../shared/modelos';
@@ -41,15 +43,15 @@ import { ContaModal } from './components/ContaModal';
 import { Download, Plus, X } from 'lucide-react';
 
 type Aba = 'dashboard' | 'checklist' | 'precedentes';
-const TIMEOUT_CLIENTE_MS = 6 * 60_000;
+/** O agente faz duas chamadas, com pesquisa nas fontes oficiais: pode levar vários minutos. */
+const TIMEOUT_CLIENTE_MS = 45 * 60_000;
 
 export default function App() {
   const [files, setFiles] = useState<UploadedFileItem[]>([]);
   const [notes, setNotes] = useState('');
-  const [appealType, setAppealType] = useState('auto');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [stage, setStage] = useState('');
-  const [analysisResult, setAnalysisResult] = useState<AdmissibilityAnalysisResult | null>(null);
+  const [analysisResult, setAnalysisResult] = useState<RegistroDados | null>(null);
   const [securityWarnings, setSecurityWarnings] = useState<AlertaInjecao[]>([]);
   const [activeTab, setActiveTab] = useState<Aba>('dashboard');
   const [isGuideOpen, setIsGuideOpen] = useState(false);
@@ -63,7 +65,6 @@ export default function App() {
   const [configAberta, setConfigAberta] = useState(false);
   const [instrucoes, setInstrucoes] = useState(lerInstrucoes);
   const [instrucoesPadrao, setInstrucoesPadrao] = useState<string>();
-  const [prazo, setPrazo] = useState<EntradasPrazo>(ENTRADAS_VAZIAS);
   const [baseCustom, setBaseCustom] = useState<EntradaBase[]>([]);
   const abortRef = useRef<AbortController | null>(null);
   const alertaRef = useRef<HTMLDivElement | null>(null);
@@ -81,7 +82,7 @@ export default function App() {
   const statusGravadoRef = useRef<StatusCaso>('em_analise');
   const salvandoRef = useRef(false);
   const pendenteRef = useRef(false);
-  const resultRef = useRef<AdmissibilityAnalysisResult | null>(null);
+  const resultRef = useRef<RegistroDados | null>(null);
   const registroRef = useRef(registro);
   const salvamentoRef = useRef(salvamento);
   resultRef.current = analysisResult;
@@ -201,7 +202,7 @@ export default function App() {
   };
 
   /** Cria o registro a partir de uma análise nova: só os dados extraídos/calculados, nunca os arquivos. */
-  const criarRegistro = async (dados: AdmissibilityAnalysisResult) => {
+  const criarRegistro = async (dados: RegistroDados) => {
     setSalvamento({ estado: 'salvando' });
     try {
       adotarCaso(await nuvem.casos.criar(dados), false);
@@ -247,15 +248,17 @@ export default function App() {
     return () => window.removeEventListener('beforeunload', h);
   }, []);
 
-  // Reverificação automática dos precedentes quando a minuta/checklist/base mudam.
-  const texto = analysisResult
-    ? JSON.stringify([analysisResult.minutaDecisao1VP, analysisResult.checklistSecoes.map((s) => s.itens.map((i) => [i.analiseTecnica, i.fundamentoLegal]))])
-    : '';
+  // Análises no formato anterior (antes do agente): telas e cálculos próprios.
+  const v1 = analysisResult && !ehAgente(analysisResult) ? analysisResult : null;
+  const agente = analysisResult && ehAgente(analysisResult) ? analysisResult : null;
+
+  // Reverificação automática dos precedentes quando a minuta/checklist/base mudam (formato anterior).
+  const texto = v1 ? JSON.stringify([v1.minutaDecisao1VP, v1.checklistSecoes.map((s) => s.itens.map((i) => [i.analiseTecnica, i.fundamentoLegal]))]) : '';
   const precedentesRef = useRef<CitacaoPrecedente[] | undefined>(undefined);
-  precedentesRef.current = analysisResult?.precedentes;
+  precedentesRef.current = v1?.precedentes;
   const reverificar = useCallback(() => {
     setAnalysisResult((prev) =>
-      prev ? { ...prev, precedentes: verificarResultado(prev, { baseCustom, anteriores: precedentesRef.current }) } : prev,
+      prev && !ehAgente(prev) ? { ...prev, precedentes: verificarResultado(prev, { baseCustom, anteriores: precedentesRef.current }) } : prev,
     );
   }, [baseCustom]);
   useEffect(() => {
@@ -267,9 +270,6 @@ export default function App() {
   const provider = config.provider;
   const usaChaveServidor = Boolean(servidor?.serverKeys.includes(provider) && config.usarChaveDoServidor);
   const temChave = usaChaveServidor || Boolean(chaves[provider]);
-  const protocolosDetectados = files
-    .filter((f) => (f.role === 'recurso_especial' || f.role === 'recurso_extraordinario') && f.protocolo)
-    .map((f) => ({ arquivo: f.name, papel: f.role as 'recurso_especial' | 'recurso_extraordinario', ...f.protocolo! }));
   const bytesPdf = files.filter((f) => f.modo === 'pdf').reduce((t, f) => t + f.size, 0);
   const extraindo = files.some((f) => f.extraindo);
   const temAcordao = files.some((f) => f.role === 'acordao' || f.role === 'acordao_embargos');
@@ -277,8 +277,6 @@ export default function App() {
   const pendencias = [
     !temAcordao && 'Anexar o acórdão recorrido',
     !temRecurso && 'Anexar ao menos um recurso',
-    !prazo.dataIntimacaoAcordao && 'Informar a intimação do acórdão',
-    !prazo.feriadosRespondido && 'Responder sobre feriados e suspensões',
     !temChave && 'Configurar a chave de API do motor de IA',
     extraindo && 'Aguardar a leitura dos PDFs',
     bytesPdf > LIMITES.maxBytesTotal &&
@@ -296,7 +294,7 @@ export default function App() {
   const handleUpdateRole = (id: string, role: UploadedFileItem['role']) =>
     setFiles((prev) => prev.map((f) => (f.id === id ? { ...f, role, avisoClassificacao: undefined } : f)));
 
-  const abrirResultado = (data: AdmissibilityAnalysisResult) => {
+  const abrirResultado = (data: RegistroDados) => {
     setConsultaAberta(false);
     setAnalysisResult(data);
     setRegistro(null);
@@ -332,10 +330,10 @@ export default function App() {
         model: config.model[provider] || undefined,
         apiKey: usaChaveServidor ? undefined : chaves[provider],
         files,
-        appealType,
+        appealType: 'auto',
         notes,
         instrucoes,
-        prazo: { ...prazo, protocolos: protocolosDetectados },
+        prazo: ENTRADAS_VAZIAS,
         signal: controller.signal,
         onStage: setStage,
       });
@@ -346,7 +344,7 @@ export default function App() {
       const e = err as Error;
       if (e.name === 'AbortError' && !controller.signal.reason) setErrorMessage('Análise cancelada.');
       else if (e.name === 'TimeoutError' || controller.signal.reason?.name === 'TimeoutError')
-        setErrorMessage('A análise excedeu o tempo limite. Envie menos peças ou arquivos menores.');
+        setErrorMessage('A análise excedeu 45 minutos. Envie menos peças ou arquivos menores.');
       else setErrorMessage('Falha no processamento: ' + e.message);
     } finally {
       clearTimeout(timeoutId);
@@ -357,7 +355,8 @@ export default function App() {
   };
 
   const updateResult = (fn: (r: AdmissibilityAnalysisResult) => AdmissibilityAnalysisResult) =>
-    setAnalysisResult((prev) => (prev ? fn(prev) : prev));
+    setAnalysisResult((prev) => (prev && !ehAgente(prev) ? fn(prev) : prev));
+  const updateAgente = (fn: (r: ResultadoAgente) => ResultadoAgente) => setAnalysisResult((prev) => (prev && ehAgente(prev) ? fn(prev) : prev));
 
   const atualizarPrazo = (e: EntradasPrazo) =>
     updateResult((r) => ({ ...r, entradasPrazo: e, verificacoes: verificarPrazos(r, e) }));
@@ -376,7 +375,6 @@ export default function App() {
     setNotes('');
     setErrorMessage(null);
     setSecurityWarnings([]);
-    setPrazo(ENTRADAS_VAZIAS);
     setRegistro(null);
     setSalvamento({ estado: 'novo' });
     baselineRef.current = '';
@@ -385,7 +383,7 @@ export default function App() {
 
   const alterarNumero = (n: string) => {
     if (!analysisResult) return;
-    const novo = { ...analysisResult, processo: { ...analysisResult.processo, numero: n } };
+    const novo = comNumero(analysisResult, n);
     setAnalysisResult(novo);
     if (!registro && novo.meta?.provedor !== 'exemplo') criarRegistro(novo);
   };
@@ -440,13 +438,13 @@ export default function App() {
 
   const alertasPrecedentes = useMemo(
     () =>
-      (analysisResult?.precedentes ?? []).filter(
+      (v1?.precedentes ?? []).filter(
         (c) => ['inexistente', 'cancelada_ou_superada'].includes(c.verificacao.status) && c.conferencia.situacao === 'pendente',
       ).length,
-    [analysisResult?.precedentes],
+    [v1?.precedentes],
   );
 
-  const avisosSob = useMemo(() => (analysisResult ? avisosSobrestamento(analysisResult) : []), [analysisResult]);
+  const avisosSob = useMemo(() => (v1 ? avisosSobrestamento(v1) : []), [v1]);
 
   const abas: Array<{ id: Aba; rotulo: string; contagem?: number; alerta?: boolean }> = [
     { id: 'dashboard', rotulo: 'Diagnóstico' },
@@ -479,7 +477,7 @@ export default function App() {
           </div>
         )}
 
-        {!consultaAberta && analysisResult && <AlertasSeguranca doSistema={securityWarnings} daIA={analysisResult.alertasManipulacao} />}
+        {!consultaAberta && analysisResult && <AlertasSeguranca doSistema={securityWarnings} daIA={v1?.alertasManipulacao} />}
 
         {consultaAberta ? (
           <ConsultaPrecedentes baseCustom={baseCustom} onBaseChange={handleBaseChange} onClose={() => setConsultaAberta(false)} />
@@ -492,8 +490,6 @@ export default function App() {
             onUpdateFile={handleUpdateFile}
             notes={notes}
             setNotes={setNotes}
-            appealType={appealType}
-            setAppealType={setAppealType}
             onAnalyze={handleAnalyze}
             isAnalyzing={isAnalyzing}
             onLoadSample={handleLoadSample}
@@ -508,8 +504,7 @@ export default function App() {
             onOpenCaso={abrirCasoDaLista}
             onDeleteCaso={excluirCaso}
             podeExcluir={(c) => usuario?.papel === 'admin' || c.criadoPor.id === usuario?.id}
-            prazoForm={<PrazoForm value={prazo} onChange={setPrazo} idPrefix="pre" />}
-            motor={{ nome: `${nomeMotor(provider).nome}, nível ${ROTULO_NIVEL[nivelDoValor(config.model[provider]) ?? 'intermediario'].toLowerCase()}`, pronto: temChave }}
+            motor={{ nome: `${nomeMotor(provider).nome}, nível ${ROTULO_NIVEL[nivelDoValor(config.model[provider]) ?? 'intermediario'].toLowerCase()}`, pronto: temChave, pesquisa: provider === 'claude' }}
             onConfigurar={() => setConfigAberta(true)}
           />
         ) : (
@@ -531,6 +526,16 @@ export default function App() {
               onSobrescrever={() => gravar(salvamento.conflito?.versao)}
             />
 
+            {agente ? (
+              <ResultadoAgenteView
+                dados={agente}
+                onMinuta={(t) => updateAgente((r) => ({ ...r, minutaEditada: t }))}
+                onExportarPdf={() => setIsPdfModalOpen(true)}
+                onWord={() => baixarTextoWord(semMarcadores(agente.minutaEditada ?? agente.consolidacao.minuta), numeroDe(agente), agente.analise.minuta.ementa)}
+                onNovoExame={handleReset}
+              />
+            ) : (
+              <>
             <div className="sticky top-0 z-30 -mx-4 mb-8 mt-4 border-b border-linha bg-papel/95 px-4 backdrop-blur-sm sm:-mx-8 sm:px-8">
               <div className="flex items-center justify-between gap-4">
                 <Abas rotulo="Seções da análise" itens={abas} ativa={activeTab} onChange={setActiveTab} />
@@ -550,14 +555,14 @@ export default function App() {
             <div role="tabpanel">
               {activeTab === 'dashboard' && (
                 <DashboardOverview
-                  data={analysisResult}
+                  data={v1!}
                   onChangePrazo={atualizarPrazo}
                   onNavigateToChecklist={() => setActiveTab('checklist')}
                   onNavigateToSobrestamento={() => setActiveTab('checklist')}
                   onChangePreparo={(preparo) => updateResult((r) => ({ ...r, preparo }))}
                   onChangeMinuta={(m: MinutaDecisao1VP) => updateResult((r) => ({ ...r, minutaDecisao1VP: m }))}
                   onDownloadPDF={() => setIsPdfModalOpen(true)}
-                  onDownloadWord={() => baixarMinutaWord(analysisResult.minutaDecisao1VP, analysisResult.processo.numero)}
+                  onDownloadWord={() => baixarMinutaWord(v1!.minutaDecisao1VP, v1!.processo.numero)}
                 />
               )}
 
@@ -566,13 +571,13 @@ export default function App() {
                 <ChecklistView
                   preliminar={
                     <SobrestamentoView
-                      valor={obterSobrestamento(analysisResult)}
+                      valor={obterSobrestamento(v1!)}
                       avisos={avisosSob}
                       usuarioNome={usuario?.nome}
                       onChange={(sob) => updateResult((r) => ({ ...r, sobrestamento: sob }))}
                     />
                   }
-                  sections={analysisResult.checklistSecoes}
+                  sections={v1!.checklistSecoes}
                   onUpdateItemStatus={(sec, id, status) => mapItem(sec, id, { status })}
                   onUpdateItemNote={(sec, id, note) => mapItem(sec, id, { observacaoAssessor: note })}
                 />
@@ -580,7 +585,7 @@ export default function App() {
 
               {activeTab === 'precedentes' && (
                 <PrecedentsView
-                  citacoes={analysisResult.precedentes ?? []}
+                  citacoes={v1!.precedentes ?? []}
                   baseCustom={baseCustom}
                   onChange={(c) => updateResult((r) => ({ ...r, precedentes: c }))}
                   onReverificar={reverificar}
@@ -588,6 +593,8 @@ export default function App() {
                 />
               )}
             </div>
+              </>
+            )}
           </div>
         )}
       </main>

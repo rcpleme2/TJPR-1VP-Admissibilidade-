@@ -17,6 +17,7 @@ RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/dist-server ./dist-server
 COPY --from=build /app/server/fixtures ./server/fixtures
+COPY --from=build /app/server/agente/especificacao.md ./server/agente/especificacao.md
 USER node
 EXPOSE 8080
 CMD ["node", "dist-server/index.mjs"]

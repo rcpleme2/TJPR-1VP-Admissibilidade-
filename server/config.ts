@@ -17,8 +17,8 @@ export const EXTENSAO_CHROME_IDS = (process.env.EXTENSAO_CHROME_IDS || 'abcgfjjf
 export const RATE_LIMIT_MAX = Number(process.env.RATE_LIMIT_MAX) || 15;
 export const RATE_LIMIT_WINDOW_MIN = Number(process.env.RATE_LIMIT_WINDOW_MIN) || 15;
 
-/** Timeout de uma chamada ao provedor (ms). Cloud Run: ajuste --timeout para ser maior que isto. */
-export const PROVIDER_TIMEOUT_MS = Number(process.env.PROVIDER_TIMEOUT_MS) || 240_000;
+/** Timeout de uma chamada ao provedor (ms); o agente faz duas chamadas, com pesquisa. Cloud Run: --timeout bem maior que isto. */
+export const PROVIDER_TIMEOUT_MS = Number(process.env.PROVIDER_TIMEOUT_MS) || 900_000;
 
 /** Modelo fixo por fornecedor, se definido no ambiente (GEMINI_MODEL etc.); sem ele, vale o nível escolhido na tela. */
 export const MODELO_FIXO: Partial<Record<Provedor, string>> = {

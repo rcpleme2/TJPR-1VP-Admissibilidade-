@@ -27,8 +27,9 @@ export interface ConfigMotor {
 }
 
 export const CONFIG_PADRAO: ConfigMotor = {
-  provider: 'gemini',
-  model: { gemini: valorNivel('intermediario'), claude: valorNivel('intermediario'), gpt: valorNivel('intermediario') },
+  // o agente pesquisa nas fontes oficiais só com o Claude, e a especificação pede o modelo mais capaz
+  provider: 'claude',
+  model: { gemini: valorNivel('intermediario'), claude: valorNivel('complexo'), gpt: valorNivel('intermediario') },
   lembrarChaves: false,
   usarChaveDoServidor: false,
   modelosDisponiveis: { gemini: [], claude: [], gpt: [] },

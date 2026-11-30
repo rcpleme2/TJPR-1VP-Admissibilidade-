@@ -9,10 +9,10 @@ import { enriquecer } from '../server/analyze';
 import crypto from 'node:crypto';
 import { criarSessao, hashSenha, lerCookies, lerSessao, sessaoConfere, sessaoParaRenovar, verificarSenha } from '../server/auth';
 import { criarStoreMemoria } from '../server/store/memory';
-import type { ModelOutput } from '../shared/schema';
+import type { AdmissibilityAnalysisResult, ModelOutput } from '../shared/schema';
 
 process.env.SESSION_SECRET = 'segredo-de-teste-com-mais-de-32-caracteres!!';
-const dadosBase = (): RegistroDados => enriquecer(sample as unknown as ModelOutput, { provedor: 'gemini', modelo: 'x', geradoEm: '2026-11-12T00:00:00.000Z' });
+const dadosBase = (): AdmissibilityAnalysisResult => enriquecer(sample as unknown as ModelOutput, { provedor: 'gemini', modelo: 'x', geradoEm: '2026-11-12T00:00:00.000Z' });
 
 describe('validação do número do processo (CNJ)', () => {
   it('confere o dígito verificador', () => {
@@ -171,7 +171,7 @@ describe('API de registros (multiusuário)', () => {
 
   it('outro usuário vê e edita; histórico registra autor e resumo', async () => {
     const atual = (await json(await api('beto', 'GET', `/api/casos/${id}`))).caso;
-    const d = structuredClone(atual.dados) as RegistroDados;
+    const d = structuredClone(atual.dados) as AdmissibilityAnalysisResult;
     d.checklistSecoes[0].itens[0].observacaoAssessor = 'ressalva do Beto';
     d.minutaDecisao1VP.dispositivoFinal += '\nAjuste.';
     const r = await json(await api('beto', 'PUT', `/api/casos/${id}`, { baseVersao: 1, dados: d, status: 'revisado' }));
@@ -187,7 +187,7 @@ describe('API de registros (multiusuário)', () => {
 
   it('detecta conflito de versão (edição concorrente) e não perde dados', async () => {
     const atual = (await json(await api('ana', 'GET', `/api/casos/${id}`))).caso;
-    const d = structuredClone(atual.dados) as RegistroDados;
+    const d = structuredClone(atual.dados) as AdmissibilityAnalysisResult;
     d.diagnosticoGeral.resumoParecer = 'texto da Ana';
     const velho = await json(await api('ana', 'PUT', `/api/casos/${id}`, { baseVersao: 1, dados: d }));
     expect(velho.status).toBe(409);
@@ -220,7 +220,7 @@ describe('API de registros (multiusuário)', () => {
     await new Promise((r) => setTimeout(r, 0));
     // cache da base expira; força regravação com uma alteração real para recalcular
     const atual = (await json(await api('ana', 'GET', `/api/casos/${id}`))).caso;
-    const d = structuredClone(atual.dados) as RegistroDados;
+    const d = structuredClone(atual.dados) as AdmissibilityAnalysisResult;
     d.diagnosticoGeral.resumoParecer += ' ';
     const r = await json(await api('ana', 'PUT', `/api/casos/${id}`, { baseVersao: atual.versao, dados: d }));
     const dep = r.caso.dados.precedentes.find((c: { rotulo: string }) => c.rotulo === 'Tema 466/STJ');

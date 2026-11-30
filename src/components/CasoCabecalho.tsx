@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { History, Loader2 } from 'lucide-react';
-import { STATUS_CASO, validarCNJ, type StatusCaso } from '../../shared/registro';
-import type { AdmissibilityAnalysisResult } from '../types/admissibility';
+import { ehAgente, numeroDe, STATUS_CASO, validarCNJ, type RegistroDados, type StatusCaso } from '../../shared/registro';
+import { ROTULO_TIPO_RECURSO } from '../../shared/agente';
 import { Botao, dataHora } from './ui';
 
 export type EstadoSalvamento = 'exemplo' | 'novo' | 'salvando' | 'salvo' | 'erro' | 'conflito' | 'numero_invalido';
@@ -9,7 +9,7 @@ export type EstadoSalvamento = 'exemplo' | 'novo' | 'salvando' | 'salvo' | 'erro
 export const ROTULO_STATUS: Record<StatusCaso, string> = { em_analise: 'Em análise', revisado: 'Revisado', concluido: 'Concluído' };
 
 interface Props {
-  dados: AdmissibilityAnalysisResult;
+  dados: RegistroDados;
   estado: EstadoSalvamento;
   onNumero: (n: string) => void;
   versao?: number;
@@ -26,9 +26,12 @@ interface Props {
 }
 
 export const CasoCabecalho: React.FC<Props> = (p) => {
-  const { processo, meta } = p.dados;
-  const [numero, setNumero] = useState(processo.numero);
-  useEffect(() => setNumero(processo.numero), [processo.numero]);
+  const agente = ehAgente(p.dados) ? p.dados : null;
+  const v1 = ehAgente(p.dados) ? null : p.dados;
+  const meta = p.dados.meta;
+  const numeroGravado = numeroDe(p.dados);
+  const [numero, setNumero] = useState(numeroGravado);
+  useEffect(() => setNumero(numeroGravado), [numeroGravado]);
   const cnj = validarCNJ(numero);
   const exemplo = p.estado === 'exemplo';
 
@@ -59,12 +62,25 @@ export const CasoCabecalho: React.FC<Props> = (p) => {
     numero_invalido: <span className="text-atencao">{p.mensagem || 'Corrija o número do processo para gravar.'}</span>,
   }[p.estado];
 
-  const dados: Array<[string, string]> = [
-    ['Órgão julgador', processo.origemOrgao || 'Não identificado'],
-    ['Publicação do acórdão', processo.dataPublicacaoAcordao || 'Não identificada'],
-    ['Embargos de declaração', processo.houveEmbargosDeclaracao ? `Opostos${processo.dataPublicacaoEmbargos ? `, publicados em ${processo.dataPublicacaoEmbargos}` : ''}` : 'Não opostos'],
-    ['Valor da causa', processo.valorCausa || 'Não informado'],
-  ];
+  const ficha = agente?.analise.ficha;
+  const recorrentes = agente ? [...new Set(agente.analise.recursos.map((r) => r.recorrente).filter(Boolean))].join('; ') : '';
+  const dados: Array<[string, string]> = agente
+    ? [
+        ['Órgão julgador', ficha?.orgao_julgador || 'Não identificado'],
+        ['Publicação do acórdão', ficha?.data_publicacao_acordao || 'Não identificada'],
+        ['Acórdão dos embargos', ficha?.data_publicacao_acordao_embargos ? `Publicado em ${ficha.data_publicacao_acordao_embargos}` : 'Não houve ou não identificado'],
+        ['Recorrente', recorrentes || 'Não identificado'],
+      ]
+    : [
+        ['Órgão julgador', v1!.processo.origemOrgao || 'Não identificado'],
+        ['Publicação do acórdão', v1!.processo.dataPublicacaoAcordao || 'Não identificada'],
+        ['Embargos de declaração', v1!.processo.houveEmbargosDeclaracao ? `Opostos${v1!.processo.dataPublicacaoEmbargos ? `, publicados em ${v1!.processo.dataPublicacaoEmbargos}` : ''}` : 'Não opostos'],
+        ['Valor da causa', v1!.processo.valorCausa || 'Não informado'],
+      ];
+  const titulo = agente
+    ? agente.analise.recursos.map((r, i) => (i ? ROTULO_TIPO_RECURSO[r.tipo].toLowerCase() : ROTULO_TIPO_RECURSO[r.tipo])).join(' e ') || 'Recurso aos tribunais superiores'
+    : v1!.processo.materia || 'Matéria não identificada';
+  const classe = agente ? 'Juízo de admissibilidade' : v1!.processo.classe || 'Recurso aos tribunais superiores';
 
   const origem =
     meta && meta.provedor !== 'exemplo'
@@ -77,9 +93,9 @@ export const CasoCabecalho: React.FC<Props> = (p) => {
     <header className="space-y-6">
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0 max-w-3xl">
-          <p className="text-[13px] text-tinta-3">{processo.classe || 'Recurso aos tribunais superiores'}</p>
+          <p className="text-[13px] text-tinta-3">{classe}</p>
           <h1 className="mt-1.5 font-serif text-[30px] font-semibold leading-[1.15] tracking-[-0.015em] text-tinta sm:text-[34px]">
-            {processo.materia || 'Matéria não identificada'}
+            {titulo}
           </h1>
           <div className="mt-3">
             <label htmlFor="num-proc" className="sr-only">
@@ -89,7 +105,7 @@ export const CasoCabecalho: React.FC<Props> = (p) => {
               id="num-proc"
               value={numero}
               onChange={(e) => setNumero(e.target.value)}
-              onBlur={() => numero !== processo.numero && p.onNumero(numero.trim())}
+              onBlur={() => numero !== numeroGravado && p.onNumero(numero.trim())}
               onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
               aria-invalid={!cnj.valido}
               placeholder="Número do processo"
@@ -158,7 +174,12 @@ export const CasoCabecalho: React.FC<Props> = (p) => {
         ))}
       </dl>
 
-      <p className="text-[13px] text-tinta-3">{origem} A IA pode errar fatos, datas e citações: confira os autos, os prazos e os precedentes antes de usar.</p>
+      <p className="text-[13px] text-tinta-3">
+        {origem}{' '}
+        {agente
+          ? 'Cada afirmação traz a fonte e foi conferida por código e por um verificador independente; ainda assim, a revisão humana é obrigatória.'
+          : 'A IA pode errar fatos, datas e citações: confira os autos, os prazos e os precedentes antes de usar.'}
+      </p>
     </header>
   );
 };

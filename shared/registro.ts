@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AdmissibilityAnalysisResultSchema, type AdmissibilityAnalysisResult } from './schema';
+import { ResultadoAgenteSchema, ROTULO_PROVIDENCIA, ROTULO_TIPO_RECURSO, type ResultadoAgente } from './agente';
 import { ROTULO_CONCLUSAO } from './sobrestamento';
 
 /**
@@ -15,8 +16,30 @@ export type StatusCaso = (typeof STATUS_CASO)[number];
 /** Teto do JSON de um registro (o Firestore limita cada documento a 1 MiB). */
 export const MAX_BYTES_REGISTRO = 900_000;
 
-export const RegistroDadosSchema = AdmissibilityAnalysisResultSchema;
-export type RegistroDados = AdmissibilityAnalysisResult;
+/** Dois formatos: o do agente v2 (especificação de 30/11/2026) e o anterior, mantido para os registros antigos. */
+export const RegistroDadosSchema = z.union([ResultadoAgenteSchema, AdmissibilityAnalysisResultSchema]);
+export type RegistroDados = ResultadoAgente | AdmissibilityAnalysisResult;
+
+export const ehAgente = (d: RegistroDados | null | undefined): d is ResultadoAgente => (d as ResultadoAgente | null)?.versao === 2;
+
+/** Número do processo e matéria (para a lista de registros), nos dois formatos. */
+export function numeroDe(d: RegistroDados): string {
+  return ehAgente(d) ? (d.analise.ficha?.numero_processo ?? '') : d.processo.numero;
+}
+
+export function comNumero(d: RegistroDados, numero: string): RegistroDados {
+  if (ehAgente(d)) return { ...d, analise: { ...d.analise, ficha: { ...(d.analise.ficha ?? {}), numero_processo: numero } } };
+  return { ...d, processo: { ...d.processo, numero } };
+}
+
+export function materiaDe(d: RegistroDados): string {
+  if (!ehAgente(d)) return d.processo.materia;
+  const prov = d.consolidacao.recursos.map((r) => {
+    const rec = d.analise.recursos.find((x) => x.id === r.recurso_id);
+    return `${rec ? ROTULO_TIPO_RECURSO[rec.tipo] : r.recurso_id}: ${ROTULO_PROVIDENCIA[r.providencia].toLowerCase()}`;
+  });
+  return prov.join('; ') || 'Sem recurso identificado';
+}
 
 export const RegistroNovoSchema = z.object({
   dados: RegistroDadosSchema,
@@ -74,6 +97,14 @@ const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b
 
 export function resumirAlteracoes(antigo: RegistroDados | null, novo: RegistroDados): string[] {
   if (!antigo) return ['Registro criado'];
+  if (ehAgente(novo) || ehAgente(antigo)) {
+    if (!ehAgente(novo) || !ehAgente(antigo)) return ['Nova análise (formato do agente)'];
+    const r: string[] = [];
+    if (!igual(novo.analise, antigo.analise) || !igual(novo.verificacao, antigo.verificacao)) r.push('Nova análise do agente');
+    if ((novo.minutaEditada ?? '') !== (antigo.minutaEditada ?? '')) r.push('Minuta editada');
+    if (numeroDe(novo) !== numeroDe(antigo)) r.push('Número do processo');
+    return r;
+  }
   const r: string[] = [];
 
   const campos = (Object.keys(novo.processo) as Array<keyof typeof novo.processo>).filter((k) => !igual(novo.processo[k], antigo.processo[k]));

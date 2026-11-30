@@ -1,0 +1,585 @@
+{
+ "aviso": "Caso simulado para demonstração: peças, partes e fontes fictícias ou resumidas.",
+ "documentos": [
+  {
+   "id": "DOC-1",
+   "nome": "acordao-apelacao.pdf",
+   "papel": "acordao",
+   "texto": "[p. 1]\nAPELAÇÃO CÍVEL Nº 0014298-70.2023.8.16.0001 – 16ª CÂMARA CÍVEL\nApelante: Indústria Metalúrgica Paranaense Ltda. Apelado: Banco Progresso S/A.\n[p. 2]\nEMENTA: APELAÇÃO CÍVEL. FRAUDE ELETRÔNICA EM CONTA EMPRESARIAL. RESPONSABILIDADE OBJETIVA DA INSTITUIÇÃO FINANCEIRA. FORTUITO INTERNO. Publicado no DJe de 15/09/2026.\n[p. 5]\nVOTO. As transferências não reconhecidas decorreram de falha no sistema de segurança do banco, que não bloqueou operações atípicas, de modo que a instituição financeira responde objetivamente pelo dano, por se tratar de fortuito interno.\n[p. 6]\nQuanto ao prazo prescricional, aplica-se o prazo de cinco anos do art. 27 do Código de Defesa do Consumidor, afastada a incidência do prazo trienal do art. 206, § 3º, V, do Código Civil.\n[p. 7]\nAnte o exposto, voto por dar parcial provimento ao recurso de apelação.\n"
+  },
+  {
+   "id": "DOC-2",
+   "nome": "acordao-embargos.pdf",
+   "papel": "acordao_embargos",
+   "texto": "[p. 1]\nEMBARGOS DE DECLARAÇÃO. Alegada omissão quanto ao prazo prescricional. A questão foi expressamente enfrentada no acórdão embargado. Rejeito os embargos de declaração. Publicado no DJe de 08/10/2026.\n"
+  },
+  {
+   "id": "DOC-3",
+   "nome": "recurso-especial.pdf",
+   "papel": "recurso_especial",
+   "texto": "[p. 3]\nDA RELEVÂNCIA DA QUESTÃO FEDERAL. A controvérsia sobre o prazo prescricional aplicável à pretensão de reparação de pessoa jurídica que utiliza o serviço bancário como insumo transcende o interesse das partes e alcança milhares de demandas.\n[p. 8]\nDA VIOLAÇÃO AOS ARTS. 421 E 422 DO CÓDIGO CIVIL. O banco não pode responder por fraude praticada exclusivamente por terceiros, sem qualquer falha na prestação do serviço.\n[p. 12]\nDA VIOLAÇÃO AO ART. 206, § 3º, V, DO CÓDIGO CIVIL. A recorrida é pessoa jurídica que utiliza o serviço bancário para fomentar sua atividade, não se enquadrando no conceito de consumidora, razão pela qual incide o prazo trienal.\n[p. 15]\nDA VIOLAÇÃO AO ART. 373, I, DO CPC. A prova pericial não demonstrou a falha de segurança.\n"
+  },
+  {
+   "id": "DOC-4",
+   "nome": "recurso-extraordinario.pdf",
+   "papel": "recurso_extraordinario",
+   "texto": "[p. 2]\nDA REPERCUSSÃO GERAL. A questão transcende os interesses subjetivos da causa, pois envolve a garantia do devido processo legal em milhares de ações bancárias.\n[p. 6]\nO indeferimento da segunda perícia violou o art. 5º, LIV e LV, da Constituição Federal.\n"
+  },
+  {
+   "id": "DOC-5",
+   "nome": "contrarrazoes.pdf",
+   "papel": "contrarrazoes",
+   "texto": "[p. 2]\nPRELIMINARMENTE, o recurso especial não merece ser conhecido, pois pretende o reexame de fatos e provas, vedado pela Súmula 7 do STJ.\n"
+  }
+ ],
+ "analise": {
+  "escopo_invalido": false,
+  "motivo_escopo_invalido": null,
+  "ficha": {
+   "numero_processo": "0014298-70.2023.8.16.0001",
+   "orgao_julgador": "16ª Câmara Cível do TJPR",
+   "data_publicacao_acordao": "15/09/2026",
+   "data_publicacao_acordao_embargos": "08/10/2026",
+   "afirmacoes_ids": [
+    "A001"
+   ]
+  },
+  "recursos": [
+   {
+    "id": "RESP-1",
+    "tipo": "RESP",
+    "recorrente": "Banco Progresso S/A",
+    "requisitos_globais": {
+     "cabimento": "Acórdão colegiado de última instância (apelação), integrado pelo acórdão dos embargos.",
+     "topico_relevancia": "PRESENTE",
+     "preliminar_rg": "NAO_SE_APLICA",
+     "afirmacoes_ids": [
+      "A001",
+      "A002"
+     ]
+    },
+    "providencia": "ADMITIR_COM_NEGATIVA_PARCIAL",
+    "capitulo_que_justifica_admissao": "RESP-1-C2",
+    "capitulos": [
+     {
+      "id": "RESP-1-C1",
+      "recurso_id": "RESP-1",
+      "questao": "Responsabilidade do banco por fraude praticada por terceiros (arts. 421 e 422 do CC).",
+      "dispositivos_indicados": [
+       "CC, art. 421",
+       "CC, art. 422"
+      ],
+      "alineas": [
+       "a"
+      ],
+      "localizacao_no_recurso": "p. 8",
+      "resultado": "NEGATIVA_SEGUIMENTO",
+      "obices": [],
+      "tese_aplicada": "Tema 466/STJ: as instituições financeiras respondem objetivamente pelos danos gerados por fortuito interno relativo a fraudes e delitos praticados por terceiros.",
+      "afirmacoes_ids_essenciais": [
+       "A003",
+       "A004"
+      ]
+     },
+     {
+      "id": "RESP-1-C2",
+      "recurso_id": "RESP-1",
+      "questao": "Prazo prescricional: trienal (art. 206, § 3º, V, do CC) ou quinquenal (art. 27 do CDC), por não ser a recorrida consumidora.",
+      "dispositivos_indicados": [
+       "CC, art. 206, § 3º, V"
+      ],
+      "alineas": [
+       "a"
+      ],
+      "localizacao_no_recurso": "p. 12",
+      "resultado": "ADMISSIVEL",
+      "obices": [],
+      "tese_aplicada": null,
+      "afirmacoes_ids_essenciais": [
+       "A005",
+       "A006",
+       "A007"
+      ]
+     },
+     {
+      "id": "RESP-1-C3",
+      "recurso_id": "RESP-1",
+      "questao": "Ônus da prova da falha de segurança (art. 373, I, do CPC).",
+      "dispositivos_indicados": [
+       "CPC, art. 373, I"
+      ],
+      "alineas": [
+       "a"
+      ],
+      "localizacao_no_recurso": "p. 15",
+      "resultado": "NAO_ANALISADO_ARRASTO",
+      "obices": [],
+      "tese_aplicada": null,
+      "afirmacoes_ids_essenciais": []
+     }
+    ],
+    "confianca": "MEDIO",
+    "justificativa_confianca": "A questão do prazo é de direito e foi decidida no acórdão; falta precedente recente do STJ localizado em fonte oficial."
+   },
+   {
+    "id": "RE-1",
+    "tipo": "RE",
+    "recorrente": "Banco Progresso S/A",
+    "requisitos_globais": {
+     "cabimento": "Acórdão colegiado de última instância.",
+     "topico_relevancia": "NAO_SE_APLICA",
+     "preliminar_rg": "PRESENTE",
+     "afirmacoes_ids": [
+      "A008"
+     ]
+    },
+    "providencia": "NEGAR_SEGUIMENTO",
+    "capitulo_que_justifica_admissao": null,
+    "capitulos": [
+     {
+      "id": "RE-1-C1",
+      "recurso_id": "RE-1",
+      "questao": "Cerceamento de defesa pelo indeferimento de nova perícia (art. 5º, LIV e LV, da CF).",
+      "dispositivos_indicados": [
+       "CF, art. 5º, LIV",
+       "CF, art. 5º, LV"
+      ],
+      "alineas": [
+       "a"
+      ],
+      "localizacao_no_recurso": "p. 6",
+      "resultado": "NEGATIVA_SEGUIMENTO",
+      "obices": [],
+      "tese_aplicada": "Tema 660/STF: sem repercussão geral a alegação de ofensa ao contraditório, à ampla defesa e ao devido processo legal quando depender de normas infraconstitucionais.",
+      "afirmacoes_ids_essenciais": [
+       "A009",
+       "A010"
+      ]
+     }
+    ],
+    "confianca": "ALTO",
+    "justificativa_confianca": "Questão idêntica à do Tema 660/STF."
+   }
+  ],
+  "contrarrazoes_preliminares": [
+   {
+    "preliminar": "Súmula 7/STJ: reexame de fatos e provas.",
+    "resposta": "Afastada quanto ao capítulo do prazo prescricional, que é questão de direito decidida a partir de premissas fáticas incontroversas.",
+    "afirmacoes_ids": [
+     "A011",
+     "A005"
+    ]
+   }
+  ],
+  "afirmacoes": [
+   {
+    "id": "A001",
+    "texto": "O acórdão recorrido foi publicado em 15/09/2026.",
+    "categoria": "FATO_PROCESSUAL",
+    "tipo_origem": "AUTOS",
+    "autos": {
+     "documento": "DOC-1",
+     "localizacao": "p. 2",
+     "trecho_literal": "Publicado no DJe de 15/09/2026."
+    }
+   },
+   {
+    "id": "A002",
+    "texto": "O recurso especial tem tópico específico de relevância da questão federal.",
+    "categoria": "CONTEUDO_RECURSO",
+    "tipo_origem": "AUTOS",
+    "autos": {
+     "documento": "DOC-3",
+     "localizacao": "p. 3",
+     "trecho_literal": "DA RELEVÂNCIA DA QUESTÃO FEDERAL. A controvérsia sobre o prazo prescricional aplicável à pretensão de reparação de pessoa jurídica"
+    }
+   },
+   {
+    "id": "A003",
+    "texto": "O acórdão reconheceu a responsabilidade objetiva do banco por fortuito interno decorrente de fraude de terceiros.",
+    "categoria": "CONTEUDO_ACORDAO",
+    "tipo_origem": "AUTOS",
+    "autos": {
+     "documento": "DOC-1",
+     "localizacao": "p. 5",
+     "trecho_literal": "a instituição financeira responde objetivamente pelo dano, por se tratar de fortuito interno"
+    }
+   },
+   {
+    "id": "A004",
+    "texto": "Tese do Tema 466/STJ (repetitivo, trânsito em julgado).",
+    "categoria": "TEMA",
+    "tipo_origem": "WEB_OFICIAL",
+    "web": {
+     "url": "https://processo.stj.jus.br/repetitivos/temas_repetitivos/pesquisa.jsp?novaConsulta=true&tipo_pesquisa=T&cod_tema_inicial=466&cod_tema_final=466",
+     "data_consulta": "2026-11-30",
+     "trecho_literal": "As instituições financeiras respondem objetivamente pelos danos gerados por fortuito interno relativo a fraudes e delitos praticados por terceiros no âmbito de operações bancárias."
+    }
+   },
+   {
+    "id": "A005",
+    "texto": "O acórdão aplicou o prazo quinquenal do art. 27 do CDC e afastou o prazo trienal do art. 206, § 3º, V, do Código Civil.",
+    "categoria": "CONTEUDO_ACORDAO",
+    "tipo_origem": "AUTOS",
+    "autos": {
+     "documento": "DOC-1",
+     "localizacao": "p. 6",
+     "trecho_literal": "aplica-se o prazo de cinco anos do art. 27 do Código de Defesa do Consumidor, afastada a incidência do prazo trienal do art. 206, § 3º, V, do Código Civil"
+    }
+   },
+   {
+    "id": "A006",
+    "texto": "O recurso especial impugna o prazo prescricional com base no art. 206, § 3º, V, do Código Civil, sustentando que a recorrida não é consumidora.",
+    "categoria": "CONTEUDO_RECURSO",
+    "tipo_origem": "AUTOS",
+    "autos": {
+     "documento": "DOC-3",
+     "localizacao": "p. 12",
+     "trecho_literal": "A recorrida é pessoa jurídica que utiliza o serviço bancário para fomentar sua atividade, não se enquadrando no conceito de consumidora, razão pela qual incide o prazo trienal."
+    }
+   },
+   {
+    "id": "A007",
+    "texto": "Art. 206, § 3º, V, do Código Civil: prescreve em três anos a pretensão de reparação civil.",
+    "categoria": "NORMA",
+    "tipo_origem": "WEB_OFICIAL",
+    "web": {
+     "url": "https://www.planalto.gov.br/ccivil_03/leis/2002/l10406compilada.htm",
+     "data_consulta": "2026-11-30",
+     "trecho_literal": "Art. 206. Prescreve: (...) § 3º Em três anos: (...) V - a pretensão de reparação civil;"
+    }
+   },
+   {
+    "id": "A008",
+    "texto": "O recurso extraordinário tem preliminar formal de repercussão geral.",
+    "categoria": "CONTEUDO_RECURSO",
+    "tipo_origem": "AUTOS",
+    "autos": {
+     "documento": "DOC-4",
+     "localizacao": "p. 2",
+     "trecho_literal": "DA REPERCUSSÃO GERAL. A questão transcende os interesses subjetivos da causa"
+    }
+   },
+   {
+    "id": "A009",
+    "texto": "O recurso extraordinário alega violação ao art. 5º, LIV e LV, da CF pelo indeferimento de nova perícia.",
+    "categoria": "CONTEUDO_RECURSO",
+    "tipo_origem": "AUTOS",
+    "autos": {
+     "documento": "DOC-4",
+     "localizacao": "p. 6",
+     "trecho_literal": "O indeferimento da segunda perícia violou o art. 5º, LIV e LV, da Constituição Federal."
+    }
+   },
+   {
+    "id": "A010",
+    "texto": "Tema 660/STF: ausência de repercussão geral da alegada ofensa ao contraditório, à ampla defesa e ao devido processo legal quando depender de normas infraconstitucionais.",
+    "categoria": "TEMA",
+    "tipo_origem": "WEB_OFICIAL",
+    "web": {
+     "url": "https://portal.stf.jus.br/jurisprudenciaRepercussao/tema.asp?num=660",
+     "data_consulta": "2026-11-30",
+     "trecho_literal": "Alegação de cerceamento do direito de defesa. Tema relativo à suposta violação aos princípios do contraditório, da ampla defesa, dos limites da coisa julgada e do devido processo legal. Julgamento da causa dependente de prévia análise da adequada aplicação das normas infraconstitucionais. Rejeição da repercussão geral."
+    }
+   },
+   {
+    "id": "A011",
+    "texto": "As contrarrazões arguem a preliminar de reexame de provas (Súmula 7/STJ).",
+    "categoria": "CONTEUDO_CONTRARRAZOES",
+    "tipo_origem": "AUTOS",
+    "autos": {
+     "documento": "DOC-5",
+     "localizacao": "p. 2",
+     "trecho_literal": "pretende o reexame de fatos e provas, vedado pela Súmula 7 do STJ"
+    }
+   },
+   {
+    "id": "A012",
+    "texto": "Precedente recente do STJ sobre o prazo prescricional de pessoa jurídica que usa o serviço bancário como insumo.",
+    "categoria": "PRECEDENTE",
+    "tipo_origem": "WEB_OFICIAL",
+    "web": {
+     "url": "https://scon.stj.jus.br/SCON/pesquisar.jsp?livre=prazo+prescricional+pessoa+juridica+insumo",
+     "data_consulta": "2026-11-30",
+     "trecho_literal": "A pessoa jurídica que adquire serviço bancário como insumo de sua atividade não é destinatária final."
+    }
+   },
+   {
+    "id": "A013",
+    "texto": "Art. 1.030 do CPC: hipóteses de negativa de seguimento (I) e de juízo de admissibilidade (V).",
+    "categoria": "NORMA",
+    "tipo_origem": "WEB_OFICIAL",
+    "web": {
+     "url": "https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2015/lei/l13105.htm",
+     "data_consulta": "2026-11-30",
+     "trecho_literal": "Art. 1.030. Recebida a petição do recurso pela secretaria do tribunal, o recorrido será intimado para apresentar contrarrazões no prazo de 15 (quinze) dias"
+    }
+   },
+   {
+    "id": "A014",
+    "texto": "Súmulas 292 e 528 do STF: admitido o recurso por um dos fundamentos, o tribunal superior pode conhecer dos demais.",
+    "categoria": "SUMULA",
+    "tipo_origem": "WEB_OFICIAL",
+    "web": {
+     "url": "https://portal.stf.jus.br/jurisprudencia/sumariosumulas.asp?base=30&sumula=2630",
+     "data_consulta": "2026-11-30",
+     "trecho_literal": "Se a decisão contiver partes autônomas, a admissão parcial, pelo Presidente do Tribunal 'a quo', de recurso extraordinário que, sobre qualquer delas se manifestar, não limitará a apreciação de todas pelo Supremo Tribunal Federal, independentemente de interposição de agravo de instrumento."
+    }
+   }
+  ],
+  "checklist": [
+   {
+    "codigo": "A2",
+    "recurso_id": null,
+    "capitulo_id": null,
+    "status": "ATENDIDO",
+    "fundamentacao": "Acórdão publicado em 15/09/2026; acórdão dos embargos em 08/10/2026.",
+    "afirmacoes_ids": [
+     "A001"
+    ]
+   },
+   {
+    "codigo": "B2",
+    "recurso_id": "RESP-1",
+    "capitulo_id": null,
+    "status": "ATENDIDO",
+    "fundamentacao": "Acórdão publicado após 3/9/2026: há tópico específico de relevância.",
+    "afirmacoes_ids": [
+     "A001",
+     "A002"
+    ]
+   },
+   {
+    "codigo": "B3",
+    "recurso_id": "RE-1",
+    "capitulo_id": null,
+    "status": "ATENDIDO",
+    "fundamentacao": "Há preliminar formal de repercussão geral.",
+    "afirmacoes_ids": [
+     "A008"
+    ]
+   },
+   {
+    "codigo": "C2",
+    "recurso_id": "RESP-1",
+    "capitulo_id": "RESP-1-C1",
+    "status": "NAO_ATENDIDO",
+    "fundamentacao": "Acórdão conforme a tese do Tema 466/STJ: negativa de seguimento (art. 1.030, I, \"b\").",
+    "afirmacoes_ids": [
+     "A003",
+     "A004"
+    ]
+   },
+   {
+    "codigo": "C3",
+    "recurso_id": "RE-1",
+    "capitulo_id": "RE-1-C1",
+    "status": "NAO_ATENDIDO",
+    "fundamentacao": "Questão sem repercussão geral (Tema 660/STF): negativa de seguimento (art. 1.030, I, \"a\").",
+    "afirmacoes_ids": [
+     "A009",
+     "A010"
+    ]
+   },
+   {
+    "codigo": "D2",
+    "recurso_id": "RESP-1",
+    "capitulo_id": "RESP-1-C2",
+    "status": "ATENDIDO",
+    "fundamentacao": "O prazo prescricional foi decidido no acórdão.",
+    "afirmacoes_ids": [
+     "A005"
+    ]
+   },
+   {
+    "codigo": "D4",
+    "recurso_id": "RESP-1",
+    "capitulo_id": "RESP-1-C2",
+    "status": "ATENDIDO",
+    "fundamentacao": "Questão de direito (qualificação jurídica da relação), sem reexame de prova.",
+    "afirmacoes_ids": [
+     "A005",
+     "A006"
+    ]
+   },
+   {
+    "codigo": "D8",
+    "recurso_id": "RESP-1",
+    "capitulo_id": "RESP-1-C2",
+    "status": "ATENDIDO",
+    "fundamentacao": "Capítulo admissível.",
+    "afirmacoes_ids": [
+     "A005",
+     "A006",
+     "A007"
+    ]
+   },
+   {
+    "codigo": "D8",
+    "recurso_id": "RESP-1",
+    "capitulo_id": "RESP-1-C3",
+    "status": "NAO_ANALISADO_ARRASTO",
+    "fundamentacao": "Sobe por arrasto (Súmulas 292 e 528/STF).",
+    "afirmacoes_ids": []
+   },
+   {
+    "codigo": "F1",
+    "recurso_id": "RESP-1",
+    "capitulo_id": null,
+    "status": "ATENDIDO",
+    "fundamentacao": "Preliminar de reexame de provas afastada quanto ao capítulo admitido.",
+    "afirmacoes_ids": [
+     "A011"
+    ]
+   },
+   {
+    "codigo": "G1",
+    "recurso_id": "RESP-1",
+    "capitulo_id": null,
+    "status": "ATENDIDO",
+    "fundamentacao": "Admitir, com negativa de seguimento parcial.",
+    "afirmacoes_ids": []
+   },
+   {
+    "codigo": "G1",
+    "recurso_id": "RE-1",
+    "capitulo_id": null,
+    "status": "ATENDIDO",
+    "fundamentacao": "Negar seguimento.",
+    "afirmacoes_ids": []
+   }
+  ],
+  "minuta": {
+   "ementa": "Recurso especial admitido quanto ao prazo prescricional, com negativa de seguimento quanto à responsabilidade por fraude (Tema 466/STJ). Recurso extraordinário com seguimento negado (Tema 660/STF).",
+   "texto": "Trata-se de recurso especial e de recurso extraordinário interpostos por Banco Progresso S/A contra acórdão da 16ª Câmara Cível deste Tribunal, publicado em 15/09/2026 [#A001], integrado pelo acórdão dos embargos de declaração.\n\nI. RECURSO ESPECIAL\n\n1. Responsabilidade por fraude de terceiros. O acórdão concluiu que \"a instituição financeira responde objetivamente pelo dano, por se tratar de fortuito interno\" [#A003], em conformidade com a tese firmada no Tema 466/STJ: \"As instituições financeiras respondem objetivamente pelos danos gerados por fortuito interno relativo a fraudes e delitos praticados por terceiros no âmbito de operações bancárias\" [#A004]. Nego seguimento ao recurso nesse ponto (art. 1.030, I, \"b\", do CPC) [#A013].\n\n2. Prazo prescricional. O recurso apresenta tópico de relevância da questão federal [#A002] e impugna a aplicação do prazo quinquenal do art. 27 do CDC [#A005], sustentando a incidência do prazo trienal do art. 206, § 3º, V, do Código Civil [#A006, #A007]. A questão é de direito e foi decidida no acórdão, o que afasta a preliminar de reexame de provas arguida nas contrarrazões [#A011]. O tema tem sido examinado pelo Superior Tribunal de Justiça [#A012]. Admito o recurso nesse capítulo; os demais fundamentos serão apreciados pelo tribunal superior (Súmulas 292 e 528 do STF) [#A014].\n\nII. RECURSO EXTRAORDINÁRIO\n\nA alegação de cerceamento de defesa pelo indeferimento de nova perícia [#A009] depende da análise de normas infraconstitucionais, questão sem repercussão geral (Tema 660/STF) [#A010]. Nego seguimento ao recurso (art. 1.030, I, \"a\", do CPC) [#A013].\n\nIII. DISPOSITIVO\n\nAnte o exposto: a) admito o recurso especial quanto ao prazo prescricional e nego-lhe seguimento quanto à responsabilidade por fraude de terceiros (art. 1.030, I, \"b\", e V, do CPC) [#A013]; b) nego seguimento ao recurso extraordinário (art. 1.030, I, \"a\", do CPC) [#A013].\n\nPublique-se. Intimem-se."
+  },
+  "autoavaliacao": {
+   "pendencias": [
+    "Localizar dois acórdãos recentes do STJ sobre o prazo prescricional de pessoa jurídica que usa o serviço bancário como insumo."
+   ],
+   "fontes_problematicas": [
+    "A012: página de pesquisa, não acórdão."
+   ],
+   "riscos": [
+    "Distinção entre consumidor e insumo pode ser vista como questão de fato."
+   ],
+   "alertas": []
+  }
+ },
+ "verificacao": {
+  "afirmacoes": [
+   {
+    "id": "A001",
+    "status": "CONFIRMADO",
+    "observacao": "Trecho confere.",
+    "correcao": null,
+    "url_confirmacao_independente": null
+   },
+   {
+    "id": "A002",
+    "status": "CONFIRMADO",
+    "observacao": "Trecho confere.",
+    "correcao": null,
+    "url_confirmacao_independente": null
+   },
+   {
+    "id": "A003",
+    "status": "CONFIRMADO",
+    "observacao": "Trecho confere.",
+    "correcao": null,
+    "url_confirmacao_independente": null
+   },
+   {
+    "id": "A005",
+    "status": "CONFIRMADO",
+    "observacao": "Trecho confere.",
+    "correcao": null,
+    "url_confirmacao_independente": null
+   },
+   {
+    "id": "A006",
+    "status": "CONFIRMADO",
+    "observacao": "Trecho confere.",
+    "correcao": null,
+    "url_confirmacao_independente": null
+   },
+   {
+    "id": "A008",
+    "status": "CONFIRMADO",
+    "observacao": "Trecho confere.",
+    "correcao": null,
+    "url_confirmacao_independente": null
+   },
+   {
+    "id": "A009",
+    "status": "CONFIRMADO",
+    "observacao": "Trecho confere.",
+    "correcao": null,
+    "url_confirmacao_independente": null
+   },
+   {
+    "id": "A011",
+    "status": "CONFIRMADO",
+    "observacao": "Trecho confere.",
+    "correcao": null,
+    "url_confirmacao_independente": null
+   },
+   {
+    "id": "A004",
+    "status": "CONFIRMADO",
+    "observacao": "Tese confere com a página do tema; situação: trânsito em julgado.",
+    "correcao": null,
+    "url_confirmacao_independente": "https://www.stj.jus.br/sites/portalp/Precedentes"
+   },
+   {
+    "id": "A007",
+    "status": "CONFIRMADO_COM_AJUSTE",
+    "observacao": "Dispositivo vigente.",
+    "correcao": "O trecho está no art. 206, § 3º, V, da Lei 10.406/2002 (Código Civil).",
+    "url_confirmacao_independente": null
+   },
+   {
+    "id": "A010",
+    "status": "CONFIRMADO",
+    "observacao": "Ementa do tema confere; repercussão geral rejeitada.",
+    "correcao": null,
+    "url_confirmacao_independente": null
+   },
+   {
+    "id": "A012",
+    "status": "NAO_CONFIRMADO",
+    "observacao": "A página de pesquisa depende de JavaScript; o acórdão não foi aberto.",
+    "correcao": null,
+    "url_confirmacao_independente": null
+   },
+   {
+    "id": "A013",
+    "status": "CONFIRMADO",
+    "observacao": "Dispositivo vigente.",
+    "correcao": null,
+    "url_confirmacao_independente": null
+   },
+   {
+    "id": "A014",
+    "status": "CONFIRMADO",
+    "observacao": "Enunciado da Súmula 528/STF confere.",
+    "correcao": null,
+    "url_confirmacao_independente": null
+   }
+  ],
+  "providencias": [
+   {
+    "recurso_id": "RESP-1",
+    "classificacao": "SUSTENTADA",
+    "motivo": "Capítulo do prazo admissível com afirmações confirmadas; negativa parcial apoiada no Tema 466/STJ."
+   },
+   {
+    "recurso_id": "RE-1",
+    "classificacao": "SUSTENTADA",
+    "motivo": "Tema 660/STF confirmado."
+   }
+  ],
+  "incoerencias": [],
+  "alertas": []
+ }
+}

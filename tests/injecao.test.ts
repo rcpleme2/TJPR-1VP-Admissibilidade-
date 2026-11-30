@@ -34,6 +34,7 @@ describe('classificação das peças', () => {
     for (const n of ['preparo REsp.pdf', 'Custas.pdf', 'GuiaRecolhimento.pdf', 'comprovante_de_pagamento.pdf', 'PAGAMENTO-STJ.pdf', 'acordao_custas.pdf'])
       expect(detectarPapel(n, 'recurso_especial'), n).toBe('guia_preparo');
     expect(detectarPapel('acordao.pdf', 'outro')).toBe('acordao');
+    expect(detectarPapel('Contrarrazões ao Recurso Especial.pdf', 'outro')).toBe('contrarrazoes');
   });
 
   it('acórdão que decide embargos de declaração vira acórdão dos embargos', () => {

@@ -1,6 +1,6 @@
 /** Classificação automática das peças anexadas: pelo nome do arquivo e, no acórdão, pelo conteúdo. */
 
-export type PapelArquivo = 'acordao' | 'acordao_embargos' | 'recurso_especial' | 'recurso_extraordinario' | 'guia_preparo' | 'outro';
+export type PapelArquivo = 'acordao' | 'acordao_embargos' | 'recurso_especial' | 'recurso_extraordinario' | 'contrarrazoes' | 'guia_preparo' | 'outro';
 
 const normalizar = (s: string) =>
   s
@@ -17,6 +17,8 @@ export function detectarPapel(nome: string, padrao: PapelArquivo): PapelArquivo 
   const tem = (...ps: string[]) => ps.some((p) => tokens.includes(p));
   const colado = tokens.join('');
   // preparo, custas, guia ou pagamento em qualquer parte do nome (inclusive colado: "GuiaCustas", "comprovantepagamento")
+  // antes dos recursos: "contrarrazões ao recurso especial" é contrarrazões
+  if (/contrarraz/.test(colado)) return 'contrarrazoes';
   if (/preparo|custas|guia|pagamento/.test(colado) || tem('gru', 'darf', 'comprovante', 'recolhimento', 'porte')) return 'guia_preparo';
   if (/recursoextraordinario/.test(colado)) return 'recurso_extraordinario';
   if (/recursoespecial/.test(colado)) return 'recurso_especial';

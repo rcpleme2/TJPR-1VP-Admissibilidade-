@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import sample from '../server/fixtures/sample-case.json';
@@ -155,10 +156,11 @@ describe('API HTTP', () => {
     expect((await post(reqBase, { cookie: '' })).status).toBe(401);
   });
 
-  it('serve o caso de exemplo enriquecido', async () => {
+  it('serve o caso de exemplo no formato do agente, com checagens e consolidação reais', async () => {
     const r = await (await fetch(`${base}/api/sample-case`, { headers: { cookie } })).json();
-    expect(r.data.verificacoes.prazos[0].status).toBe('tempestivo');
-    expect(r.data.precedentes.length).toBeGreaterThan(3);
+    expect(r.data.versao).toBe(2);
+    expect(r.data.consolidacao.recursos.map((x: { providencia: string }) => x.providencia)).toEqual(['ADMITIR_COM_NEGATIVA_PARCIAL', 'NEGAR_SEGUIMENTO']);
+    expect(r.data.checagens.afirmacoes.A003.literal).toBe('literal_ok');
   });
 
   it('valida o corpo e exige chave de API', async () => {
@@ -168,21 +170,27 @@ describe('API HTTP', () => {
     expect((await r.json()).error).toMatch(/chave de API/);
   });
 
-  it('executa a análise de ponta a ponta com o provedor simulado', async () => {
+  it('executa o agente (analista e verificador) de ponta a ponta com o provedor simulado', async () => {
     const real = globalThis.fetch;
+    const caso = JSON.parse(readFileSync('server/fixtures/caso-exemplo-v2.json', 'utf8'));
+    let n = 0;
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       if (String(url).startsWith('http://127.0.0.1')) return real(url, init);
-      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(sample) }] } }] }), { status: 200 });
+      if (/\/models\?/.test(String(url))) return new Response(JSON.stringify({ models: [] }), { status: 200 });
+      n++;
+      const resposta = n === 1 ? caso.analise : caso.verificacao;
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(resposta) }] } }] }), { status: 200 });
     }));
     const r = await post(reqBase, { 'x-llm-api-key': 'chave-de-teste-123' });
     const linhas = (await r.text()).trim().split('\n').map((l) => JSON.parse(l));
     vi.unstubAllGlobals();
-    expect(linhas.some((l) => l.type === 'stage')).toBe(true);
+    expect(linhas.some((l) => l.type === 'stage' && /Verificador/.test(l.mensagem))).toBe(true);
     const final = linhas.at(-1);
     expect(final.type).toBe('result');
+    expect(final.data.versao).toBe(2);
     expect(final.data.meta.provedor).toBe('gemini');
-    expect(final.data.verificacoes).toBeDefined();
-    expect(final.data.precedentes.length).toBeGreaterThan(0);
+    expect(final.data.pesquisaWeb).toBe(false);
+    expect(n).toBe(2);
   });
   it('lista modelos com a chave e exige login', async () => {
     const real = globalThis.fetch;

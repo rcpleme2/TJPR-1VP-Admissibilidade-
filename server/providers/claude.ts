@@ -37,7 +37,7 @@ export const claude: Provedorlike = {
         max_tokens: 32000,
         system,
         messages: [{ role: 'user', content }],
-        output_config: { format: { type: 'json_schema', schema: esquemaParaClaude(jsonSchema) } },
+        ...(jsonSchema ? { output_config: { format: { type: 'json_schema', schema: esquemaParaClaude(jsonSchema) } } } : {}),
       },
       signal,
     );

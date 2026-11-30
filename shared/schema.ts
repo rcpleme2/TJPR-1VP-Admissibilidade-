@@ -370,7 +370,7 @@ export function modelOutputJsonSchema(): Record<string, unknown> {
 export const PROVEDORES = ['gemini', 'claude', 'gpt'] as const;
 export type Provedor = (typeof PROVEDORES)[number];
 
-export const FILE_ROLES = ['acordao', 'acordao_embargos', 'recurso_especial', 'recurso_extraordinario', 'guia_preparo', 'outro'] as const;
+export const FILE_ROLES = ['acordao', 'acordao_embargos', 'recurso_especial', 'recurso_extraordinario', 'contrarrazoes', 'guia_preparo', 'outro'] as const;
 export type FileRole = (typeof FILE_ROLES)[number];
 
 export const LIMITES = {

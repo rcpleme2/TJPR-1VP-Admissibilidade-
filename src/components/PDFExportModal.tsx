@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 import { Download } from 'lucide-react';
-import { AdmissibilityAnalysisResult } from '../types/admissibility';
 import { downloadAdmissibilityPDF } from '../utils/pdfGenerator';
+import { baixarPdfAgente } from '../utils/pdfAgente';
+import { ehAgente, numeroDe, type RegistroDados } from '../../shared/registro';
 import { Botao, campo, Modal, Rotulo } from './ui';
 
 interface PDFExportModalProps {
   isOpen: boolean;
   onClose: () => void;
-  data: AdmissibilityAnalysisResult;
+  data: RegistroDados;
   responsavel?: string;
 }
 
@@ -23,7 +24,8 @@ export const PDFExportModal: React.FC<PDFExportModalProps> = ({ isOpen, onClose,
     setIsGenerating(true);
     setTimeout(() => {
       try {
-        downloadAdmissibilityPDF(data, undefined, { includeMinuta, includeQuadro, assessorName });
+        if (ehAgente(data)) baixarPdfAgente(data, { assessorName, incluirMinuta: includeMinuta, incluirFontes: includeQuadro });
+        else downloadAdmissibilityPDF(data, undefined, { includeMinuta, includeQuadro, assessorName });
       } finally {
         setIsGenerating(false);
         onClose();
@@ -33,8 +35,8 @@ export const PDFExportModal: React.FC<PDFExportModalProps> = ({ isOpen, onClose,
 
   return (
     <Modal
-      titulo="Exportar nota técnica"
-      subtitulo={<span className="num">{data.processo.numero || 'Processo sem número'}</span>}
+      titulo={ehAgente(data) ? 'Exportar o exame' : 'Exportar nota técnica'}
+      subtitulo={<span className="num">{numeroDe(data) || 'Processo sem número'}</span>}
       onClose={onClose}
       rodape={
         <>
@@ -49,7 +51,11 @@ export const PDFExportModal: React.FC<PDFExportModalProps> = ({ isOpen, onClose,
       }
     >
       <div className="space-y-5 text-sm">
-        <p className="text-tinta-2">Nota técnica com a preliminar de sobrestamento, os pressupostos, o exame de cada recurso e a proposta.</p>
+        <p className="text-tinta-2">
+          {ehAgente(data)
+            ? 'Providência de cada recurso com o quadro de capítulos e os destaques a conferir.'
+            : 'Nota técnica com a preliminar de sobrestamento, os pressupostos, o exame de cada recurso e a proposta.'}
+        </p>
         <div>
           <Rotulo htmlFor="assessor">Assina a nota</Rotulo>
           <input id="assessor" type="text" value={assessorName} onChange={(e) => setAssessorName(e.target.value)} className={campo} />
@@ -61,7 +67,7 @@ export const PDFExportModal: React.FC<PDFExportModalProps> = ({ isOpen, onClose,
           </label>
           <label className="flex cursor-pointer items-center gap-2.5 text-tinta">
             <input type="checkbox" checked={includeQuadro} onChange={(e) => setIncludeQuadro(e.target.checked)} />
-            Anexar o quadro de requisitos por recurso
+            {ehAgente(data) ? 'Anexar as fontes das afirmações' : 'Anexar o quadro de requisitos por recurso'}
           </label>
         </div>
       </div>

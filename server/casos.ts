@@ -14,7 +14,11 @@ import {
   type Autor,
   type Caso,
   type RegistroDados,
+  ehAgente,
+  numeroDe,
+  materiaDe,
 } from '../shared/registro';
+import { consolidar, regrasEstruturais } from '../shared/agenteChecagens';
 import { EntradasPrazoSchema } from '../shared/schema';
 import type { Store } from './store/types';
 
@@ -24,6 +28,12 @@ import type { Store } from './store/types';
  * todos os usuários vejam o mesmo resultado, qualquer que seja o cliente que gravou.
  */
 export function canonizar(dados: RegistroDados, baseCompartilhada: EntradaBase[]): RegistroDados {
+  // formato do agente: a consolidação é recalculada a partir da análise, da verificação e das checagens gravadas
+  // (as regras estruturais são refeitas; a conferência literal depende do texto dos autos, que não é gravado)
+  if (ehAgente(dados)) {
+    const checagens = { ...dados.checagens, incoerenciasEstruturais: regrasEstruturais(dados.analise) };
+    return { ...dados, checagens, consolidacao: consolidar(dados.analise, checagens, dados.verificacao) };
+  }
   const entradasPrazo = EntradasPrazoSchema.parse(dados.entradasPrazo ?? {});
   const base: RegistroDados = { ...dados, entradasPrazo };
   return {
@@ -59,7 +69,7 @@ export function criarRotasCasos(store: Store) {
       res.status(400).json({ error: `Dados inválidos: ${p.error.issues[0]?.path.join('.') || 'raiz'}: ${p.error.issues[0]?.message}` });
       return null;
     }
-    const cnj = validarCNJ((p.data as { dados: RegistroDados }).dados.processo.numero);
+    const cnj = validarCNJ(numeroDe((p.data as { dados: RegistroDados }).dados));
     if (!cnj.valido) {
       res.status(400).json({ error: cnj.motivo, codigo: 'numero_invalido' });
       return null;
@@ -88,8 +98,8 @@ export function criarRotasCasos(store: Store) {
     const autor = autorDe(req);
     const caso: Caso = {
       id: crypto.randomUUID(),
-      numeroProcesso: dados.processo.numero,
-      materia: dados.processo.materia,
+      numeroProcesso: numeroDe(dados),
+      materia: materiaDe(dados),
       status: corpo.status ?? 'em_analise',
       versao: 1,
       criadoPor: autor,
@@ -126,7 +136,7 @@ export function criarRotasCasos(store: Store) {
       if (status !== atual.status) resumo.push(`Status: ${atual.status} → ${status}`);
       return {
         resumo: resumo.length ? resumo : ['Dados recalculados'],
-        caso: { ...atual, numeroProcesso: dados.processo.numero, materia: dados.processo.materia, status, versao: atual.versao + 1, atualizadoPor: autor, atualizadoEm: new Date().toISOString(), dados },
+        caso: { ...atual, numeroProcesso: numeroDe(dados), materia: materiaDe(dados), status, versao: atual.versao + 1, atualizadoPor: autor, atualizadoEm: new Date().toISOString(), dados },
       };
     });
     if (r.ok) return res.json({ caso: r.caso });

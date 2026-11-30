@@ -19,7 +19,7 @@ export const gpt: Provedorlike = {
           { role: 'system', content: system },
           { role: 'user', content },
         ],
-        response_format: { type: 'json_schema', json_schema: { name: 'analise_admissibilidade', strict: false, schema: jsonSchema } },
+        response_format: jsonSchema ? { type: 'json_schema', json_schema: { name: 'analise_admissibilidade', strict: false, schema: jsonSchema } } : { type: 'json_object' },
       },
       signal,
     );

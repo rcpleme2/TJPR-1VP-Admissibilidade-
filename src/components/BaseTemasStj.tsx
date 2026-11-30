@@ -13,7 +13,7 @@ const ROTULO_SUSP: Record<SugestaoTemaStj['suspensao'], string> = {
 };
 
 /** Um tema da base oficial, com questão, situação, suspensão e tese (recolhível). */
-export const ItemTemaStj: React.FC<{ t: SugestaoTemaStj; incluido: boolean; onIncluir: () => void }> = ({ t, incluido, onIncluir }) => {
+export const ItemTemaStj: React.FC<{ t: SugestaoTemaStj; incluido: boolean; onIncluir?: () => void }> = ({ t, incluido, onIncluir }) => {
   const [tese, setTese] = useState(false);
   const sobrestaria = t.fase === 'pendente' && t.suspensao !== 'nao_determinada';
   return (
@@ -41,6 +41,7 @@ export const ItemTemaStj: React.FC<{ t: SugestaoTemaStj; incluido: boolean; onIn
           <a href={linkTema({ tribunal: 'STJ', numero: t.numero })} target="_blank" rel="noopener noreferrer" title="Página do tema no STJ" aria-label={`Abrir o tema ${t.numero} no STJ`} className="rounded-md p-2 text-tinta-3 hover:bg-tinta/[0.05] hover:text-toga">
             <ExternalLink className="size-4" />
           </a>
+          {onIncluir && (
           <Botao tamanho="sm" onClick={onIncluir} disabled={incluido}>
             {incluido ? 'Incluído' : (
               <>
@@ -48,6 +49,7 @@ export const ItemTemaStj: React.FC<{ t: SugestaoTemaStj; incluido: boolean; onIn
               </>
             )}
           </Botao>
+          )}
         </div>
       </div>
     </li>
@@ -59,10 +61,12 @@ interface Props {
   baseEm?: string;
   incluidos: Set<string>;
   onIncluir: (t: SugestaoTemaStj, consultadoEm: string) => void;
+  /** Só pesquisa, sem incluir temas (ex.: painel de fontes do agente). */
+  somenteConsulta?: boolean;
 }
 
 /** Temas da base do STJ parecidos com as peças, e pesquisa por número ou por palavras. */
-export const BaseTemasStj: React.FC<Props> = ({ sugestoes, baseEm, incluidos, onIncluir }) => {
+export const BaseTemasStj: React.FC<Props> = ({ sugestoes, baseEm, incluidos, onIncluir, somenteConsulta }) => {
   const [q, setQ] = useState('');
   const [so, setSo] = useState(false);
   const [estado, setEstado] = useState<{ carregando: boolean; erro?: string; resultado?: SugestaoTemaStj[]; em?: string }>({ carregando: false });
@@ -84,7 +88,7 @@ export const BaseTemasStj: React.FC<Props> = ({ sugestoes, baseEm, incluidos, on
   const lista = (itens: SugestaoTemaStj[], em: string) => (
     <ul className="divide-y divide-linha">
       {itens.map((t) => (
-        <ItemTemaStj key={`${t.especie}${t.numero}`} t={t} incluido={incluidos.has(t.numero)} onIncluir={() => onIncluir(t, em)} />
+        <ItemTemaStj key={`${t.especie}${t.numero}`} t={t} incluido={incluidos.has(t.numero)} onIncluir={somenteConsulta ? undefined : () => onIncluir(t, em)} />
       ))}
     </ul>
   );

@@ -5,6 +5,38 @@ recalcula prazos em código, verifica as súmulas/temas citados e gera uma **min
 
 > A saída é rascunho de apoio. Toda minuta, data e citação deve ser conferida por humano antes de qualquer uso.
 
+## Agente de admissibilidade (especificação v2.0, 30/11/2026)
+
+O exame segue `server/agente/especificacao.md`, que é a fonte única dos prompts do **analista** e do **verificador** e do
+**schema JSON** (recortados pelos marcadores `<<<INICIO_…>>>`/`<<<FIM_…>>>`; o servidor recusa subir se o documento estiver
+quebrado). Para atualizar o agente (lei nova, emenda regimental, tema julgado), edite esse documento.
+
+Escopo: admissibilidade propriamente dita de REsp e RE cíveis (cabimento, precedentes qualificados do art. 1.030, I a III,
+requisitos do recurso como um todo e de cada capítulo). **Tempestividade, preparo, gratuidade e representação ficam fora**
+(outra equipe).
+
+Fluxo (`server/agente/orquestrar.ts`, Parte 4 da especificação):
+
+1. **Documentos** numerados (DOC-1 acórdão, DOC-2 embargos, DOC-3 REsp, DOC-4 RE, DOC-5 contrarrazões…), texto por página.
+2. **Analista**: preenche o checklist A–H, decide por recurso e por capítulo e redige a minuta com marcadores `[#Axxx]`; toda
+   afirmação traz origem (autos, com trecho literal; ou página oficial, com URL e trecho). JSON fora do schema volta para
+   correção (até 2 vezes).
+3. **Checagens por código** (`shared/agenteChecagens.ts`): trecho literal procurado na página indicada (texto normalizado), no
+   documento e nos demais; domínio oficial; marcadores da minuta; regras estruturais (inadmitir exige todos os capítulos
+   refutados; admitir exige capítulo admissível; corte da relevância em 3/9/2026).
+4. **Verificador**: requisição nova, sem a minuta, o checklist nem as fundamentações; confirma cada afirmação e classifica
+   cada providência.
+5. **Consolidação**: só é utilizável a afirmação que passou no código e foi confirmada; capítulos sem óbice confirmado viram
+   pendentes, e a providência, indefinida; a minuta sai com `⚠ [REMOVIDO…]` e `⚠ [NÃO CONFIRMADO…] … [/]`; situação geral
+   verde/amarela/vermelha.
+
+**Pesquisa nas fontes oficiais**: com o **Claude** (SDK oficial), pelas ferramentas `web_search` e `web_fetch` restritas aos
+domínios da especificação (planalto, STJ, STF, TJPR, CNJ, DOU). Gemini e GPT rodam o mesmo fluxo sem pesquisa: o que depende
+de fonte externa fica sem confirmação. Os temas do STJ da base de dados abertos entram como fonte oficial pré-carregada e são
+conferidos por código. A etapa 5 (correção opcional) não é feita: o que não se confirma vai como destaque ao assessor.
+
+As análises gravadas no formato anterior continuam abrindo com as telas antigas.
+
 ## Rodando localmente
 
 ```bash

@@ -59,7 +59,8 @@ export function validarArquivos(files: AnalyzeRequest['files']): number {
   return total;
 }
 
-const ROTULO_PAPEL: Record<string, string> = {
+export const ROTULO_PAPEL: Record<string, string> = {
+  contrarrazoes: 'contrarrazões',
   acordao: 'acórdão recorrido',
   acordao_embargos: 'acórdão dos embargos de declaração',
   recurso_especial: 'recurso especial',

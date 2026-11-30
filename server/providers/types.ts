@@ -9,7 +9,8 @@ export interface EntradaProvedor {
   model: string;
   system: string;
   partes: ParteEntrada[];
-  jsonSchema: Record<string, unknown>;
+  /** Sem schema: o modelo devolve JSON livre, validado depois no servidor (agente v2). */
+  jsonSchema?: Record<string, unknown>;
   signal?: AbortSignal;
 }
 

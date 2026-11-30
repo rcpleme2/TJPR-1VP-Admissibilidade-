@@ -1,6 +1,7 @@
 import type { Nivel } from '../../shared/modelos';
 import type { AlertaInjecao } from '../../shared/injecao';
-import type { AdmissibilityAnalysisResult, EntradasPrazo, Provedor, UploadedFileItem } from '../types/admissibility';
+import type { EntradasPrazo, Provedor, UploadedFileItem } from '../types/admissibility';
+import type { RegistroDados } from '../../shared/registro';
 
 function arquivoParaBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -70,7 +71,7 @@ async function erroDaResposta(res: Response): Promise<string> {
   return `Falha na comunicação com o servidor (HTTP ${res.status}).`;
 }
 
-export async function carregarExemplo(): Promise<AdmissibilityAnalysisResult> {
+export async function carregarExemplo(): Promise<RegistroDados> {
   const res = await fetch('/api/sample-case');
   if (!res.ok) throw new Error(await erroDaResposta(res));
   const json = await res.json();
@@ -92,7 +93,7 @@ export interface ParametrosAnalise {
 }
 
 /** Lê a resposta NDJSON do servidor: etapas reais de progresso e o resultado final. */
-export async function analisar(p: ParametrosAnalise): Promise<{ data: AdmissibilityAnalysisResult; securityWarnings: AlertaInjecao[] }> {
+export async function analisar(p: ParametrosAnalise): Promise<{ data: RegistroDados; securityWarnings: AlertaInjecao[] }> {
   // PDFs só são lidos e codificados agora, e apenas os enviados no modo "PDF original".
   const arquivos = await Promise.all(
     p.files.map(async (f) =>
@@ -124,7 +125,7 @@ export async function analisar(p: ParametrosAnalise): Promise<{ data: Admissibil
   const leitor = res.body.getReader();
   const dec = new TextDecoder();
   let buffer = '';
-  let final: { data: AdmissibilityAnalysisResult; securityWarnings: AlertaInjecao[] } | null = null;
+  let final: { data: RegistroDados; securityWarnings: AlertaInjecao[] } | null = null;
 
   const processar = (linha: string) => {
     if (!linha.trim()) return;
