@@ -27,7 +27,7 @@ import { NOME_ZIP_EXTENSAO, ziparPasta } from './zip';
 import { baixarLink, ErroLink } from './baixarLink';
 import { confirmadorBaseStj, executarAgente } from './agente/orquestrar';
 import { AnaliseSchema, VerificacaoSchema, type ResultadoAgente } from '../shared/agente';
-import { checarPorCodigo, consolidar, paginasDoTexto } from '../shared/agenteChecagens';
+import { checarPorCodigo, consolidar } from '../shared/agenteChecagens';
 import { niveisResolvidos, reserva } from './modelosNivel';
 import { NIVEIS } from '../shared/modelos';
 import { baseStj, configurarBaseStj, statusBaseStj } from './temasStj';
@@ -104,9 +104,9 @@ export function createApp(store: Store) {
     const caso = JSON.parse(readFileSync(path.resolve(__dirname, IS_PROD ? '../server/fixtures/caso-exemplo-v2.json' : 'fixtures/caso-exemplo-v2.json'), 'utf8'));
     const analise = AnaliseSchema.parse(caso.analise);
     const verificacao = VerificacaoSchema.parse(caso.verificacao);
-    const docs = caso.documentos.map((d: { id: string; nome: string; papel: string; texto: string }) => ({ id: d.id, nome: d.nome, papel: d.papel, paginas: paginasDoTexto(d.texto) }));
+    const docs = caso.documentos.map((d: { id: string; nome: string; papel: string }) => ({ id: d.id, nome: d.nome, papel: d.papel }));
     const base = await baseStj(3000);
-    const checagens = checarPorCodigo(analise, docs, confirmadorBaseStj(base?.indice));
+    const checagens = checarPorCodigo(analise, confirmadorBaseStj(base?.indice));
     const data: ResultadoAgente = {
       versao: 2,
       documentos: docs.map((d: { id: string; nome: string; papel: string }) => ({ id: d.id, nome: d.nome, papel: d.papel })),

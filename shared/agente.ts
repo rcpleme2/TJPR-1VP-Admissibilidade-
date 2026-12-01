@@ -132,7 +132,7 @@ export const CHECAGEM_LITERAL = ['literal_ok', 'literal_ok_outra_localizacao', '
 export type ChecagemLiteral = (typeof CHECAGEM_LITERAL)[number];
 
 export const ChecagensCodigoSchema = z.object({
-  /** Por afirmação: resultado da busca do trecho nos autos (AUTOS) ou do domínio (WEB). */
+  /** Por afirmação web: domínio e conferência na base do STJ. ("literal" só existe em registros antigos: não é mais produzido nem usado.) */
   afirmacoes: z.record(
     z.string(),
     z.object({

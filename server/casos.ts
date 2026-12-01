@@ -29,9 +29,11 @@ import type { Store } from './store/types';
  */
 export function canonizar(dados: RegistroDados, baseCompartilhada: EntradaBase[]): RegistroDados {
   // formato do agente: a consolidação é recalculada a partir da análise, da verificação e das checagens gravadas
-  // (as regras estruturais são refeitas; a conferência literal depende do texto dos autos, que não é gravado)
+  // (as regras estruturais são refeitas)
   if (ehAgente(dados)) {
-    const checagens = { ...dados.checagens, incoerenciasEstruturais: regrasEstruturais(dados.analise) };
+    // a conferência literal foi retirada: resultados dela gravados em registros antigos são descartados
+    const afirmacoes = Object.fromEntries(Object.entries(dados.checagens.afirmacoes).map(([id, { literal: _l, localizacaoEncontrada: _e, ...resto }]) => [id, resto]));
+    const checagens = { ...dados.checagens, afirmacoes, incoerenciasEstruturais: regrasEstruturais(dados.analise) };
     return { ...dados, checagens, consolidacao: consolidar(dados.analise, checagens, dados.verificacao) };
   }
   const entradasPrazo = EntradasPrazoSchema.parse(dados.entradasPrazo ?? {});

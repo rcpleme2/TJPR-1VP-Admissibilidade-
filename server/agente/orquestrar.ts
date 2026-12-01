@@ -1,8 +1,8 @@
 /**
  * Orquestração do agente de admissibilidade (especificação, Parte 4):
- *   0 (código) documentos identificados como DOC-n, texto por página
+ *   0 (código) documentos identificados como DOC-n
  *   1 (modelo) ANALISTA → "analise" (até 2 correções se o JSON não validar)
- *   2 (código) checagens determinísticas
+ *   2 (código) checagens determinísticas (sem a conferência literal dos autos: as afirmações dos autos ficam com o verificador)
  *   3 (modelo) VERIFICADOR, requisição nova, sem o raciocínio do analista → "verificacao"
  *   4 (código) consolidação
  * A etapa 5 (correção opcional) não é feita: o que não se confirmou vai como destaque para o assessor.
@@ -14,7 +14,7 @@ import {
   type ResultadoAgente,
   type Verificacao,
 } from '../../shared/agente';
-import { checarPorCodigo, consolidar, normalizar, paginasDoTexto, type ConfirmarBaseStj, type DocumentoTexto } from '../../shared/agenteChecagens';
+import { checarPorCodigo, consolidar, normalizar, type ConfirmarBaseStj } from '../../shared/agenteChecagens';
 import { detectarInjecao, type AlertaInjecao } from '../../shared/injecao';
 import type { AnalyzeRequest, Provedor } from '../../shared/schema';
 import { linkTema } from '../../shared/sobrestamento';
@@ -33,7 +33,10 @@ import { especificacao } from './especificacao';
 /** Ordem dos documentos (DOC-1, DOC-2, …), como na especificação (acórdão, recurso, contrarrazões). */
 const ORDEM_PAPEL = ['acordao', 'acordao_embargos', 'recurso_especial', 'recurso_extraordinario', 'contrarrazoes', 'outro', 'guia_preparo'];
 
-export interface DocumentoNumerado extends DocumentoTexto {
+export interface DocumentoNumerado {
+  id: string;
+  nome: string;
+  papel: string;
   arquivo: AnalyzeRequest['files'][number];
 }
 
@@ -46,7 +49,6 @@ export function numerarDocumentos(files: AnalyzeRequest['files']): DocumentoNume
       nome: f.name,
       papel: f.role,
       arquivo: f,
-      paginas: f.mimeType === 'text/plain' && f.textPreview ? paginasDoTexto(f.textPreview) : null,
     }));
 }
 
@@ -244,8 +246,8 @@ export async function executarAgente(
   );
 
   // 2. checagens por código
-  etapa('Conferindo por código os trechos dos autos, os domínios e a estrutura da decisão…');
-  const checagens = checarPorCodigo(analise, docs, confirmadorBaseStj(base?.indice));
+  etapa('Conferindo por código os domínios das fontes, os marcadores da minuta e a estrutura da decisão…');
+  const checagens = checarPorCodigo(analise, confirmadorBaseStj(base?.indice));
 
   // 3. verificador (requisição nova, sem o raciocínio do analista)
   let verificacao: Verificacao | null = null;

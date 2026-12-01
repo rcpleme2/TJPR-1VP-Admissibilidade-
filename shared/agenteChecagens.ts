@@ -1,13 +1,13 @@
 /**
  * Etapa 2 (checagens por código) e etapa 4 (consolidação) do agente de admissibilidade
- * (especificação, Parte 4, itens 4.4 e 4.6). Funções puras: recebem a análise, a verificação e o texto dos autos.
+ * (especificação, Parte 4, itens 4.4 e 4.6). Funções puras: recebem a análise e a verificação.
+ * A conferência literal dos trechos dos autos por código (4.4.2) foi retirada a pedido da assessoria: a confirmação das
+ * afirmações dos autos fica com o verificador independente.
  */
 import {
   dominioOficial,
   ROTULO_STATUS_VERIFICACAO,
-  type Afirmacao,
   type Analise,
-  type ChecagemLiteral,
   type ChecagensCodigo,
   type Consolidacao,
   type Providencia,
@@ -15,14 +15,6 @@ import {
   type StatusVerificacao,
   type Verificacao,
 } from './agente';
-
-/** Um documento dos autos: texto por página (null quando o PDF foi enviado sem texto, ex.: escaneado). */
-export interface DocumentoTexto {
-  id: string;
-  nome: string;
-  papel: string;
-  paginas: Map<number, string> | null;
-}
 
 /** Normalização da especificação (4.2): minúsculas, espaços e quebras unificados, aspas retas, sem hifenização de fim de linha. */
 export function normalizar(t: string): string {
@@ -34,100 +26,6 @@ export function normalizar(t: string): string {
     .replace(/[ \s]+/g, ' ')
     .toLowerCase()
     .trim();
-}
-
-/** Texto extraído com marcadores "[p. N]" → páginas. */
-export function paginasDoTexto(texto: string): Map<number, string> {
-  const out = new Map<number, string>();
-  const partes = texto.split(/\[p\.\s*(\d+)\]/);
-  if (partes.length === 1) {
-    out.set(1, texto);
-    return out;
-  }
-  if (partes[0].trim()) out.set(0, partes[0]);
-  for (let i = 1; i < partes.length; i += 2) {
-    const n = Number(partes[i]);
-    out.set(n, `${out.get(n) ?? ''}${partes[i + 1] ?? ''}`);
-  }
-  return out;
-}
-
-const PAPEL_PALAVRAS: Array<[RegExp, string[]]> = [
-  [/embarg/i, ['acordao_embargos']],
-  [/ac[óo]rd[ãa]o/i, ['acordao', 'acordao_embargos']],
-  [/contrarraz/i, ['contrarrazoes']],
-  [/extraordin|\bRE\b/i, ['recurso_extraordinario']],
-  [/especial|\bREsp\b/i, ['recurso_especial']],
-];
-
-/** Documento indicado pela afirmação: "DOC-2", o nome do arquivo ou o tipo da peça. */
-export function acharDocumento(ref: string | null | undefined, docs: DocumentoTexto[]): DocumentoTexto | undefined {
-  if (!ref) return undefined;
-  const m = ref.match(/DOC[-\s]?(\d+)/i);
-  if (m) return docs.find((d) => d.id === `DOC-${Number(m[1])}`);
-  const r = ref.toLowerCase();
-  const porNome = docs.find((d) => r.includes(d.nome.toLowerCase()) || d.nome.toLowerCase().includes(r));
-  if (porNome) return porNome;
-  for (const [re, papeis] of PAPEL_PALAVRAS) if (re.test(ref)) return docs.find((d) => papeis.includes(d.papel));
-  return undefined;
-}
-
-export function paginaIndicada(loc: string | null | undefined): number | undefined {
-  const m = loc?.match(/(?:p[áa]g(?:ina)?s?\.?|p\.|fls?\.?|folhas?)\s*(\d+)/i) ?? loc?.match(/^\s*(\d+)\s*$/);
-  return m ? Number(m[1]) : undefined;
-}
-
-const limparTrecho = (t: string) => normalizar(t).replace(/^["'.…\s]+|["'.…\s]+$/g, '').replace(/\s*(\.\.\.|…)\s*/g, ' … ');
-
-/** O trecho (com "…" para partes omitidas) aparece no texto, na ordem? */
-function contem(texto: string, trecho: string): boolean {
-  const partes = trecho.split(' … ').filter((p) => p.length >= 3);
-  if (!partes.length) return false;
-  let de = 0;
-  for (const p of partes) {
-    const i = texto.indexOf(p, de);
-    if (i < 0) return false;
-    de = i + p.length;
-  }
-  return true;
-}
-
-export function checarLiteral(a: Afirmacao, docs: DocumentoTexto[]): { literal: ChecagemLiteral; localizacaoEncontrada?: string } {
-  const bruto = a.autos?.trecho_literal ?? '';
-  const trecho = limparTrecho(bruto);
-  if (trecho.length < 3) return { literal: 'literal_falhou' };
-  const doc = acharDocumento(a.autos?.documento, docs);
-  const pag = paginaIndicada(a.autos?.localizacao);
-  const norm = new Map<DocumentoTexto, Map<number, string>>();
-  const paginasNorm = (d: DocumentoTexto) => {
-    if (!d.paginas) return null;
-    if (!norm.has(d)) norm.set(d, new Map([...d.paginas].map(([n, t]) => [n, normalizar(t)])));
-    return norm.get(d)!;
-  };
-  const buscar = (d: DocumentoTexto): number | null => {
-    const ps = paginasNorm(d);
-    if (!ps) return null;
-    for (const [n, t] of ps) if (contem(t, trecho)) return n;
-    // o trecho pode cruzar a quebra de página
-    const tudo = [...ps.values()].join(' ');
-    return contem(tudo, trecho) ? -1 : null;
-  };
-  if (doc?.paginas && pag !== undefined) {
-    const t = paginasNorm(doc)!.get(pag);
-    if (t && contem(t, trecho)) return { literal: 'literal_ok' };
-  }
-  if (doc?.paginas) {
-    const n = buscar(doc);
-    if (n !== null) return pag === undefined && n >= 0 ? { literal: 'literal_ok', localizacaoEncontrada: `${doc.id}, p. ${n}` } : { literal: 'literal_ok_outra_localizacao', localizacaoEncontrada: `${doc.id}${n >= 0 ? `, p. ${n}` : ''}` };
-  }
-  for (const d of docs) {
-    if (d === doc) continue;
-    const n = buscar(d);
-    if (n !== null) return { literal: 'literal_ok_outra_localizacao', localizacaoEncontrada: `${d.id}${n >= 0 ? `, p. ${n}` : ''}` };
-  }
-  // sem texto para comparar (PDF escaneado): a etapa 2 não consegue confirmar nem refutar
-  if ((doc && !doc.paginas) || (!doc && docs.some((d) => !d.paginas))) return { literal: 'literal_nao_verificavel' };
-  return { literal: 'literal_falhou' };
 }
 
 /** Confirmação de afirmação web pela base oficial de temas do STJ (dados abertos), quando o servidor a tem. */
@@ -191,11 +89,11 @@ export function regrasEstruturais(a: Analise): ChecagensCodigo['incoerenciasEstr
   return out;
 }
 
-/** Etapa 2: literal nos autos, domínio oficial, marcadores e regras estruturais. */
-export function checarPorCodigo(a: Analise, docs: DocumentoTexto[], baseStj?: ConfirmarBaseStj): ChecagensCodigo {
+/** Etapa 2: domínio oficial, base de temas do STJ, marcadores e regras estruturais (as afirmações dos autos ficam com o verificador). */
+export function checarPorCodigo(a: Analise, baseStj?: ConfirmarBaseStj): ChecagensCodigo {
   const afirmacoes: ChecagensCodigo['afirmacoes'] = {};
   for (const af of a.afirmacoes) {
-    if (af.tipo_origem === 'AUTOS') afirmacoes[af.id] = checarLiteral(af, docs);
+    if (af.tipo_origem === 'AUTOS') afirmacoes[af.id] = {};
     else {
       const url = af.web?.url;
       afirmacoes[af.id] = {
@@ -229,17 +127,13 @@ export function checarPorCodigo(a: Analise, docs: DocumentoTexto[], baseStj?: Co
 
 const DESCARTE: StatusVerificacao[] = ['DIVERGENTE', 'DESATUALIZADO', 'NAO_LOCALIZADO', 'FONTE_NAO_OFICIAL'];
 
-/** Utilizável = passou na etapa 2 e foi confirmada pelo verificador (ou, para temas do STJ, pela base oficial). */
+/** Utilizável = foi confirmada pelo verificador (ou, para temas do STJ, pela base oficial) e, se for da web, tem fonte oficial. */
 export function estadoAfirmacoes(a: Analise, ch: ChecagensCodigo, v: Verificacao | null | undefined): Consolidacao['afirmacoes'] {
   const out: Consolidacao['afirmacoes'] = {};
   const porId = new Map((v?.afirmacoes ?? []).map((x) => [x.id, x]));
   for (const af of a.afirmacoes) {
     const c = ch.afirmacoes[af.id] ?? {};
     const vv = porId.get(af.id);
-    if (c.literal === 'literal_falhou') {
-      out[af.id] = { utilizavel: false, destaque: 'removida', motivo: 'trecho não encontrado nos autos' };
-      continue;
-    }
     if (c.dominio === 'fonte_nao_oficial' || c.dominio === 'sem_url') {
       out[af.id] = { utilizavel: false, destaque: 'removida', motivo: c.dominio === 'sem_url' ? 'sem endereço da fonte' : 'fonte não oficial' };
       continue;

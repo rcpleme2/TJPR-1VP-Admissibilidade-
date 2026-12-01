@@ -160,7 +160,8 @@ describe('API HTTP', () => {
     const r = await (await fetch(`${base}/api/sample-case`, { headers: { cookie } })).json();
     expect(r.data.versao).toBe(2);
     expect(r.data.consolidacao.recursos.map((x: { providencia: string }) => x.providencia)).toEqual(['ADMITIR_COM_NEGATIVA_PARCIAL', 'NEGAR_SEGUIMENTO']);
-    expect(r.data.checagens.afirmacoes.A003.literal).toBe('literal_ok');
+    expect(r.data.checagens.afirmacoes.A003.literal).toBeUndefined(); // sem conferência literal por código
+    expect(r.data.checagens.afirmacoes.A004.dominio).toBe('oficial');
   });
 
   it('valida o corpo e exige chave de API', async () => {

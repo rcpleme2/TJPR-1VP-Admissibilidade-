@@ -414,7 +414,7 @@ export const ResultadoAgenteView: React.FC<Props> = ({ dados, onMinuta, onExport
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-tinta-2">
-              {analise.afirmacoes.length} afirmações; {destaquesFontes} sem confirmação ou descartadas. Utilizável é a que passou nas checagens por código e foi confirmada pelo verificador.
+              {analise.afirmacoes.length} afirmações; {destaquesFontes} sem confirmação ou descartadas. Utilizável é a confirmada pelo verificador independente (e, se for da web, com fonte oficial).
             </p>
             <label className="flex items-center gap-2 text-[13px] text-tinta-2">
               <input type="checkbox" checked={soDestaques} onChange={(e) => setSoDestaques(e.target.checked)} />
@@ -464,19 +464,6 @@ export const ResultadoAgenteView: React.FC<Props> = ({ dados, onMinuta, onExport
                       </p>
                       {trecho && <q className="mt-2 block border-l-2 border-linha pl-3 font-serif text-[14px] leading-relaxed text-tinta-2">{trecho}</q>}
                       <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-tinta-3">
-                        {ch.literal && (
-                          <span>
-                            Conferência literal:{' '}
-                            {
-                              {
-                                literal_ok: 'encontrado no local indicado',
-                                literal_ok_outra_localizacao: `encontrado em outro local${ch.localizacaoEncontrada ? ` (${ch.localizacaoEncontrada})` : ''}`,
-                                literal_falhou: 'não encontrado nos autos',
-                                literal_nao_verificavel: 'documento sem texto (escaneado)',
-                              }[ch.literal]
-                            }
-                          </span>
-                        )}
                         {ch.dominio && <span>Domínio: {ch.dominio === 'oficial' ? 'oficial' : ch.dominio === 'sem_url' ? 'sem endereço' : 'não oficial'}</span>}
                         {ch.baseStj && <span className="text-ok">Conferida na base oficial de temas do STJ</span>}
                         <span>

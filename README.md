@@ -21,12 +21,14 @@ Fluxo (`server/agente/orquestrar.ts`, Parte 4 da especificação):
 2. **Analista**: preenche o checklist A–H, decide por recurso e por capítulo e redige a minuta com marcadores `[#Axxx]`; toda
    afirmação traz origem (autos, com trecho literal; ou página oficial, com URL e trecho). JSON fora do schema volta para
    correção (até 2 vezes).
-3. **Checagens por código** (`shared/agenteChecagens.ts`): trecho literal procurado na página indicada (texto normalizado), no
-   documento e nos demais; domínio oficial; marcadores da minuta; regras estruturais (inadmitir exige todos os capítulos
-   refutados; admitir exige capítulo admissível; corte da relevância em 3/9/2026).
+3. **Checagens por código** (`shared/agenteChecagens.ts`): domínio oficial de cada fonte da web; temas do STJ conferidos na
+   base de dados abertos; marcadores da minuta; regras estruturais (inadmitir exige todos os capítulos refutados; admitir
+   exige capítulo admissível; corte da relevância em 3/9/2026). **Diferença em relação à especificação (4.4.2):** os trechos
+   dos autos não são conferidos por código (a conferência literal foi retirada por não funcionar bem com o texto extraído dos
+   PDFs); a confirmação das afirmações dos autos fica só com o verificador.
 4. **Verificador**: requisição nova, sem a minuta, o checklist nem as fundamentações; confirma cada afirmação e classifica
    cada providência.
-5. **Consolidação**: só é utilizável a afirmação que passou no código e foi confirmada; capítulos sem óbice confirmado viram
+5. **Consolidação**: só é utilizável a afirmação confirmada pelo verificador (e, se for da web, com fonte oficial); capítulos sem óbice confirmado viram
    pendentes, e a providência, indefinida; a minuta sai com `⚠ [REMOVIDO…]` e `⚠ [NÃO CONFIRMADO…] … [/]`; situação geral
    verde/amarela/vermelha.
 
