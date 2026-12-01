@@ -7,8 +7,12 @@ import {
   ROTULO_SITUACAO,
   ROTULO_STATUS_VERIFICACAO,
   ROTULO_TIPO_RECURSO,
+  PROVIDENCIAS,
+  RESOLUCOES_VAZIAS,
   semMarcadores,
   type Afirmacao,
+  type Destaque,
+  type Resolucoes,
   type Providencia,
   type ResultadoAgente,
   type ResultadoCapitulo,
@@ -20,6 +24,9 @@ type Aba = 'decisao' | 'checklist' | 'fontes';
 
 interface Props {
   dados: ResultadoAgente;
+  usuarioNome?: string;
+  /** Resoluções manuais: o App refaz a consolidação com elas. */
+  onResolucoes: (r: Resolucoes) => void;
   onMinuta: (texto: string | undefined) => void;
   onExportarPdf: () => void;
   onWord: () => void;
@@ -86,18 +93,57 @@ function renderMinuta(texto: string, dados: ResultadoAgente, abrir: (id: string)
   return out;
 }
 
+/** Botão que abre um campo de nota antes de registrar a decisão do assessor. */
+const ComNota: React.FC<{ rotulo: string; variante?: 'primario' | 'secundario' | 'discreto'; onConfirmar: (nota: string) => void; dica?: string; abertoDeInicio?: boolean; onCancelar?: () => void }> = ({
+  rotulo,
+  variante = 'secundario',
+  onConfirmar,
+  dica,
+  abertoDeInicio,
+  onCancelar,
+}) => {
+  const [aberto, setAberto] = useState(Boolean(abertoDeInicio));
+  const [nota, setNota] = useState('');
+  if (!aberto)
+    return (
+      <Botao tamanho="sm" variante={variante} onClick={() => setAberto(true)}>
+        {rotulo}
+      </Botao>
+    );
+  return (
+    <span className="flex w-full flex-wrap items-center gap-1.5">
+      <input
+        autoFocus
+        value={nota}
+        onChange={(e) => setNota(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && (onConfirmar(nota.trim()), setAberto(false))}
+        placeholder={dica ?? 'Nota (opcional): o que você conferiu'}
+        className="h-8 min-w-[12rem] flex-1 rounded-md border border-linha-forte bg-folha px-2 text-[13px] focus:border-toga focus:outline-none"
+      />
+      <Botao tamanho="sm" variante="primario" onClick={() => (onConfirmar(nota.trim()), setAberto(false))}>
+        {rotulo}
+      </Botao>
+      <Botao tamanho="sm" variante="discreto" onClick={() => (setAberto(false), onCancelar?.())}>
+        Cancelar
+      </Botao>
+    </span>
+  );
+};
+
+const quando = (em: string) => new Date(em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+
 const Situacao: React.FC<{ dados: ResultadoAgente }> = ({ dados }) => {
   const s = dados.consolidacao.situacao;
   const cor = s === 'PRONTO_PARA_REVISAO' ? 'border-ok/30 bg-ok-fundo text-ok' : s === 'REVISAO_COM_DESTAQUES' ? 'border-atencao/30 bg-atencao-fundo text-atencao' : 'border-obice/30 bg-obice-fundo text-obice';
   const Icone = s === 'PRONTO_PARA_REVISAO' ? CheckCircle2 : s === 'REVISAO_COM_DESTAQUES' ? AlertTriangle : XCircle;
-  const n = dados.consolidacao.destaques.length;
+  const n = dados.consolidacao.destaques.filter((d) => !d.resolvido).length;
   return (
     <div className={`flex items-start gap-3 rounded-lg border px-4 py-3 ${cor}`}>
       <Icone className="mt-0.5 size-5 shrink-0" />
       <div className="text-sm">
         <p className="font-semibold">{ROTULO_SITUACAO[s]}</p>
         <p className="mt-0.5 text-[13px] text-tinta-2">
-          {n ? `${n} ${n === 1 ? 'destaque' : 'destaques'} para conferir.` : 'Nenhum destaque; a revisão humana continua obrigatória.'}{' '}
+          {n ? `${n} ${n === 1 ? 'inconsistência a resolver' : 'inconsistências a resolver'}.` : 'Nenhuma inconsistência aberta; a revisão humana continua obrigatória.'}{' '}
           {dados.pesquisaWeb ? 'Fontes pesquisadas nos sites oficiais.' : 'Sem pesquisa nas fontes oficiais nesta análise (motor sem pesquisa): o que dependia delas ficou sem confirmação.'}
         </p>
       </div>
@@ -120,14 +166,32 @@ const Lista: React.FC<{ titulo: string; itens: string[]; tom?: Tom }> = ({ titul
     </div>
   ) : null;
 
-export const ResultadoAgenteView: React.FC<Props> = ({ dados, onMinuta, onExportarPdf, onWord, onNovoExame }) => {
+export const ResultadoAgenteView: React.FC<Props> = ({ dados, usuarioNome, onResolucoes, onMinuta, onExportarPdf, onWord, onNovoExame }) => {
   const [aba, setAba] = useState<Aba>('decisao');
   const [editando, setEditando] = useState(false);
   const [copiado, setCopiado] = useState(false);
   const [soDestaques, setSoDestaques] = useState(false);
+  const [definindo, setDefinindo] = useState<string | null>(null);
+  const [escolha, setEscolha] = useState<Providencia>('ADMITIR');
+  const [verResolvidas, setVerResolvidas] = useState(false);
   const { analise, consolidacao, verificacao, checagens } = dados;
   const minuta = dados.minutaEditada ?? consolidacao.minuta;
-  const destaquesFontes = Object.values(consolidacao.afirmacoes).filter((e) => !e.utilizavel).length;
+  const destaquesFontes = Object.values(consolidacao.afirmacoes).filter((e) => !e.utilizavel && !e.manual).length;
+  // no caso de exemplo as resoluções funcionam, mas nada é gravado
+  const exemplo = false;
+
+  // --- resoluções manuais ---
+  const res: Resolucoes = dados.resolucoes ?? RESOLUCOES_VAZIAS;
+  const assinatura = () => ({ por: usuarioNome || 'Assessor', em: new Date().toISOString() });
+  const sem = <T,>(r: Record<string, T>, k: string) => Object.fromEntries(Object.entries(r).filter(([x]) => x !== k));
+  const resolverAfirmacao = (id: string, decisao: 'confirmar' | 'descartar', nota: string) => onResolucoes({ ...res, afirmacoes: { ...res.afirmacoes, [id]: { decisao, nota, ...assinatura() } } });
+  const desfazerAfirmacao = (id: string) => onResolucoes({ ...res, afirmacoes: sem(res.afirmacoes, id) });
+  const resolverInconsistencia = (chave: string, nota: string) => onResolucoes({ ...res, inconsistencias: { ...res.inconsistencias, [chave]: { nota, ...assinatura() } } });
+  const desfazerInconsistencia = (chave: string) => onResolucoes({ ...res, inconsistencias: sem(res.inconsistencias, chave) });
+  const definirProvidencia = (rid: string, providencia: Providencia, nota: string) => onResolucoes({ ...res, providencias: { ...res.providencias, [rid]: { providencia, nota, ...assinatura() } } });
+  const desfazerProvidencia = (rid: string) => onResolucoes({ ...res, providencias: sem(res.providencias, rid) });
+  const abertas = consolidacao.destaques.filter((d) => !d.resolvido);
+  const resolvidas = consolidacao.destaques.filter((d) => d.resolvido);
 
   const abrirFonte = (id: string) => {
     setAba('fontes');
@@ -178,6 +242,81 @@ export const ResultadoAgenteView: React.FC<Props> = ({ dados, onMinuta, onExport
         <div className="space-y-8">
           <Situacao dados={dados} />
 
+          {consolidacao.destaques.length > 0 && (
+            <Folha aria-labelledby="inc-titulo" className="overflow-hidden">
+              <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-linha px-6 py-4">
+                <h3 id="inc-titulo" className="font-serif text-[18px] font-semibold text-tinta">
+                  Inconsistências {abertas.length ? `a resolver (${abertas.length})` : 'resolvidas'}
+                </h3>
+                <p className="text-[13px] text-tinta-3">Cada decisão fica registrada com o seu nome, a data e a nota.</p>
+              </header>
+              {abertas.length > 0 && (
+                <ul className="divide-y divide-linha">
+                  {abertas.map((d) => (
+                    <li key={d.chave} className="space-y-2 px-6 py-3.5">
+                      <p className="text-sm leading-snug text-tinta">{d.texto}</p>
+                      {!exemplo && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {d.tipo === 'afirmacao' && d.afirmacao_id ? (
+                            <>
+                              <ComNota rotulo="Confirmar (conferi)" onConfirmar={(n) => resolverAfirmacao(d.afirmacao_id!, 'confirmar', n)} />
+                              <ComNota rotulo="Descartar" variante="discreto" onConfirmar={(n) => resolverAfirmacao(d.afirmacao_id!, 'descartar', n)} />
+                              <button type="button" onClick={() => abrirFonte(d.afirmacao_id!)} className="text-[13px] text-toga underline-offset-2 hover:underline">
+                                Ver a fonte
+                              </button>
+                            </>
+                          ) : d.resolvivel ? (
+                            <ComNota rotulo="Marcar como resolvida" onConfirmar={(n) => resolverInconsistencia(d.chave, n)} dica="Como foi resolvida (opcional)" />
+                          ) : (
+                            <p className="text-[13px] text-tinta-3">Resolva confirmando as fontes do capítulo ou definindo manualmente o resultado final do recurso.</p>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {resolvidas.length > 0 && (
+                <div className="border-t border-linha px-6 py-3">
+                  <button type="button" onClick={() => setVerResolvidas((v) => !v)} aria-expanded={verResolvidas} className="text-[13px] font-medium text-toga underline-offset-2 hover:underline">
+                    {verResolvidas ? 'Ocultar' : 'Ver'} as {resolvidas.length} resolvidas
+                  </button>
+                  {verResolvidas && (
+                    <ul className="mt-2 space-y-2">
+                      {resolvidas.map((d) => {
+                        const r = d.afirmacao_id ? res.afirmacoes[d.afirmacao_id] : res.inconsistencias[d.chave];
+                        const pelaProvidencia = !r && d.recurso_id ? res.providencias[d.recurso_id] : undefined;
+                        return (
+                          <li key={d.chave} className="text-[13px] leading-snug text-tinta-2">
+                            <span className="text-ok">✓ </span>
+                            {d.texto}
+                            {r && (
+                              <span className="text-tinta-3">
+                                {' '}
+                                (por {r.por} em {quando(r.em)}
+                                {r.nota && !d.afirmacao_id ? `: ${r.nota}` : ''}){' '}
+                              </span>
+                            )}
+                            {pelaProvidencia && <span className="text-tinta-3"> (coberta pelo resultado final definido por {pelaProvidencia.por})</span>}
+                            {r && !exemplo && (
+                              <button
+                                type="button"
+                                onClick={() => (d.afirmacao_id ? desfazerAfirmacao(d.afirmacao_id) : desfazerInconsistencia(d.chave))}
+                                className="font-medium text-toga underline-offset-2 hover:underline"
+                              >
+                                Desfazer
+                              </button>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </Folha>
+          )}
+
           {analise.escopo_invalido && (
             <Folha className="p-6">
               <p className="font-serif text-[20px] font-semibold text-obice">Fora do escopo do agente</p>
@@ -188,8 +327,10 @@ export const ResultadoAgenteView: React.FC<Props> = ({ dados, onMinuta, onExport
           {analise.recursos.map((r) => {
             const c = consolidacao.recursos.find((x) => x.recurso_id === r.id);
             const prov = c?.providencia ?? r.providencia;
-            const mudou = c && c.providencia !== c.providenciaOriginal;
+            const mudou = c && (c.providenciaConsolidada ?? c.providencia) !== c.providenciaOriginal;
             const g = r.requisitos_globais;
+            const classif = verificacao?.providencias.find((p) => p.recurso_id === r.id);
+            const manual = res.providencias[r.id];
             return (
               <Folha key={r.id} aria-labelledby={`rec-${r.id}`} className="overflow-hidden">
                 <header className="border-b border-linha px-6 py-5">
@@ -200,14 +341,93 @@ export const ResultadoAgenteView: React.FC<Props> = ({ dados, onMinuta, onExport
                     </p>
                     {r.confianca && (
                       <p className="text-[13px] text-tinta-3" title={r.justificativa_confianca ?? undefined}>
-                        Confiança {r.confianca === 'ALTO' ? 'alta' : r.confianca === 'MEDIO' ? 'média' : 'baixa'}
-                        {c?.classificacaoVerificador ? `; verificador: ${c.classificacaoVerificador === 'SUSTENTADA' ? 'sustentada' : c.classificacaoVerificador === 'PARCIALMENTE_SUSTENTADA' ? 'parcialmente sustentada' : 'não sustentada'}` : ''}
+                        Confiança do analista: {r.confianca === 'ALTO' ? 'alta' : r.confianca === 'MEDIO' ? 'média' : 'baixa'}
                       </p>
                     )}
                   </div>
-                  <p className={`mt-1 font-serif text-[26px] font-semibold leading-tight ${COR_TOM[tomProvidencia(prov)]}`}>{ROTULO_PROVIDENCIA[prov]}</p>
-                  {mudou && <p className="mt-1 text-[13px] text-tinta-2">O analista propôs “{ROTULO_PROVIDENCIA[c!.providenciaOriginal].toLowerCase()}”; a consolidação não a sustentou.</p>}
-                  {c?.capituloQueJustifica && prov.startsWith('ADMITIR') && <p className="mt-1 text-[13px] text-tinta-2">Admissão pelo capítulo {c.capituloQueJustifica}; os demais sobem por arrasto (Súmulas 292 e 528/STF).</p>}
+                  <div className="mt-4 grid gap-4 md:grid-cols-[1fr_1fr_1.3fr]">
+                    <div className="rounded-md border border-linha px-3.5 py-3">
+                      <p className="text-[12px] font-medium text-tinta-3">Analista</p>
+                      <p className={`mt-1 font-serif text-[17px] font-semibold leading-snug ${COR_TOM[tomProvidencia(r.providencia)]}`}>{ROTULO_PROVIDENCIA[r.providencia]}</p>
+                      {r.justificativa_confianca && <p className="mt-1 text-[12px] leading-snug text-tinta-3">{r.justificativa_confianca}</p>}
+                    </div>
+                    <div className="rounded-md border border-linha px-3.5 py-3">
+                      <p className="text-[12px] font-medium text-tinta-3">Verificador</p>
+                      {classif ? (
+                        <>
+                          <p className={`mt-1 font-serif text-[17px] font-semibold leading-snug ${classif.classificacao === 'SUSTENTADA' ? 'text-ok' : classif.classificacao === 'NAO_SUSTENTADA' ? 'text-obice' : 'text-atencao'}`}>
+                            {classif.classificacao === 'SUSTENTADA' ? 'Sustentada' : classif.classificacao === 'NAO_SUSTENTADA' ? 'Não sustentada' : 'Parcialmente sustentada'}
+                          </p>
+                          <p className="mt-1 text-[12px] leading-snug text-tinta-3">{classif.motivo}</p>
+                        </>
+                      ) : (
+                        <p className="mt-1 text-[13px] text-atencao">{verificacao ? 'Não classificou esta providência.' : 'Verificação não concluída.'}</p>
+                      )}
+                    </div>
+                    <div className={`rounded-md border px-3.5 py-3 ${c?.manual ? 'border-toga/50 bg-toga-claro/40' : 'border-linha-forte'}`}>
+                      <p className="flex items-baseline justify-between gap-2 text-[12px] font-medium text-tinta-3">
+                        <span>Resultado final</span>
+                        {c?.manual && <span className="text-toga">definido manualmente</span>}
+                      </p>
+                      <p className={`mt-1 font-serif text-[22px] font-semibold leading-tight ${COR_TOM[tomProvidencia(prov)]}`}>{ROTULO_PROVIDENCIA[prov]}</p>
+                      {manual ? (
+                        <p className="mt-1 text-[12px] text-tinta-2">
+                          Por {manual.por} em {quando(manual.em)}
+                          {manual.nota ? `: ${manual.nota}` : ''}
+                          {c?.providenciaConsolidada && c.providenciaConsolidada !== prov ? ` (a consolidação indicava “${ROTULO_PROVIDENCIA[c.providenciaConsolidada].toLowerCase()}”)` : ''}.{' '}
+                          {!exemplo && (
+                            <button type="button" onClick={() => desfazerProvidencia(r.id)} className="font-medium text-toga underline-offset-2 hover:underline">
+                              Desfazer
+                            </button>
+                          )}
+                        </p>
+                      ) : (
+                        mudou && <p className="mt-1 text-[12px] text-tinta-2">A consolidação não sustentou a proposta do analista.</p>
+                      )}
+                      {!exemplo && (
+                        <div className="mt-2">
+                          {definindo === r.id ? (
+                            <div className="space-y-1.5">
+                              <select
+                                aria-label="Providência final"
+                                value={escolha}
+                                onChange={(e) => setEscolha(e.target.value as Providencia)}
+                                className="h-8 w-full rounded-md border border-linha-forte bg-folha pl-2 pr-7 text-[13px] focus:border-toga focus:outline-none"
+                              >
+                                {PROVIDENCIAS.filter((p) => p !== 'INDEFINIDO').map((p) => (
+                                  <option key={p} value={p}>
+                                    {ROTULO_PROVIDENCIA[p]}
+                                  </option>
+                                ))}
+                              </select>
+                              <ComNota
+                                rotulo="Definir"
+                                variante="primario"
+                                abertoDeInicio
+                                onCancelar={() => setDefinindo(null)}
+                                dica="Fundamento da decisão do assessor"
+                                onConfirmar={(nota) => {
+                                  definirProvidencia(r.id, escolha, nota);
+                                  setDefinindo(null);
+                                }}
+                              />
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEscolha(prov === 'INDEFINIDO' ? r.providencia : prov);
+                                setDefinindo(r.id);
+                              }}
+                              className="text-[13px] font-medium text-toga underline-offset-2 hover:underline"
+                            >
+                              {manual ? 'Alterar' : 'Definir manualmente'}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
                   <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-2 text-[13px]">
                     {g?.topico_relevancia && g.topico_relevancia !== 'NAO_SE_APLICA' && (
                       <div>
@@ -233,9 +453,9 @@ export const ResultadoAgenteView: React.FC<Props> = ({ dados, onMinuta, onExport
                 <ol className="divide-y divide-linha">
                   {r.capitulos.map((cap) => {
                     const cc = c?.capitulos.find((x) => x.id === cap.id);
-                    const res = cc?.resultado ?? cap.resultado;
+                    const resCap = cc?.resultado ?? cap.resultado;
                     return (
-                      <li key={cap.id} className="grid gap-x-6 gap-y-2 px-6 py-4 md:grid-cols-[minmax(0,1fr)_11rem]">
+                      <li key={cap.id} className="grid gap-x-6 gap-y-2 px-6 py-4 md:grid-cols-[minmax(0,1fr)_13rem]">
                         <div className="min-w-0">
                           <p className="text-[12px] text-tinta-3">
                             {cap.id}
@@ -273,15 +493,32 @@ export const ResultadoAgenteView: React.FC<Props> = ({ dados, onMinuta, onExport
                             </p>
                           )}
                         </div>
-                        <div className="md:text-right">
-                          <Marca tom={TOM_CAPITULO[res]}>{ROTULO_RESULTADO_CAPITULO[res]}</Marca>
-                          {res !== cap.resultado && <p className="mt-0.5 text-[12px] text-tinta-3 line-through">{ROTULO_RESULTADO_CAPITULO[cap.resultado]}</p>}
-                          {cc && cc.obicesDescartados > 0 && (
-                            <p className="mt-0.5 text-[12px] text-atencao">
-                              {cc.obicesDescartados} {cc.obicesDescartados === 1 ? 'óbice sem fonte confirmada' : 'óbices sem fonte confirmada'}
-                            </p>
-                          )}
-                        </div>
+                        <dl className="space-y-1 text-[12px] md:text-right">
+                          <div>
+                            <dt className="inline text-tinta-3">Analista: </dt>
+                            <dd className="inline text-tinta-2">{ROTULO_RESULTADO_CAPITULO[cap.resultado]}</dd>
+                          </div>
+                          {(() => {
+                            const ids = [...new Set([...(cap.obices ?? []).flatMap((o) => o.afirmacoes_ids), ...(cap.afirmacoes_ids_essenciais ?? [])])];
+                            if (!ids.length) return null;
+                            const conf = ids.filter((id) => ['CONFIRMADO', 'CONFIRMADO_COM_AJUSTE'].includes(verif.get(id)?.status ?? '')).length;
+                            return (
+                              <div>
+                                <dt className="inline text-tinta-3">Verificador: </dt>
+                                <dd className={`inline ${conf === ids.length ? 'text-ok' : 'text-atencao'}`}>
+                                  {conf} de {ids.length} {ids.length === 1 ? 'fonte confirmada' : 'fontes confirmadas'}
+                                </dd>
+                              </div>
+                            );
+                          })()}
+                          <div className="pt-0.5">
+                            <dt className="sr-only">Resultado final: </dt>
+                            <dd>
+                              <Marca tom={TOM_CAPITULO[resCap]}>{ROTULO_RESULTADO_CAPITULO[resCap]}</Marca>
+                            </dd>
+                          </div>
+                          {cc && cc.obicesDescartados > 0 && <dd className="text-atencao">{cc.obicesDescartados} {cc.obicesDescartados === 1 ? 'óbice sem fonte confirmada' : 'óbices sem fonte confirmada'}</dd>}
+                        </dl>
                       </li>
                     );
                   })}
@@ -346,10 +583,10 @@ export const ResultadoAgenteView: React.FC<Props> = ({ dados, onMinuta, onExport
             )}
           </Folha>
 
-          {(alertas.length > 0 || consolidacao.destaques.length > 0 || analise.autoavaliacao) && (
+          {(alertas.length > 0 || analise.autoavaliacao) && (
             <Folha className="space-y-5 p-6">
               <TituloSecao as="h3" className="!text-[17px]">
-                Destaques, alertas e autoavaliação
+                Alertas e autoavaliação do analista
               </TituloSecao>
               {alertas.length > 0 && (
                 <div className="rounded-md bg-obice-fundo px-3 py-2">
@@ -363,7 +600,6 @@ export const ResultadoAgenteView: React.FC<Props> = ({ dados, onMinuta, onExport
                   </ul>
                 </div>
               )}
-              <Lista titulo="Destaques da consolidação" itens={consolidacao.destaques} tom="atencao" />
               <Lista titulo="Pendências apontadas pelo analista" itens={analise.autoavaliacao?.pendencias ?? []} />
               <Lista titulo="Riscos de reforma em agravo" itens={analise.autoavaliacao?.riscos ?? []} />
               <Lista titulo="Fontes problemáticas" itens={analise.autoavaliacao?.fontes_problematicas ?? []} />
@@ -414,7 +650,7 @@ export const ResultadoAgenteView: React.FC<Props> = ({ dados, onMinuta, onExport
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-tinta-2">
-              {analise.afirmacoes.length} afirmações; {destaquesFontes} sem confirmação ou descartadas. Utilizável é a confirmada pelo verificador independente (e, se for da web, com fonte oficial).
+              {analise.afirmacoes.length} afirmações; {destaquesFontes} sem confirmação ou descartadas. Utilizável é a confirmada pelo verificador independente (e, se for da web, com fonte oficial) ou conferida por você.
             </p>
             <label className="flex items-center gap-2 text-[13px] text-tinta-2">
               <input type="checkbox" checked={soDestaques} onChange={(e) => setSoDestaques(e.target.checked)} />
@@ -424,12 +660,12 @@ export const ResultadoAgenteView: React.FC<Props> = ({ dados, onMinuta, onExport
           <Folha>
             <ul className="divide-y divide-linha">
               {analise.afirmacoes
-                .filter((a) => !soDestaques || !consolidacao.afirmacoes[a.id]?.utilizavel)
+                .filter((a) => !soDestaques || (!consolidacao.afirmacoes[a.id]?.utilizavel && !consolidacao.afirmacoes[a.id]?.manual))
                 .map((a: Afirmacao) => {
                   const e = consolidacao.afirmacoes[a.id];
                   const ch = checagens.afirmacoes[a.id] ?? {};
                   const v = verif.get(a.id);
-                  const estado: [Tom, string] = e?.utilizavel ? ['ok', 'Utilizável'] : e?.destaque === 'removida' ? ['obice', 'Descartada'] : ['atencao', 'Não confirmada'];
+                  const estado: [Tom, string] = e?.utilizavel ? ['ok', e.manual ? 'Utilizável (manual)' : 'Utilizável'] : e?.destaque === 'removida' ? ['obice', e.manual ? 'Descartada (manual)' : 'Descartada'] : ['atencao', 'Não confirmada'];
                   const trecho = a.tipo_origem === 'AUTOS' ? a.autos?.trecho_literal : a.web?.trecho_literal;
                   return (
                     <li key={a.id} id={`af-${a.id}`} className="scroll-mt-24 px-6 py-4">
@@ -440,38 +676,72 @@ export const ResultadoAgenteView: React.FC<Props> = ({ dados, onMinuta, onExport
                         </p>
                         <Marca tom={estado[0]}>{estado[1]}</Marca>
                       </div>
-                      <p className="mt-1 text-[13px] text-tinta-3">
-                        {a.tipo_origem === 'AUTOS' ? (
-                          <>
-                            Autos: {nomeDoc(a.autos?.documento)}
-                            {a.autos?.localizacao ? `, ${a.autos.localizacao}` : ''}
-                          </>
-                        ) : a.web?.url ? (
-                          <a href={a.web.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-toga underline-offset-2 hover:underline">
-                            {(() => {
-                              try {
-                                return new URL(a.web.url).hostname;
-                              } catch {
-                                return a.web.url;
-                              }
-                            })()}
-                            <ExternalLink className="size-3" />
-                          </a>
+                      <div className="mt-2 grid gap-3 md:grid-cols-2">
+                        <div className="rounded-md bg-papel/70 px-3 py-2.5">
+                          <p className="text-[12px] font-medium text-tinta-3">Analista</p>
+                          <p className="mt-0.5 text-[13px] text-tinta-2">
+                            {a.tipo_origem === 'AUTOS' ? (
+                              <>
+                                Autos: {nomeDoc(a.autos?.documento)}
+                                {a.autos?.localizacao ? `, ${a.autos.localizacao}` : ''}
+                              </>
+                            ) : a.web?.url ? (
+                              <a href={a.web.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-toga underline-offset-2 hover:underline">
+                                {(() => {
+                                  try {
+                                    return new URL(a.web.url).hostname;
+                                  } catch {
+                                    return a.web.url;
+                                  }
+                                })()}
+                                <ExternalLink className="size-3" />
+                              </a>
+                            ) : (
+                              'Fonte web sem endereço'
+                            )}
+                            {a.web?.data_consulta ? `, consultada em ${a.web.data_consulta}` : ''}
+                          </p>
+                          {trecho && <q className="mt-1.5 block font-serif text-[14px] leading-relaxed text-tinta-2">{trecho}</q>}
+                        </div>
+                        <div className="rounded-md bg-papel/70 px-3 py-2.5">
+                          <p className="text-[12px] font-medium text-tinta-3">Verificador</p>
+                          <p className={`mt-0.5 text-[13px] font-medium ${!v ? 'text-atencao' : ['CONFIRMADO', 'CONFIRMADO_COM_AJUSTE'].includes(v.status) ? 'text-ok' : v.status === 'NAO_CONFIRMADO' ? 'text-atencao' : 'text-obice'}`}>
+                            {v ? ROTULO_STATUS_VERIFICACAO[v.status] : 'Não examinou'}
+                          </p>
+                          {v?.observacao && <p className="mt-0.5 text-[13px] leading-snug text-tinta-2">{v.observacao}</p>}
+                          {v?.correcao && <p className="mt-0.5 text-[13px] text-atencao">Correção: {v.correcao}</p>}
+                          {v?.url_confirmacao_independente && (
+                            <a href={v.url_confirmacao_independente} target="_blank" rel="noopener noreferrer" className="mt-0.5 inline-flex items-center gap-1 text-[12px] text-toga underline-offset-2 hover:underline">
+                              Confirmação independente <ExternalLink className="size-3" />
+                            </a>
+                          )}
+                          <p className="mt-1 text-[12px] text-tinta-3">
+                            {ch.dominio ? `Domínio ${ch.dominio === 'oficial' ? 'oficial' : ch.dominio === 'sem_url' ? 'sem endereço' : 'não oficial'}. ` : ''}
+                            {ch.baseStj ? 'Conferida na base oficial de temas do STJ.' : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px]">
+                        {e?.manual ? (
+                          <span className="text-toga">
+                            {e.motivo}{' '}
+                            {!exemplo && (
+                              <button type="button" onClick={() => desfazerAfirmacao(a.id)} className="font-medium underline-offset-2 hover:underline">
+                                Desfazer
+                              </button>
+                            )}
+                          </span>
                         ) : (
-                          'Fonte web sem endereço'
+                          <>
+                            {e && !e.utilizavel && e.motivo && <span className="text-atencao">{e.motivo}</span>}
+                            {!exemplo && (
+                              <span className="flex flex-wrap gap-1.5">
+                                {!e?.utilizavel && <ComNota rotulo="Confirmar (conferi)" onConfirmar={(n) => resolverAfirmacao(a.id, 'confirmar', n)} />}
+                                <ComNota rotulo="Descartar" variante="discreto" onConfirmar={(n) => resolverAfirmacao(a.id, 'descartar', n)} />
+                              </span>
+                            )}
+                          </>
                         )}
-                        {a.web?.data_consulta ? `, consultada em ${a.web.data_consulta}` : ''}
-                      </p>
-                      {trecho && <q className="mt-2 block border-l-2 border-linha pl-3 font-serif text-[14px] leading-relaxed text-tinta-2">{trecho}</q>}
-                      <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-tinta-3">
-                        {ch.dominio && <span>Domínio: {ch.dominio === 'oficial' ? 'oficial' : ch.dominio === 'sem_url' ? 'sem endereço' : 'não oficial'}</span>}
-                        {ch.baseStj && <span className="text-ok">Conferida na base oficial de temas do STJ</span>}
-                        <span>
-                          Verificador: {v ? ROTULO_STATUS_VERIFICACAO[v.status].toLowerCase() : 'não examinou'}
-                          {v?.observacao ? `. ${v.observacao}` : ''}
-                        </span>
-                        {v?.correcao && <span className="text-atencao">Correção: {v.correcao}</span>}
-                        {e && !e.utilizavel && e.motivo && <span className="basis-full text-atencao">{e.motivo}</span>}
                       </div>
                     </li>
                   );

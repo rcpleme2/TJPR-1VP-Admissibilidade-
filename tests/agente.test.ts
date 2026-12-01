@@ -88,7 +88,7 @@ describe('etapa 4: consolidação', () => {
     v.afirmacoes.find((x) => x.id === 'A006')!.status = 'NAO_LOCALIZADO';
     const c = consolidar(a, checarPorCodigo(a), v);
     expect(c.recursos[0].providencia).toBe('INDEFINIDO');
-    expect(c.destaques.join(' ')).toMatch(/perdeu afirmação essencial/);
+    expect(c.destaques.map((d) => d.texto).join(' ')).toMatch(/perdeu afirmação essencial/);
   });
 
   it('inadmissão: capítulo sem óbice confirmado vira pendente; sem verificador, nada é utilizável', () => {
@@ -103,7 +103,7 @@ describe('etapa 4: consolidação', () => {
     const resp = c.recursos[0];
     expect(resp.capitulos.find((x) => x.id === 'RESP-1-C2')!.resultado).toBe('PENDENTE');
     expect(resp.providencia).toBe('INDEFINIDO');
-    expect(c.destaques.join(' ')).toMatch(/RESP-1-C2: sem óbice confirmado/);
+    expect(c.destaques.map((d) => d.texto).join(' ')).toMatch(/RESP-1-C2: sem óbice confirmado/);
     const semVerif = consolidar(analise(), checarPorCodigo(analise()), null);
     expect(Object.values(semVerif.afirmacoes).every((x) => !x.utilizavel)).toBe(true);
     expect(semVerif.situacao).toBe('BLOQUEADO');
@@ -138,5 +138,81 @@ describe('registro no formato do agente', () => {
     expect(ehAgente(c) && c.consolidacao.afirmacoes.A003.utilizavel).toBe(true);
     expect(ehAgente(c) && c.consolidacao.situacao).toBe('REVISAO_COM_DESTAQUES');
     expect(resumirAlteracoes(p.dados, { ...p.dados, minutaEditada: 'x' } as never)).toEqual(['Minuta editada']);
+  });
+});
+
+describe('os dois resultados e as resoluções manuais', () => {
+  const RES = () => ({ afirmacoes: {}, inconsistencias: {}, providencias: {} }) as import('../shared/agente').Resolucoes;
+  const quem = { por: 'Ana', em: '2026-12-01T10:00:00Z' };
+
+  it('guarda a proposta do analista, a consolidada e a final', () => {
+    const a = analise();
+    const v = verificacao();
+    v.afirmacoes.find((x) => x.id === 'A010')!.status = 'DIVERGENTE';
+    const c = consolidar(a, checarPorCodigo(a), v);
+    const re = c.recursos.find((r) => r.recurso_id === 'RE-1')!;
+    expect(re).toMatchObject({ providenciaOriginal: 'NEGAR_SEGUIMENTO', providenciaConsolidada: 'INDEFINIDO', providencia: 'INDEFINIDO', classificacaoVerificador: 'SUSTENTADA' });
+  });
+
+  it('afirmação confirmada manualmente volta a sustentar o capítulo e sai da minuta marcada', () => {
+    const a = analise();
+    const v = verificacao();
+    v.afirmacoes.find((x) => x.id === 'A010')!.status = 'NAO_LOCALIZADO';
+    const ch = checarPorCodigo(a);
+    expect(consolidar(a, ch, v).situacao).toBe('BLOQUEADO');
+    const res = RES();
+    res.afirmacoes.A010 = { decisao: 'confirmar', nota: 'conferi no portal do STF', ...quem };
+    res.afirmacoes.A012 = { decisao: 'confirmar', nota: '', ...quem };
+    const c = consolidar(a, ch, v, res);
+    expect(c.afirmacoes.A010).toMatchObject({ utilizavel: true, manual: true });
+    expect(c.recursos.find((r) => r.recurso_id === 'RE-1')!.providencia).toBe('NEGAR_SEGUIMENTO');
+    expect(c.minuta).not.toMatch(/⚠/);
+    expect(c.destaques.filter((d) => !d.resolvido)).toEqual([]);
+    expect(c.destaques.find((d) => d.chave === 'afirmacao:A010')).toMatchObject({ resolvido: true });
+    expect(c.situacao).toBe('PRONTO_PARA_REVISAO');
+  });
+
+  it('afirmação descartada manualmente sai da minuta', () => {
+    const a = analise();
+    const res = RES();
+    res.afirmacoes.A001 = { decisao: 'descartar', nota: 'data errada', ...quem };
+    const c = consolidar(a, checarPorCodigo(a), verificacao(), res);
+    expect(c.afirmacoes.A001).toMatchObject({ utilizavel: false, destaque: 'removida', manual: true });
+    expect(c.minuta).toMatch(/⚠ \[REMOVIDO: descartada manualmente por Ana: data errada — A001\]/);
+  });
+
+  it('incoerência estrutural e providência não sustentada podem ser marcadas como resolvidas', () => {
+    const a = analise();
+    a.recursos[0].requisitos_globais!.topico_relevancia = 'NAO_EXIGIVEL';
+    const v = verificacao();
+    v.providencias[1].classificacao = 'NAO_SUSTENTADA';
+    const ch = checarPorCodigo(a);
+    const antes = consolidar(a, ch, v);
+    expect(antes.recursos.map((r) => r.providencia)).toEqual(['INDEFINIDO', 'INDEFINIDO']);
+    const res = RES();
+    for (const d of antes.destaques.filter((x) => x.tipo === 'estrutural' || x.tipo === 'classificacao')) res.inconsistencias[d.chave] = { nota: 'conferido', ...quem };
+    const depois = consolidar(a, ch, v, res);
+    expect(depois.recursos.map((r) => r.providencia)).toEqual(['ADMITIR_COM_NEGATIVA_PARCIAL', 'NEGAR_SEGUIMENTO']);
+  });
+
+  it('providência definida manualmente prevalece e cobre as pendências do recurso', () => {
+    const a = analise();
+    const v = verificacao();
+    v.afirmacoes.find((x) => x.id === 'A010')!.status = 'DIVERGENTE';
+    const res = RES();
+    res.providencias['RE-1'] = { providencia: 'INADMITIR', nota: 'Súmula 279/STF', ...quem };
+    const c = consolidar(a, checarPorCodigo(a), v, res);
+    const re = c.recursos.find((r) => r.recurso_id === 'RE-1')!;
+    expect(re).toMatchObject({ providencia: 'INADMITIR', providenciaConsolidada: 'INDEFINIDO', manual: true });
+    expect(c.destaques.find((d) => d.chave === 'capitulo:RE-1:RE-1-C1')?.resolvido).toBe(true);
+    expect(c.situacao).not.toBe('BLOQUEADO');
+  });
+
+  it('registros antigos com destaques em texto continuam válidos', async () => {
+    const { ConsolidacaoSchema } = await import('../shared/agente');
+    const a = analise();
+    const c = consolidar(a, checarPorCodigo(a), verificacao());
+    const antigo = ConsolidacaoSchema.parse({ ...c, destaques: ['texto antigo'] });
+    expect(antigo.destaques[0]).toMatchObject({ tipo: 'outro', texto: 'texto antigo', resolvido: false });
   });
 });

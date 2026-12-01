@@ -102,6 +102,10 @@ export function resumirAlteracoes(antigo: RegistroDados | null, novo: RegistroDa
     const r: string[] = [];
     if (!igual(novo.analise, antigo.analise) || !igual(novo.verificacao, antigo.verificacao)) r.push('Nova análise do agente');
     if ((novo.minutaEditada ?? '') !== (antigo.minutaEditada ?? '')) r.push('Minuta editada');
+    if (!igual(novo.resolucoes ?? null, antigo.resolucoes ?? null)) {
+      const n = (x?: typeof novo.resolucoes) => (x ? Object.keys(x.afirmacoes).length + Object.keys(x.inconsistencias).length + Object.keys(x.providencias).length : 0);
+      r.push(`Resoluções manuais: ${n(novo.resolucoes)} registrada(s)`);
+    }
     if (numeroDe(novo) !== numeroDe(antigo)) r.push('Número do processo');
     return r;
   }

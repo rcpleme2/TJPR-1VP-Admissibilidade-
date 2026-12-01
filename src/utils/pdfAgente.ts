@@ -106,13 +106,23 @@ export function gerarPdfAgente(d: ResultadoAgente, o: OpcoesPdfAgente = {}) {
     doc.text(`${ROTULO_TIPO_RECURSO[r.tipo]}${r.recorrente ? ` (${r.recorrente})` : ''}`, M.esq, y);
     y += 6;
     fonte('times', 'bold', 12, corProv(prov));
-    doc.text(`Providência: ${ROTULO_PROVIDENCIA[prov]}`, M.esq, y);
+    doc.text(`Resultado final: ${ROTULO_PROVIDENCIA[prov]}${c?.manual ? ' (definido pelo assessor)' : ''}`, M.esq, y);
     y += 5;
-    if (c && c.providencia !== c.providenciaOriginal) {
-      fonte('helvetica', 'normal', 8.5, ATENCAO);
-      doc.text(`Proposta do analista não sustentada na consolidação: ${ROTULO_PROVIDENCIA[c.providenciaOriginal].toLowerCase()}.`, M.esq, y);
-      y += 4.5;
+    const classif = d.verificacao?.providencias.find((p) => p.recurso_id === r.id);
+    const manual = d.resolucoes?.providencias[r.id];
+    fonte('helvetica', 'normal', 8.5, TINTA_2);
+    const linhas = [
+      `Analista: ${ROTULO_PROVIDENCIA[r.providencia]}.`,
+      `Verificador: ${classif ? `${classif.classificacao === 'SUSTENTADA' ? 'sustentada' : classif.classificacao === 'NAO_SUSTENTADA' ? 'não sustentada' : 'parcialmente sustentada'} (${classif.motivo})` : 'sem classificação'}.`,
+      ...(manual ? [`Decisão manual de ${manual.por}${manual.nota ? `: ${manual.nota}` : ''}.`] : []),
+    ];
+    for (const l of linhas) {
+      const ls = doc.splitTextToSize(l, larg) as string[];
+      garantir(ls.length * 4);
+      doc.text(ls, M.esq, y);
+      y += ls.length * 4;
     }
+    y += 1;
     autoTable(doc, {
       startY: y + 1,
       head: [['Capítulo', 'Resultado', 'Fundamentos']],
@@ -134,9 +144,10 @@ export function gerarPdfAgente(d: ResultadoAgente, o: OpcoesPdfAgente = {}) {
   }
 
   // destaques
-  if (d.consolidacao.destaques.length) {
+  const abertas = d.consolidacao.destaques.filter((x) => !x.resolvido);
+  if (abertas.length) {
     fonte('helvetica', 'normal', 9, TINTA);
-    const blocos = d.consolidacao.destaques.slice(0, 30).map((t) => doc.splitTextToSize(t, larg - 14) as string[]);
+    const blocos = abertas.slice(0, 30).map((t) => doc.splitTextToSize(t.texto, larg - 14) as string[]);
     const altura = 12 + blocos.reduce((n, ls) => n + ls.length * 4.3 + 1.2, 0);
     garantir(Math.min(altura, limite - M.topo) + 4);
     y += 5;
@@ -145,7 +156,7 @@ export function gerarPdfAgente(d: ResultadoAgente, o: OpcoesPdfAgente = {}) {
     doc.setFillColor(...ATENCAO);
     doc.rect(M.esq, y - 5, 0.9, altura, 'F');
     fonte('helvetica', 'bold', 9.5, ATENCAO);
-    doc.text('Destaques a conferir antes de assinar', M.esq + 5, y + 1);
+    doc.text('Inconsistências não resolvidas', M.esq + 5, y + 1);
     y += 7.5;
     for (const ls of blocos) {
       if (y + ls.length * 4.3 > limite) novaPagina();

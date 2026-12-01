@@ -7,8 +7,12 @@
 import {
   dominioOficial,
   ROTULO_STATUS_VERIFICACAO,
+  hashTexto,
+  RESOLUCOES_VAZIAS,
   type Analise,
   type ChecagensCodigo,
+  type Destaque,
+  type Resolucoes,
   type Consolidacao,
   type Providencia,
   type ResultadoCapitulo,
@@ -127,13 +131,22 @@ export function checarPorCodigo(a: Analise, baseStj?: ConfirmarBaseStj): Checage
 
 const DESCARTE: StatusVerificacao[] = ['DIVERGENTE', 'DESATUALIZADO', 'NAO_LOCALIZADO', 'FONTE_NAO_OFICIAL'];
 
-/** Utilizável = foi confirmada pelo verificador (ou, para temas do STJ, pela base oficial) e, se for da web, tem fonte oficial. */
-export function estadoAfirmacoes(a: Analise, ch: ChecagensCodigo, v: Verificacao | null | undefined): Consolidacao['afirmacoes'] {
+/**
+ * Utilizável = foi confirmada pelo verificador (ou, para temas do STJ, pela base oficial) e, se for da web, tem fonte
+ * oficial. A decisão manual do assessor (confirmar ou descartar) prevalece sobre tudo.
+ */
+export function estadoAfirmacoes(a: Analise, ch: ChecagensCodigo, v: Verificacao | null | undefined, res: Resolucoes = RESOLUCOES_VAZIAS): Consolidacao['afirmacoes'] {
   const out: Consolidacao['afirmacoes'] = {};
   const porId = new Map((v?.afirmacoes ?? []).map((x) => [x.id, x]));
   for (const af of a.afirmacoes) {
     const c = ch.afirmacoes[af.id] ?? {};
     const vv = porId.get(af.id);
+    const manual = res.afirmacoes[af.id];
+    if (manual) {
+      const quem = `${manual.decisao === 'confirmar' ? 'confirmada' : 'descartada'} manualmente por ${manual.por}${manual.nota ? `: ${manual.nota}` : ''}`.slice(0, 600);
+      out[af.id] = manual.decisao === 'confirmar' ? { utilizavel: true, motivo: quem, manual: true } : { utilizavel: false, destaque: 'removida', motivo: quem, manual: true };
+      continue;
+    }
     if (c.dominio === 'fonte_nao_oficial' || c.dominio === 'sem_url') {
       out[af.id] = { utilizavel: false, destaque: 'removida', motivo: c.dominio === 'sem_url' ? 'sem endereço da fonte' : 'fonte não oficial' };
       continue;
@@ -177,11 +190,18 @@ export function minutaConsolidada(texto: string, est: Consolidacao['afirmacoes']
   return t;
 }
 
-/** Etapa 4 (4.6). */
-export function consolidar(a: Analise, ch: ChecagensCodigo, v: Verificacao | null | undefined): Consolidacao {
-  const est = estadoAfirmacoes(a, ch, v);
+/** Etapa 4 (4.6), com as resoluções manuais do assessor. */
+export function consolidar(a: Analise, ch: ChecagensCodigo, v: Verificacao | null | undefined, resolucoes?: Resolucoes | null): Consolidacao {
+  const res = resolucoes ?? RESOLUCOES_VAZIAS;
+  const est = estadoAfirmacoes(a, ch, v, res);
   const ok = (i: string) => est[i]?.utilizavel === true;
-  const destaques: string[] = [];
+  const destaques: Destaque[] = [];
+  /** Registra a inconsistência; se o assessor a marcou como resolvida, ela não pesa mais. */
+  const registrar = (d: Omit<Destaque, 'resolvido' | 'resolvivel'> & { resolvivel?: boolean }): boolean => {
+    const resolvido = Boolean(res.inconsistencias[d.chave]) || Boolean(d.recurso_id && res.providencias[d.recurso_id] && ['capitulo', 'admissao', 'classificacao', 'estrutural'].includes(d.tipo));
+    destaques.push({ ...d, texto: d.texto.slice(0, 1000), resolvido, resolvivel: d.resolvivel ?? true });
+    return resolvido;
+  };
   const recursos: Consolidacao['recursos'] = [];
 
   for (const r of a.recursos) {
@@ -194,11 +214,16 @@ export function consolidar(a: Analise, ch: ChecagensCodigo, v: Verificacao | nul
       if (c.resultado === 'INADMISSIVEL' && uteis.length === 0) resultado = 'PENDENTE';
       if (['NEGATIVA_SEGUIMENTO', 'SOBRESTAMENTO', 'RETRATACAO'].includes(c.resultado) && !(essenciais.length && essenciais.every(ok))) resultado = 'PENDENTE';
       if (resultado === 'PENDENTE' && c.resultado !== 'PENDENTE') {
-        destaques.push(
-          c.resultado === 'INADMISSIVEL'
-            ? `${r.id}, capítulo ${c.id}: sem óbice confirmado. Avaliar a admissão.`
-            : `${r.id}, capítulo ${c.id}: a tese ou o tema que sustenta "${c.resultado.toLowerCase().replace(/_/g, ' ')}" não foi confirmado.`,
-        );
+        registrar({
+          chave: `capitulo:${r.id}:${c.id}`,
+          tipo: 'capitulo',
+          recurso_id: r.id,
+          resolvivel: false,
+          texto:
+            c.resultado === 'INADMISSIVEL'
+              ? `${r.id}, capítulo ${c.id}: sem óbice confirmado. Confirme a fonte de um óbice ou avalie a admissão.`
+              : `${r.id}, capítulo ${c.id}: a tese ou o tema que sustenta "${c.resultado.toLowerCase().replace(/_/g, ' ')}" não foi confirmado.`,
+        });
       }
       return { id: c.id, resultado, obicesUtilizaveis: uteis.length, obicesDescartados: obices.length - uteis.length };
     });
@@ -217,36 +242,55 @@ export function consolidar(a: Analise, ch: ChecagensCodigo, v: Verificacao | nul
       if (!essenciaisOk(capituloQueJustifica)) {
         const outro = r.capitulos.find((c) => c.id !== capituloQueJustifica && essenciaisOk(c.id));
         if (outro) {
-          destaques.push(`${r.id}: o capítulo ${capituloQueJustifica} perdeu afirmação essencial; a admissão passa a se apoiar no capítulo ${outro.id}.`);
+          registrar({ chave: `admissao:${r.id}:troca`, tipo: 'admissao', recurso_id: r.id, texto: `${r.id}: o capítulo ${capituloQueJustifica} perdeu afirmação essencial; a admissão passa a se apoiar no capítulo ${outro.id}.` });
           capituloQueJustifica = outro.id;
         } else {
-          destaques.push(`${r.id}: o capítulo que justifica a admissão (${capituloQueJustifica ?? 'não indicado'}) perdeu afirmação essencial.`);
+          registrar({ chave: `admissao:${r.id}`, tipo: 'admissao', recurso_id: r.id, resolvivel: false, texto: `${r.id}: o capítulo que justifica a admissão (${capituloQueJustifica ?? 'não indicado'}) perdeu afirmação essencial.` });
           providencia = 'INDEFINIDO';
         }
       }
     }
     if (classif?.classificacao === 'NAO_SUSTENTADA') {
-      providencia = 'INDEFINIDO';
-      destaques.push(`${r.id}: o verificador classificou a providência como não sustentada (${classif.motivo}).`);
+      const resolvida = registrar({ chave: `classificacao:${r.id}`, tipo: 'classificacao', recurso_id: r.id, texto: `${r.id}: o verificador classificou a providência como não sustentada (${classif.motivo}).` });
+      if (!resolvida) providencia = 'INDEFINIDO';
     }
-    const estrut = ch.incoerenciasEstruturais.filter((x) => x.recurso_id === r.id);
-    if (estrut.length) {
-      providencia = 'INDEFINIDO';
-      estrut.forEach((x) => destaques.push(`${r.id}: ${x.regra}`));
+    for (const x of ch.incoerenciasEstruturais.filter((e) => e.recurso_id === r.id)) {
+      const resolvida = registrar({ chave: `estrutural:${r.id}:${hashTexto(x.regra)}`, tipo: 'estrutural', recurso_id: r.id, texto: `${r.id}: ${x.regra}` });
+      if (!resolvida) providencia = 'INDEFINIDO';
     }
-    recursos.push({ recurso_id: r.id, providenciaOriginal: r.providencia, providencia, capituloQueJustifica, capitulos, ...(classif ? { classificacaoVerificador: classif.classificacao } : {}) });
+    const manual = res.providencias[r.id];
+    recursos.push({
+      recurso_id: r.id,
+      providenciaOriginal: r.providencia,
+      providenciaConsolidada: providencia,
+      providencia: manual ? manual.providencia : providencia,
+      ...(manual ? { manual: true } : {}),
+      capituloQueJustifica,
+      capitulos,
+      ...(classif ? { classificacaoVerificador: classif.classificacao } : {}),
+    });
   }
 
   for (const [id, e] of Object.entries(est)) {
-    if (e.destaque) destaques.push(`${id}: ${e.destaque === 'removida' ? 'descartada' : 'não confirmada'} — ${(e.motivo ?? '').replace(/^não confirmada:\s*/i, '')}`);
+    if (e.destaque || e.manual) {
+      destaques.push({
+        chave: `afirmacao:${id}`,
+        tipo: 'afirmacao',
+        afirmacao_id: id,
+        texto: `${id}: ${e.manual ? e.motivo ?? '' : `${e.destaque === 'removida' ? 'descartada' : 'não confirmada'} — ${(e.motivo ?? '').replace(/^não confirmada:\s*/i, '')}`}`.slice(0, 1000),
+        resolvido: Boolean(e.manual),
+        resolvivel: false,
+      });
+    }
   }
-  (v?.incoerencias ?? []).forEach((x) => destaques.push(`Verificador: ${x}`));
-  if (!v) destaques.push('A verificação independente não foi concluída: nenhuma afirmação está confirmada.');
-  ch.marcadoresInexistentes.forEach((x) => destaques.push(`A minuta cita ${x}, que não existe na lista de afirmações.`));
-  if (ch.citacoesSemMarcador.length) destaques.push(`Citações sem marcador de fonte na minuta: ${ch.citacoesSemMarcador.slice(0, 12).join('; ')}.`);
+  (v?.incoerencias ?? []).forEach((x) => registrar({ chave: `verificador:${hashTexto(x)}`, tipo: 'verificador', texto: `Verificador: ${x}` }));
+  if (!v) registrar({ chave: 'sem_verificacao', tipo: 'sem_verificacao', texto: 'A verificação independente não foi concluída: nenhuma afirmação está confirmada.' });
+  ch.marcadoresInexistentes.forEach((x) => registrar({ chave: `marcador:${x}`, tipo: 'marcador', texto: `A minuta cita ${x}, que não existe na lista de afirmações.` }));
+  if (ch.citacoesSemMarcador.length) registrar({ chave: `citacao:${hashTexto(ch.citacoesSemMarcador.join('|'))}`, tipo: 'citacao', texto: `Citações sem marcador de fonte na minuta: ${ch.citacoesSemMarcador.slice(0, 12).join('; ')}.` });
 
+  const abertos = destaques.filter((d) => !d.resolvido).length;
   const situacao: Consolidacao['situacao'] =
-    a.escopo_invalido || recursos.some((r) => r.providencia === 'INDEFINIDO') || !a.recursos.length ? 'BLOQUEADO' : destaques.length ? 'REVISAO_COM_DESTAQUES' : 'PRONTO_PARA_REVISAO';
+    a.escopo_invalido || recursos.some((r) => r.providencia === 'INDEFINIDO') || !a.recursos.length ? 'BLOQUEADO' : abertos ? 'REVISAO_COM_DESTAQUES' : 'PRONTO_PARA_REVISAO';
 
-  return { situacao, afirmacoes: est, recursos, destaques: destaques.slice(0, 200).map((d) => d.slice(0, 1000)), minuta: minutaConsolidada(a.minuta.texto, est).slice(0, 80_000) };
+  return { situacao, afirmacoes: est, recursos, destaques: destaques.slice(0, 300), minuta: minutaConsolidada(a.minuta.texto, est).slice(0, 80_000) };
 }

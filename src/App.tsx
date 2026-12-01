@@ -32,6 +32,7 @@ import { apagarDadosLocais, lerChaves, lerConfig, lerInstrucoes, salvarChaves, s
 import { ErroApi, nuvem, type UsuarioNuvem } from './lib/nuvem';
 import { comNumero, ehAgente, numeroDe, type Caso, type CasoResumo, type RegistroDados, type StatusCaso } from '../shared/registro';
 import { semMarcadores, type ResultadoAgente } from '../shared/agente';
+import { consolidar } from '../shared/agenteChecagens';
 import { LoginView } from './components/LoginView';
 import { AlertasSeguranca } from './components/AlertasSeguranca';
 import { nivelDoValor, ROTULO_NIVEL } from '../shared/modelos';
@@ -529,6 +530,8 @@ export default function App() {
             {agente ? (
               <ResultadoAgenteView
                 dados={agente}
+                usuarioNome={usuario?.nome}
+                onResolucoes={(res) => updateAgente((r) => ({ ...r, resolucoes: res, consolidacao: consolidar(r.analise, r.checagens, r.verificacao, res) }))}
                 onMinuta={(t) => updateAgente((r) => ({ ...r, minutaEditada: t }))}
                 onExportarPdf={() => setIsPdfModalOpen(true)}
                 onWord={() => baixarTextoWord(semMarcadores(agente.minutaEditada ?? agente.consolidacao.minuta), numeroDe(agente), agente.analise.minuta.ementa)}

@@ -155,25 +155,71 @@ export type ChecagensCodigo = z.infer<typeof ChecagensCodigoSchema>;
 export const SituacaoGeralSchema = z.enum(['BLOQUEADO', 'REVISAO_COM_DESTAQUES', 'PRONTO_PARA_REVISAO']);
 export type SituacaoGeral = z.infer<typeof SituacaoGeralSchema>;
 
+/** Hash curto e estável de um texto (chave de inconsistências que só têm texto). */
+export function hashTexto(t: string): string {
+  let h = 5381;
+  for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
+export const TIPOS_DESTAQUE = ['afirmacao', 'capitulo', 'admissao', 'classificacao', 'estrutural', 'verificador', 'marcador', 'citacao', 'sem_verificacao', 'outro'] as const;
+export type TipoDestaque = (typeof TIPOS_DESTAQUE)[number];
+
+/** Inconsistência a resolver (ou já resolvida) pelo assessor. */
+export const DestaqueSchema = z.object({
+  chave: z.string().max(300),
+  tipo: z.enum(TIPOS_DESTAQUE),
+  texto: z.string().max(1000),
+  recurso_id: z.string().max(40).optional(),
+  afirmacao_id: z.string().max(12).optional(),
+  resolvido: z.boolean(),
+  /** Pode ser marcada como resolvida diretamente (as de capítulo se resolvem pelas afirmações ou pela providência). */
+  resolvivel: z.boolean(),
+});
+export type Destaque = z.infer<typeof DestaqueSchema>;
+
+const destaqueAntigo = z.string().transform((t): Destaque => ({ chave: `outro:${hashTexto(t)}`, tipo: 'outro', texto: t.slice(0, 1000), resolvido: false, resolvivel: true }));
+
 export const ConsolidacaoSchema = z.object({
   situacao: SituacaoGeralSchema,
   /** Afirmação utilizável na minuta? E o motivo, quando não for. */
-  afirmacoes: z.record(z.string(), z.object({ utilizavel: z.boolean(), destaque: z.enum(['removida', 'nao_confirmada']).optional(), motivo: z.string().max(600).optional() })),
+  afirmacoes: z.record(
+    z.string(),
+    z.object({ utilizavel: z.boolean(), destaque: z.enum(['removida', 'nao_confirmada']).optional(), motivo: z.string().max(600).optional(), manual: z.boolean().optional() }),
+  ),
   recursos: z.array(
     z.object({
       recurso_id: z.string().max(40),
       providenciaOriginal: z.enum(PROVIDENCIAS),
+      /** Antes de uma eventual decisão manual. */
+      providenciaConsolidada: z.enum(PROVIDENCIAS).optional(),
       providencia: z.enum(PROVIDENCIAS),
+      manual: z.boolean().optional(),
       capituloQueJustifica: z.string().max(40).nullish(),
       capitulos: z.array(z.object({ id: z.string().max(40), resultado: z.enum(RESULTADOS_CAPITULO), obicesUtilizaveis: z.number().int(), obicesDescartados: z.number().int() })),
       classificacaoVerificador: z.enum(['SUSTENTADA', 'PARCIALMENTE_SUSTENTADA', 'NAO_SUSTENTADA']).optional(),
     }),
   ),
-  destaques: z.array(z.string().max(1000)).max(200),
+  /** Registros gravados antes das resoluções manuais tinham só o texto. */
+  destaques: z.array(z.union([DestaqueSchema, destaqueAntigo])).max(300),
   /** Minuta com os trechos não utilizáveis removidos ou marcados (⚠). */
   minuta: z.string().max(80_000),
 });
 export type Consolidacao = z.infer<typeof ConsolidacaoSchema>;
+
+// --- Resoluções manuais ------------------------------------------------------------------------
+
+const ResolucaoBase = z.object({ nota: z.string().max(1000).default(''), por: z.string().max(120), em: z.string().max(40) });
+export const ResolucoesSchema = z.object({
+  /** Afirmação conferida pelo assessor: vale como confirmada ou descartada. */
+  afirmacoes: z.record(z.string().max(12), ResolucaoBase.extend({ decisao: z.enum(['confirmar', 'descartar']) })).default({}),
+  /** Inconsistência marcada como resolvida (pela chave do destaque). */
+  inconsistencias: z.record(z.string().max(300), ResolucaoBase).default({}),
+  /** Providência definida pelo assessor para o recurso. */
+  providencias: z.record(z.string().max(40), ResolucaoBase.extend({ providencia: z.enum(PROVIDENCIAS) })).default({}),
+});
+export type Resolucoes = z.infer<typeof ResolucoesSchema>;
+export const RESOLUCOES_VAZIAS: Resolucoes = { afirmacoes: {}, inconsistencias: {}, providencias: {} };
 
 // --- Resultado completo (registro v2) -----------------------------------------------------------
 
@@ -186,6 +232,8 @@ export const ResultadoAgenteSchema = z.object({
   verificacao: VerificacaoSchema.nullish(),
   checagens: ChecagensCodigoSchema,
   consolidacao: ConsolidacaoSchema,
+  /** Inconsistências resolvidas manualmente pelo assessor. */
+  resolucoes: z.lazy(() => ResolucoesSchema).optional(),
   /** Minuta editada pelo assessor (substitui a consolidada na tela, no PDF e no Word). */
   minutaEditada: z.string().max(80_000).optional(),
   /** O motor pesquisou nas fontes oficiais (web) nesta análise? */
@@ -229,7 +277,7 @@ export const ROTULO_STATUS_VERIFICACAO: Record<StatusVerificacao, string> = {
 
 export const ROTULO_SITUACAO: Record<SituacaoGeral, string> = {
   BLOQUEADO: 'Bloqueado: há recurso sem providência sustentada',
-  REVISAO_COM_DESTAQUES: 'Revisar os destaques',
+  REVISAO_COM_DESTAQUES: 'Resolver as inconsistências',
   PRONTO_PARA_REVISAO: 'Pronto para revisão',
 };
 
