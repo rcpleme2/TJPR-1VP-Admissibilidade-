@@ -13,12 +13,14 @@ import {
   type Afirmacao,
   type Destaque,
   type Resolucoes,
+  type StatusVerificacao,
   type Providencia,
   type ResultadoAgente,
   type ResultadoCapitulo,
 } from '../../shared/agente';
 import { Abas, Botao, campoArea, Folha, Marca, TituloSecao, type Tom } from './ui';
 import { BaseTemasStj } from './BaseTemasStj';
+import { formatarUsd } from '../../shared/custos';
 
 type Aba = 'decisao' | 'checklist' | 'fontes';
 
@@ -151,6 +153,76 @@ const Situacao: React.FC<{ dados: ResultadoAgente }> = ({ dados }) => {
   );
 };
 
+/** Resposta do verificador em linguagem direta: concorda ou discorda do analista. */
+export const RESPOSTA_PROVIDENCIA = { SUSTENTADA: 'Concorda', PARCIALMENTE_SUSTENTADA: 'Discorda em parte', NAO_SUSTENTADA: 'Discorda' } as const;
+export function respostaAfirmacao(status?: StatusVerificacao): { rotulo: string; tom: Tom } {
+  if (!status) return { rotulo: 'Não examinou', tom: 'atencao' };
+  if (status === 'CONFIRMADO') return { rotulo: 'Concorda', tom: 'ok' };
+  if (status === 'CONFIRMADO_COM_AJUSTE') return { rotulo: 'Concorda, com ajuste', tom: 'ok' };
+  if (status === 'NAO_CONFIRMADO') return { rotulo: 'Não conseguiu conferir', tom: 'atencao' };
+  return { rotulo: 'Discorda', tom: 'obice' };
+}
+
+const mil = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 100_000 ? 0 : 1).replace('.', ',')} mil` : String(n));
+
+/** Custo efetivo (uso informado pela API × tabela de preços) e a estimativa feita antes de analisar. */
+const Custo: React.FC<{ dados: ResultadoAgente }> = ({ dados }) => {
+  const [aberto, setAberto] = useState(false);
+  const c = dados.meta.custo;
+  if (!c) return null;
+  const tot = c.chamadas.reduce((t, x) => ({ e: t.e + x.entrada + x.cacheGravado, l: t.l + x.cacheLido, s: t.s + x.saida, b: t.b + x.buscas, p: t.p + x.paginas }), { e: 0, l: 0, s: 0, b: 0, p: 0 });
+  const dur = c.segundos ? `${Math.floor(c.segundos / 60)} min ${c.segundos % 60} s` : null;
+  return (
+    <div className="rounded-lg border border-linha bg-folha px-4 py-3 text-[13px]">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <p className="text-tinta-2">
+          <span className="font-medium text-tinta">Custo efetivo: {c.totalUsd !== null ? formatarUsd(c.totalUsd) : 'sem preço cadastrado para o modelo'}</span>
+          {c.estimativa ? ` (estimado: ${formatarUsd(c.estimativa.minimo)} a ${formatarUsd(c.estimativa.maximo)})` : ''}
+          {dur ? `; ${dur}` : ''}
+        </p>
+        <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto} className="text-toga underline-offset-2 hover:underline">
+          {aberto ? 'Ocultar o detalhe' : 'Ver o detalhe'}
+        </button>
+      </div>
+      <p className="mt-0.5 text-tinta-3">
+        {mil(tot.e)} tokens de entrada, {mil(tot.l)} lidos do cache, {mil(tot.s)} de saída; {tot.b} {tot.b === 1 ? 'busca' : 'buscas'} e {tot.p} {tot.p === 1 ? 'página lida' : 'páginas lidas'}.
+      </p>
+      {aberto && (
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full min-w-[36rem] text-left text-[12px]">
+            <thead className="text-tinta-3">
+              <tr>
+                {['Etapa', 'Modelo', 'Entrada', 'Cache lido', 'Saída', 'Buscas', 'Páginas', 'Custo'].map((h) => (
+                  <th key={h} className="py-1 pr-3 font-normal">
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="num text-tinta-2">
+              {c.chamadas.map((x, i) => (
+                <tr key={i} className="border-t border-linha">
+                  <td className="py-1 pr-3">{x.etapa}</td>
+                  <td className="py-1 pr-3">{x.modelo}</td>
+                  <td className="py-1 pr-3">{mil(x.entrada + x.cacheGravado)}</td>
+                  <td className="py-1 pr-3">{mil(x.cacheLido)}</td>
+                  <td className="py-1 pr-3">{mil(x.saida)}</td>
+                  <td className="py-1 pr-3">{x.buscas}</td>
+                  <td className="py-1 pr-3">{x.paginas}</td>
+                  <td className="py-1 pr-3">{x.usd !== null ? formatarUsd(x.usd) : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="mt-1.5 text-[12px] text-tinta-3">
+            A API informa o uso (tokens, cache, buscas e páginas); o valor é calculado com a tabela de preços do sistema (shared/custos.ts). O valor faturado aparece no painel do fornecedor.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+};
+
 const Lista: React.FC<{ titulo: string; itens: string[]; tom?: Tom }> = ({ titulo, itens, tom = 'neutro' }) =>
   itens.length ? (
     <div>
@@ -241,6 +313,7 @@ export const ResultadoAgenteView: React.FC<Props> = ({ dados, usuarioNome, onRes
       {aba === 'decisao' && (
         <div className="space-y-8">
           <Situacao dados={dados} />
+          <Custo dados={dados} />
 
           {consolidacao.destaques.length > 0 && (
             <Folha aria-labelledby="inc-titulo" className="overflow-hidden">
@@ -356,9 +429,12 @@ export const ResultadoAgenteView: React.FC<Props> = ({ dados, usuarioNome, onRes
                       {classif ? (
                         <>
                           <p className={`mt-1 font-serif text-[17px] font-semibold leading-snug ${classif.classificacao === 'SUSTENTADA' ? 'text-ok' : classif.classificacao === 'NAO_SUSTENTADA' ? 'text-obice' : 'text-atencao'}`}>
-                            {classif.classificacao === 'SUSTENTADA' ? 'Sustentada' : classif.classificacao === 'NAO_SUSTENTADA' ? 'Não sustentada' : 'Parcialmente sustentada'}
+                            {RESPOSTA_PROVIDENCIA[classif.classificacao]}
                           </p>
-                          <p className="mt-1 text-[12px] leading-snug text-tinta-3">{classif.motivo}</p>
+                          <p className="mt-1 text-[12px] leading-snug text-tinta-2">
+                            <span className="text-tinta-3">Fundamentos: </span>
+                            {classif.motivo}
+                          </p>
                         </>
                       ) : (
                         <p className="mt-1 text-[13px] text-atencao">{verificacao ? 'Não classificou esta providência.' : 'Verificação não concluída.'}</p>
@@ -506,7 +582,7 @@ export const ResultadoAgenteView: React.FC<Props> = ({ dados, usuarioNome, onRes
                               <div>
                                 <dt className="inline text-tinta-3">Verificador: </dt>
                                 <dd className={`inline ${conf === ids.length ? 'text-ok' : 'text-atencao'}`}>
-                                  {conf} de {ids.length} {ids.length === 1 ? 'fonte confirmada' : 'fontes confirmadas'}
+                                  {conf === ids.length ? 'concorda' : 'discorda'} ({conf} de {ids.length} {ids.length === 1 ? 'fonte confirmada' : 'fontes confirmadas'})
                                 </dd>
                               </div>
                             );
@@ -705,10 +781,14 @@ export const ResultadoAgenteView: React.FC<Props> = ({ dados, usuarioNome, onRes
                         </div>
                         <div className="rounded-md bg-papel/70 px-3 py-2.5">
                           <p className="text-[12px] font-medium text-tinta-3">Verificador</p>
-                          <p className={`mt-0.5 text-[13px] font-medium ${!v ? 'text-atencao' : ['CONFIRMADO', 'CONFIRMADO_COM_AJUSTE'].includes(v.status) ? 'text-ok' : v.status === 'NAO_CONFIRMADO' ? 'text-atencao' : 'text-obice'}`}>
-                            {v ? ROTULO_STATUS_VERIFICACAO[v.status] : 'Não examinou'}
-                          </p>
-                          {v?.observacao && <p className="mt-0.5 text-[13px] leading-snug text-tinta-2">{v.observacao}</p>}
+                          <p className={`mt-0.5 text-[13px] font-medium ${COR_TOM[respostaAfirmacao(v?.status).tom]}`}>{respostaAfirmacao(v?.status).rotulo}</p>
+                          {(v?.observacao || (v && !['CONFIRMADO', 'CONFIRMADO_COM_AJUSTE'].includes(v.status))) && (
+                            <p className="mt-0.5 text-[13px] leading-snug text-tinta-2">
+                              <span className="text-tinta-3">Fundamentos: </span>
+                              {v && !['CONFIRMADO', 'CONFIRMADO_COM_AJUSTE'].includes(v.status) ? `${ROTULO_STATUS_VERIFICACAO[v.status]}. ` : ''}
+                              {v?.observacao}
+                            </p>
+                          )}
                           {v?.correcao && <p className="mt-0.5 text-[13px] text-atencao">Correção: {v.correcao}</p>}
                           {v?.url_confirmacao_independente && (
                             <a href={v.url_confirmacao_independente} target="_blank" rel="noopener noreferrer" className="mt-0.5 inline-flex items-center gap-1 text-[12px] text-toga underline-offset-2 hover:underline">

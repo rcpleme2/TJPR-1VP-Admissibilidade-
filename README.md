@@ -37,6 +37,19 @@ domínios da especificação (planalto, STJ, STF, TJPR, CNJ, DOU). Gemini e GPT 
 de fonte externa fica sem confirmação. Os temas do STJ da base de dados abertos entram como fonte oficial pré-carregada e são
 conferidos por código. A etapa 5 (correção opcional) não é feita: o que não se confirma vai como destaque ao assessor.
 
+**Tempo e custo** (`server/providers/claudeAgente.ts`, `server/agente/orquestrar.ts`):
+- cada página lida entra com no máximo 6 mil tokens (`max_content_tokens`); a conversa usa cache automático, de modo que as
+  continuações da pesquisa releem as peças a ~1/10 do preço;
+- analista com até 10 buscas e 15 páginas, esforço médio; verificador dividido em duas chamadas paralelas e de esforço baixo:
+  uma confere as afirmações dos autos (sem pesquisa) e a estrutura; a outra reabre só as fontes da web ainda não confirmadas,
+  sem os autos;
+- fontes da web confirmadas pelo verificador ficam guardadas por 90 dias (`server/fontesConfirmadas.ts`, no armazenamento) e
+  entram no prompt das próximas análises; citadas com a mesma URL e o mesmo trecho, são confirmadas por código, sem nova consulta.
+
+**Custo**: antes de analisar, a tela mostra uma estimativa (tamanho das peças × limites de pesquisa × preço do modelo); depois,
+o custo efetivo, calculado com o uso que a API devolve em cada resposta (tokens de entrada, cache, saída, buscas e páginas) e a
+tabela de `shared/custos.ts`. A API informa uso, não valor: confira o faturado no painel do fornecedor e mantenha a tabela atualizada.
+
 As análises gravadas no formato anterior continuam abrindo com as telas antigas.
 
 ## Rodando localmente

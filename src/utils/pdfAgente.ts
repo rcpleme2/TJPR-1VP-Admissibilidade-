@@ -113,7 +113,7 @@ export function gerarPdfAgente(d: ResultadoAgente, o: OpcoesPdfAgente = {}) {
     fonte('helvetica', 'normal', 8.5, TINTA_2);
     const linhas = [
       `Analista: ${ROTULO_PROVIDENCIA[r.providencia]}.`,
-      `Verificador: ${classif ? `${classif.classificacao === 'SUSTENTADA' ? 'sustentada' : classif.classificacao === 'NAO_SUSTENTADA' ? 'não sustentada' : 'parcialmente sustentada'} (${classif.motivo})` : 'sem classificação'}.`,
+      `Verificador: ${classif ? `${classif.classificacao === 'SUSTENTADA' ? 'concorda' : classif.classificacao === 'NAO_SUSTENTADA' ? 'discorda' : 'discorda em parte'}. Fundamentos: ${classif.motivo}` : 'sem resposta'}.`,
       ...(manual ? [`Decisão manual de ${manual.por}${manual.nota ? `: ${manual.nota}` : ''}.`] : []),
     ];
     for (const l of linhas) {

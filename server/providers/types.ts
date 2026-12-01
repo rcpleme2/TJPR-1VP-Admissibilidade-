@@ -12,6 +12,8 @@ export interface EntradaProvedor {
   /** Sem schema: o modelo devolve JSON livre, validado depois no servidor (agente v2). */
   jsonSchema?: Record<string, unknown>;
   signal?: AbortSignal;
+  /** Recebe o uso informado pelo provedor (tokens), para o cálculo do custo. */
+  aoUsar?: (u: { entrada: number; saida: number; cacheLido: number }) => void;
 }
 
 export interface Provedorlike {

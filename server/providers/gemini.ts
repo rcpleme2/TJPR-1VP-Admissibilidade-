@@ -3,7 +3,7 @@ import { ProviderError, type EntradaProvedor, type Provedorlike } from './types'
 
 export const gemini: Provedorlike = {
   id: 'gemini',
-  async executar({ apiKey, model, system, partes, jsonSchema, signal }: EntradaProvedor) {
+  async executar({ apiKey, model, system, partes, jsonSchema, signal, aoUsar }: EntradaProvedor) {
     const parts = partes.map((p) =>
       p.kind === 'text' ? { text: p.text } : { inlineData: { mimeType: 'application/pdf', data: p.base64 } },
     );
@@ -18,6 +18,12 @@ export const gemini: Provedorlike = {
       },
       signal,
     );
+    const um = data?.usageMetadata;
+    if (um) {
+      const cache = um.cachedContentTokenCount ?? 0;
+      // pensamento (thoughts) é cobrado como saída
+      aoUsar?.({ entrada: (um.promptTokenCount ?? 0) - cache, saida: (um.candidatesTokenCount ?? 0) + (um.thoughtsTokenCount ?? 0), cacheLido: cache });
+    }
     const cand = data?.candidates?.[0];
     const texto = cand?.content?.parts?.map((p: { text?: string }) => p.text ?? '').join('') ?? '';
     if (!texto) {

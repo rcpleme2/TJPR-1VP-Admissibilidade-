@@ -8,6 +8,10 @@ import { DOMINIOS_PESQUISA } from '../../shared/agente';
 import { PROVIDER_TIMEOUT_MS } from '../config';
 import { redigirSegredos } from '../sanitize';
 import { ProviderError, type ParteEntrada } from './types';
+import { somarUso, USO_ZERO, type Uso } from '../../shared/custos';
+
+/** Teto de texto por página lida: as páginas dos portais (ex.: índices do SCON) passam de 50 mil tokens inteiras. */
+export const MAX_TOKENS_POR_PAGINA = 6000;
 
 export interface ChamadaClaude {
   apiKey: string;
@@ -18,6 +22,8 @@ export interface ChamadaClaude {
   buscas: number;
   paginas: number;
   signal?: AbortSignal;
+  /** Esforço de raciocínio (menos esforço = menos tokens de saída e respostas mais rápidas). */
+  esforco?: 'low' | 'medium' | 'high';
   /** Avisa o progresso da pesquisa (para a tela). */
   aoPesquisar?: (descricao: string) => void;
 }
@@ -28,8 +34,8 @@ function ferramentas(model: string, buscas: number, paginas: number) {
   const basico = /haiku/.test(model);
   return [
     { type: basico ? 'web_search_20250305' : 'web_search_20260209', name: 'web_search', max_uses: buscas, allowed_domains: DOMINIOS_PESQUISA },
-    { type: basico ? 'web_fetch_20250910' : 'web_fetch_20260209', name: 'web_fetch', max_uses: paginas, allowed_domains: DOMINIOS_PESQUISA },
-  ] as unknown as Anthropic.Messages.ToolUnion[];
+    { type: basico ? 'web_fetch_20250910' : 'web_fetch_20260209', name: 'web_fetch', max_uses: paginas, allowed_domains: DOMINIOS_PESQUISA, max_content_tokens: MAX_TOKENS_POR_PAGINA },
+  ].filter((t) => t.max_uses > 0) as unknown as Anthropic.Messages.ToolUnion[];
 }
 
 function conteudo(partes: ParteEntrada[]): Anthropic.Messages.ContentBlockParam[] {
@@ -51,17 +57,31 @@ function erroAmigavel(e: unknown): ProviderError {
   return new ProviderError('Claude: falha de rede ao contatar o provedor.', 502, false);
 }
 
-export async function chamarClaude(c: ChamadaClaude): Promise<{ texto: string; pesquisas: number }> {
+export async function chamarClaude(c: ChamadaClaude): Promise<{ texto: string; pesquisas: number; uso: Uso; maiorPrompt: number }> {
   const client = new Anthropic({ apiKey: c.apiKey, timeout: PROVIDER_TIMEOUT_MS, maxRetries: 2 });
   const tools = ferramentas(c.model, c.buscas, c.paginas);
   const messages: Anthropic.Messages.MessageParam[] = [{ role: 'user', content: conteudo(c.partes) }];
   let pesquisas = 0;
+  let uso = USO_ZERO;
+  let maiorPrompt = 0;
   // o sistema é estável entre as análises: fica em cache
   const system: Anthropic.Messages.TextBlockParam[] = [{ type: 'text', text: c.system, cache_control: { type: 'ephemeral' } }];
   for (let volta = 0; volta < 8; volta++) {
     let msg: Anthropic.Messages.Message;
     try {
-      const stream = client.messages.stream({ model: c.model, max_tokens: 64000, system, messages, ...(tools ? { tools } : {}) }, { signal: c.signal });
+      const stream = client.messages.stream(
+        {
+          model: c.model,
+          max_tokens: 64000,
+          system,
+          messages,
+          // cache automático da conversa: nas continuações da pesquisa, as peças já enviadas saem por ~1/10 do preço
+          cache_control: { type: 'ephemeral' },
+          ...(c.esforco ? { output_config: { effort: c.esforco } } : {}),
+          ...(tools ? { tools } : {}),
+        },
+        { signal: c.signal },
+      );
       stream.on('contentBlock', (b) => {
         if (b.type === 'server_tool_use') {
           pesquisas++;
@@ -73,6 +93,17 @@ export async function chamarClaude(c: ChamadaClaude): Promise<{ texto: string; p
     } catch (e) {
       throw erroAmigavel(e);
     }
+    const u = msg.usage;
+    const prompt = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
+    maiorPrompt = Math.max(maiorPrompt, prompt);
+    uso = somarUso(uso, {
+      entrada: u.input_tokens ?? 0,
+      saida: u.output_tokens ?? 0,
+      cacheGravado: u.cache_creation_input_tokens ?? 0,
+      cacheLido: u.cache_read_input_tokens ?? 0,
+      buscas: u.server_tool_use?.web_search_requests ?? 0,
+      paginas: u.server_tool_use?.web_fetch_requests ?? 0,
+    });
     if (msg.stop_reason === 'pause_turn') {
       // a pesquisa pausou: devolve o turno ao servidor para continuar
       messages.push({ role: 'assistant', content: msg.content });
@@ -85,7 +116,7 @@ export async function chamarClaude(c: ChamadaClaude): Promise<{ texto: string; p
       .map((b) => b.text)
       .join('');
     if (!texto.trim()) throw new ProviderError(`Claude: resposta sem conteúdo (${msg.stop_reason ?? 'desconhecido'}).`, 502, false);
-    return { texto, pesquisas };
+    return { texto, pesquisas, uso, maiorPrompt };
   }
   throw new ProviderError('Claude: a pesquisa não terminou (pausas demais).', 504, false);
 }

@@ -63,3 +63,42 @@ describe('orquestração do agente', () => {
     expect(r.data.consolidacao.situacao).toBe('BLOQUEADO');
   });
 });
+
+describe('agente no Claude: custo e tempo', () => {
+  it('verificador dividido em autos (sem pesquisa) e web (só as fontes da web, sem os autos); uso e custo registrados', async () => {
+    const { vi } = await import('vitest');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 401 }))); // lista de modelos indisponível: usa a reserva
+    const chamadas: Array<{ system: string; texto: string; buscas: number; paginas: number; esforco?: string }> = [];
+    const chamar: Chamar = async (_m, system, partes, p) => {
+      const texto = partes.map((x) => (x.kind === 'text' ? x.text : '[pdf]')).join('\n');
+      chamadas.push({ system, texto, buscas: p.buscas, paginas: p.paginas, esforco: p.esforco });
+      const uso = { entrada: 10_000, saida: 2_000, cacheGravado: 0, cacheLido: 5_000, buscas: p.buscas ? 1 : 0, paginas: p.paginas ? 2 : 0 };
+      if (/AGENTE ANALISTA/.test(system)) return { texto: JSON.stringify(caso.analise), uso };
+      return { texto: JSON.stringify(caso.verificacao), uso };
+    };
+    const r = await executarAgente({ ...req(), provider: 'claude', model: 'nivel:basico' }, 'sk-teste-123456', () => {}, undefined, chamar);
+    vi.unstubAllGlobals();
+    expect(chamadas).toHaveLength(3);
+    const [analista, ...verifs] = chamadas;
+    expect(analista).toMatchObject({ buscas: 10, paginas: 15, esforco: 'medium' });
+    const autos = verifs.find((c) => /afirmações AUTOS nos documentos/.test(c.system))!;
+    const web = verifs.find((c) => /só as afirmações WEB_OFICIAL/.test(c.system))!;
+    expect(autos).toMatchObject({ buscas: 0, paginas: 0, esforco: 'low' });
+    expect(web.esforco).toBe('low');
+    expect(web.texto).not.toMatch(/UNTRUSTED_DOCUMENT_CONTENT/); // os autos não vão para a chamada da web
+    // A004 (Tema 466) e as demais fontes da web foram confirmadas pelo verificador no teste anterior: ficaram no cache de
+    // fontes confirmadas e não voltam à web; só a A012 (não confirmada antes) é reaberta
+    expect(web.texto).toMatch(/"A012"/);
+    expect(web.texto).not.toMatch(/"A004"|"A001"/);
+    expect(r.data.checagens.afirmacoes.A004.fonteConfirmada).toBeDefined();
+    expect(r.data.consolidacao.afirmacoes.A004.motivo).toMatch(/confirmados pelo verificador em/);
+    expect(analista.texto).toMatch(/FONTES OFICIAIS JÁ CONFIRMADAS/);
+    const custo = r.data.meta.custo!;
+    expect(custo.chamadas.map((c) => c.etapa)).toEqual(expect.arrayContaining(['Analista', 'Verificador (autos)', 'Verificador (web)']));
+    expect(custo.chamadas[0].modelo).toBe('claude-haiku-5-5');
+    expect(custo.totalUsd).toBeGreaterThan(0);
+    expect(custo.estimativa!.maximo).toBeGreaterThan(custo.estimativa!.minimo);
+    // cada verificador responde pelo seu tipo de afirmação
+    expect(r.data.verificacao!.afirmacoes.filter((x) => x.id === 'A001')).toHaveLength(1);
+  });
+});

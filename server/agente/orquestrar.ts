@@ -28,6 +28,8 @@ import { PROVEDORES_IMPL } from '../providers';
 import { ProviderError, type ParteEntrada } from '../providers/types';
 import { sanitizeUntrustedInput } from '../sanitize';
 import { baseStj } from '../temasStj';
+import { confirmadaAntes, fontesConfirmadas, fontesRelevantes, registrarFontesConfirmadas, type FonteConfirmada } from '../fontesConfirmadas';
+import { custoUsd, estimarCusto, somarUso, tokensDeTexto, TOKENS_POR_PAGINA_PDF, USO_ZERO, type Uso } from '../../shared/custos';
 import { especificacao } from './especificacao';
 
 /** Ordem dos documentos (DOC-1, DOC-2, …), como na especificação (acórdão, recurso, contrarrazões). */
@@ -133,16 +135,34 @@ export interface Motor {
   signal?: AbortSignal;
 }
 
+export interface Pesquisa {
+  buscas: number;
+  paginas: number;
+  esforco?: 'low' | 'medium' | 'high';
+}
+
+/** Resposta de uma chamada: o texto e o uso informado pela API (tokens, cache, buscas e páginas). */
+export interface RespostaModelo {
+  texto: string;
+  uso: Uso;
+  maiorPrompt?: number;
+}
+
 /** Uma chamada ao modelo. Pesquisa na web só no Claude (ferramentas da API); nos demais, só autos e fontes pré-carregadas. */
-export type Chamar = (m: Motor, system: string, partes: ParteEntrada[], pesquisa: { buscas: number; paginas: number }, aviso: (s: string) => void) => Promise<string>;
+export type Chamar = (m: Motor, system: string, partes: ParteEntrada[], pesquisa: Pesquisa, aviso: (s: string) => void) => Promise<RespostaModelo | string>;
 
 export const chamarModelo: Chamar = async (m, system, partes, pesquisa, aviso) => {
   if (m.provider === 'claude') {
-    const r = await chamarClaude({ apiKey: m.apiKey, model: m.model, system, partes, buscas: pesquisa.buscas, paginas: pesquisa.paginas, signal: m.signal, aoPesquisar: aviso });
-    return r.texto;
+    const r = await chamarClaude({ apiKey: m.apiKey, model: m.model, system, partes, buscas: pesquisa.buscas, paginas: pesquisa.paginas, esforco: pesquisa.esforco, signal: m.signal, aoPesquisar: aviso });
+    return { texto: r.texto, uso: r.uso, maiorPrompt: r.maiorPrompt };
   }
-  return PROVEDORES_IMPL[m.provider].executar({ apiKey: m.apiKey, model: m.model, system, partes, signal: m.signal });
+  let uso = USO_ZERO;
+  const texto = await PROVEDORES_IMPL[m.provider].executar({ apiKey: m.apiKey, model: m.model, system, partes, signal: m.signal, aoUsar: (u) => (uso = somarUso(uso, u)) });
+  return { texto, uso };
 };
+
+/** Custos de uma execução, por etapa. */
+type Registro = NonNullable<ResultadoAgente['meta']['custo']>['chamadas'];
 
 /** Chama, valida com o schema e, se falhar, devolve o erro ao modelo (máx. 2 vezes), sem nova pesquisa. */
 async function chamarValidado<T>(
@@ -150,12 +170,19 @@ async function chamarValidado<T>(
   chamar: Chamar,
   system: string,
   partes: ParteEntrada[],
-  pesquisa: { buscas: number; paginas: number },
+  pesquisa: Pesquisa,
   validar: (x: unknown) => { success: true; data: T } | { success: false; error: { issues: Array<{ path: PropertyKey[]; message: string }> } },
   aviso: (s: string) => void,
   nome: string,
+  custos: Registro,
 ): Promise<T> {
-  let texto = await chamar(m, system, partes, pesquisa, aviso);
+  const uma = async (ps: ParteEntrada[], pq: Pesquisa) => {
+    const r = await chamar(m, system, ps, pq, aviso);
+    const resp: RespostaModelo = typeof r === 'string' ? { texto: r, uso: USO_ZERO } : r;
+    custos.push({ etapa: nome, modelo: m.model, ...resp.uso, usd: custoUsd(m.model, resp.uso, resp.maiorPrompt ?? 0) });
+    return resp.texto;
+  };
+  let texto = await uma(partes, pesquisa);
   for (let tentativa = 0; ; tentativa++) {
     let erro: string;
     try {
@@ -166,19 +193,19 @@ async function chamarValidado<T>(
       erro = (e as Error).message;
     }
     if (tentativa >= 2) throw new ProviderError(`${nome}: a resposta não seguiu o schema depois de 2 correções (${erro.slice(0, 300)}).`, 502, false);
-    aviso(`corrigindo o formato da resposta do ${nome.toLowerCase()} (${tentativa + 1}/2)`);
+    aviso(`corrigindo o formato da resposta (${tentativa + 1}/2)`);
     const correcao: ParteEntrada = {
       kind: 'text',
       text: `\n\nSUA RESPOSTA ANTERIOR FOI REJEITADA PELA VALIDAÇÃO DO SCHEMA.\nErros: ${erro}\n\nResposta anterior:\n${texto.slice(0, 200_000)}\n\nDevolva o JSON completo e corrigido, sem texto fora do JSON. Não refaça a pesquisa.`,
     };
-    texto = await chamar(m, system, [...partes, correcao], { buscas: 0, paginas: 0 }, aviso);
+    texto = await uma([...partes, correcao], { buscas: 0, paginas: 0, esforco: 'low' });
   }
 }
 
-/** O que o verificador recebe (4.5): afirmações completas e o quadro de capítulos, sem minuta, checklist nem fundamentações. */
-export function pacoteVerificador(a: Analise) {
+/** O que o verificador recebe (4.5): afirmações e o quadro de capítulos, sem minuta, checklist nem fundamentações. */
+export function pacoteVerificador(a: Analise, afirmacoes = a.afirmacoes) {
   return {
-    afirmacoes: a.afirmacoes,
+    afirmacoes,
     data_publicacao_acordao: a.ficha?.data_publicacao_acordao ?? null,
     recursos: a.recursos.map((r) => ({
       id: r.id,
@@ -193,13 +220,27 @@ export function pacoteVerificador(a: Analise) {
 
 const hoje = () => new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 
-function sistema(papel: 'analista' | 'verificador', instrucoes: string | undefined, pesquisa: boolean): string {
+function sistema(papel: 'analista' | 'verificador', instrucoes: string | undefined, pesquisa: boolean, extra = ''): string {
   const e = especificacao();
   const corpo = papel === 'analista' ? instrucoes?.trim() || e.analista : e.verificador;
   const contexto = pesquisa
-    ? `Data de hoje: ${hoje()}. Você tem as ferramentas web_search e web_fetch, restritas aos domínios oficiais.`
-    : `Data de hoje: ${hoje()}. NESTA EXECUÇÃO NÃO HÁ PESQUISA NA WEB (o motor escolhido não tem as ferramentas). Use só os autos e as fontes oficiais pré-carregadas na mensagem; o que depender de outra fonte é NAO_LOCALIZADO (analista) ou NAO_CONFIRMADO (verificador).`;
-  return `${REGRAS_SEGURANCA}\n\n${corpo}\n\n## Contexto desta execução\n${contexto}\n\n## Schema anexo\n\`\`\`json\n${e.schemaTexto}\n\`\`\``;
+    ? `Data de hoje: ${hoje()}. Você tem as ferramentas de pesquisa indicadas na requisição, restritas aos domínios oficiais. Pesquise só o necessário: antes de buscar, use as fontes oficiais pré-carregadas na mensagem.`
+    : `Data de hoje: ${hoje()}. NESTA CHAMADA NÃO HÁ PESQUISA NA WEB. Use só os autos e as fontes oficiais pré-carregadas na mensagem; o que depender de outra fonte é NAO_LOCALIZADO (analista) ou NAO_CONFIRMADO (verificador).`;
+  return `${REGRAS_SEGURANCA}\n\n${corpo}\n\n## Contexto desta execução\n${contexto}${extra ? `\n${extra}` : ''}\n\n## Schema anexo\n\`\`\`json\n${e.schemaTexto}\n\`\`\``;
+}
+
+/** Bloco com as fontes oficiais confirmadas pelo verificador nos últimos 90 dias que tratam do que aparece nos autos. */
+function blocoFontesConfirmadas(fontes: FonteConfirmada[]): string {
+  if (!fontes.length) return '';
+  return [
+    'FONTES OFICIAIS JÁ CONFIRMADAS PELO VERIFICADOR NOS ÚLTIMOS 90 DIAS (use-as em vez de pesquisar de novo; para isso, registre a afirmação como WEB_OFICIAL com a MESMA URL e o MESMO trecho literal abaixo; o sistema as confirma por código):',
+    ...fontes.map((f) => `- URL: ${f.url}\n  Confirmada em: ${f.confirmadaEm.slice(0, 10)}\n  Conteúdo: ${f.texto}\n  Trecho literal: ${f.trecho}`),
+  ].join('\n');
+}
+
+/** Tokens das peças, para a estimativa (texto extraído ou PDF enviado como arquivo). */
+export function tokensDasPecas(files: AnalyzeRequest['files']): number {
+  return files.reduce((t, f) => t + (f.mimeType === 'application/pdf' ? (f.paginas ?? Math.ceil(((f.dataBase64?.length ?? 0) * 0.75) / 60_000)) * TOKENS_POR_PAGINA_PDF : tokensDeTexto(f.textPreview?.length ?? 0)), 0);
 }
 
 export interface ResultadoExecucao {
@@ -214,74 +255,130 @@ export async function executarAgente(
   signal?: AbortSignal,
   chamar: Chamar = chamarModelo,
 ): Promise<ResultadoExecucao> {
+  const inicio = Date.now();
   etapa('Organizando os documentos…');
   validarArquivos(req.files);
   const docs = numerarDocumentos(req.files);
   const avisos: AlertaInjecao[] = [];
   const partes = partesDosAutos(docs, req.notes ?? '', avisos);
+  const textoAutos = req.files.map((f) => f.textPreview ?? '').join('\n');
 
   const base = await baseStj(8000);
+  const preCarregadas: ParteEntrada[] = [];
   if (base) {
     const bloco = blocoBaseStj(base.indice, req, base.atualizadaEm);
-    if (bloco) partes.push({ kind: 'text', text: `\n${bloco}` });
+    if (bloco) preCarregadas.push({ kind: 'text', text: `\n${bloco}` });
   }
+  const confirmadas = await fontesConfirmadas();
+  const relevantes = fontesRelevantes(confirmadas, textoAutos);
+  if (relevantes.length) preCarregadas.push({ kind: 'text', text: `\n${blocoFontesConfirmadas(relevantes)}` });
 
   const resolvido = MODELO_FIXO[req.provider] ? { id: MODELO_FIXO[req.provider]! } : await resolverModelo(req.provider, req.model, apiKey);
   const motor: Motor = { provider: req.provider, model: resolvido.id, apiKey, signal };
   const pesquisa = req.provider === 'claude';
+  const custos: Registro = [];
+  const estimativa = estimarCusto(motor.model, tokensDasPecas(req.files), pesquisa);
 
-  // 1. analista
+  // 1. analista: pesquisa limitada (as fontes pré-carregadas cobrem boa parte) e esforço médio
   let fase = 'Analista';
   const aviso = (s: string) => etapa(`${fase}: ${s}…`);
-  etapa(`Analista (${motor.model}): lendo os autos${pesquisa ? ' e pesquisando nas fontes oficiais' : ''}… Pode levar alguns minutos.`);
+  etapa(`Analista (${motor.model}): lendo os autos${pesquisa ? ' e conferindo as fontes oficiais' : ''}…`);
   const analise = await chamarValidado(
     motor,
     chamar,
     sistema('analista', req.instrucoes, pesquisa),
-    partes,
-    pesquisa ? { buscas: 25, paginas: 40 } : { buscas: 0, paginas: 0 },
+    [...partes, ...preCarregadas],
+    pesquisa ? { buscas: 10, paginas: 15, esforco: 'medium' } : { buscas: 0, paginas: 0, esforco: 'medium' },
     (x) => AnaliseSchema.safeParse(x),
     aviso,
     'Analista',
+    custos,
   );
 
-  // 2. checagens por código
+  // 2. checagens por código (inclui as fontes confirmadas pela base do STJ e nos últimos 90 dias)
   etapa('Conferindo por código os domínios das fontes, os marcadores da minuta e a estrutura da decisão…');
-  const checagens = checarPorCodigo(analise, confirmadorBaseStj(base?.indice));
+  const checagens = checarPorCodigo(analise, confirmadorBaseStj(base?.indice), (url, trecho) => confirmadaAntes(confirmadas, url, trecho)?.confirmadaEm);
 
-  // 3. verificador (requisição nova, sem o raciocínio do analista)
+  // 3. verificador em duas requisições novas e paralelas:
+  //    - autos: confere as afirmações dos autos e a estrutura, sem pesquisa;
+  //    - web: reabre só as fontes da web ainda não confirmadas por código, sem os autos.
   let verificacao: Verificacao | null = null;
   if (!analise.escopo_invalido && analise.afirmacoes.length) {
     fase = 'Verificador';
-    etapa(`Verificador independente: confirmando ${analise.afirmacoes.length} afirmações${pesquisa ? ' nas fontes oficiais' : ''}…`);
-    const pacote: ParteEntrada = { kind: 'text', text: `\nAFIRMAÇÕES E QUADRO DE CAPÍTULOS A VERIFICAR (JSON):\n${JSON.stringify(pacoteVerificador(analise))}` };
-    try {
-      verificacao = await chamarValidado(
-        motor,
-        chamar,
-        sistema('verificador', undefined, pesquisa),
-        [...partes.filter((p) => !(p.kind === 'text' && p.text.includes('FONTE OFICIAL PRÉ-CARREGADA'))), pacote],
-        pesquisa ? { buscas: 25, paginas: 80 } : { buscas: 0, paginas: 0 },
-        (x) => VerificacaoSchema.safeParse(x),
-        aviso,
-        'Verificador',
-      );
-    } catch (e) {
-      if (signal?.aborted) throw e;
-      // sem verificação nada se confirma: a consolidação bloqueia e o assessor vê o motivo
-      etapa(`O verificador falhou (${(e as Error).message.slice(0, 160)}). Seguindo sem confirmação.`);
+    const autos = analise.afirmacoes.filter((x) => x.tipo_origem === 'AUTOS');
+    const web = analise.afirmacoes.filter((x) => x.tipo_origem === 'WEB_OFICIAL' && !checagens.afirmacoes[x.id]?.baseStj && !checagens.afirmacoes[x.id]?.fonteConfirmada && checagens.afirmacoes[x.id]?.dominio === 'oficial');
+    etapa(`Verificador independente: ${pesquisa ? `${autos.length} afirmações dos autos${web.length ? ` e ${web.length} fontes da web, em paralelo` : ''}` : `${analise.afirmacoes.length} afirmações`}…`);
+    const chamadaAutos = chamarValidado(
+      motor,
+      chamar,
+      sistema(
+        'verificador',
+        undefined,
+        false,
+        pesquisa
+          ? 'NESTA CHAMADA: confira as afirmações AUTOS nos documentos e faça a checagem estrutural de cada providência. As afirmações WEB_OFICIAL são conferidas em outra chamada: não as inclua na sua lista de afirmações.'
+          : 'NESTA CHAMADA: confira as afirmações AUTOS nos documentos e as WEB_OFICIAL só pelas fontes oficiais pré-carregadas na mensagem (as demais ficam NAO_CONFIRMADO), e faça a checagem estrutural de cada providência.',
+      ),
+      [...partes, ...(pesquisa ? [] : preCarregadas), { kind: 'text', text: `\nAFIRMAÇÕES E QUADRO DE CAPÍTULOS A VERIFICAR (JSON):\n${JSON.stringify(pacoteVerificador(analise))}` }],
+      { buscas: 0, paginas: 0, esforco: 'low' },
+      (x) => VerificacaoSchema.safeParse(x),
+      aviso,
+      'Verificador (autos)',
+      custos,
+    );
+    const chamadaWeb =
+      pesquisa && web.length
+        ? chamarValidado(
+            motor,
+            chamar,
+            sistema(
+              'verificador',
+              undefined,
+              true,
+              'NESTA CHAMADA: confira só as afirmações WEB_OFICIAL listadas, abrindo a URL indicada (web_fetch) e, se preciso, uma busca curta para confirmar que a informação é atual. Os autos não acompanham esta chamada. Devolva "providencias" e "incoerencias" como listas vazias.',
+            ),
+            [{ kind: 'text', text: `AFIRMAÇÕES DA WEB A VERIFICAR (JSON):\n${JSON.stringify(web)}` }],
+            { buscas: Math.min(4, web.length), paginas: Math.min(web.length * 2, 30), esforco: 'low' },
+            (x) => VerificacaoSchema.safeParse(x),
+            aviso,
+            'Verificador (web)',
+            custos,
+          )
+        : Promise.resolve(null);
+    const [rAutos, rWeb] = await Promise.allSettled([chamadaAutos, chamadaWeb]);
+    if (signal?.aborted) throw new ProviderError('Análise cancelada pelo usuário.', 499, false);
+    const vA = rAutos.status === 'fulfilled' ? rAutos.value : null;
+    const vW = rWeb.status === 'fulfilled' ? rWeb.value : null;
+    for (const r of [rAutos, rWeb]) if (r.status === 'rejected') etapa(`Parte do verificador falhou (${(r.reason as Error).message.slice(0, 160)}). Seguindo sem essa confirmação.`);
+    if (vA || vW) {
+      const tipo = new Map(analise.afirmacoes.map((x) => [x.id, x.tipo_origem]));
+      // só vale a resposta sobre o que cada chamada recebeu
+      const enviadasWeb = new Set(web.map((x) => x.id));
+      verificacao = {
+        // com pesquisa, cada chamada responde pelo seu tipo de afirmação; sem pesquisa, a dos autos responde por todas
+        afirmacoes: pesquisa
+          ? [...(vA?.afirmacoes ?? []).filter((x) => tipo.get(x.id) === 'AUTOS'), ...(vW?.afirmacoes ?? []).filter((x) => enviadasWeb.has(x.id))]
+          : (vA?.afirmacoes ?? []),
+        providencias: vA?.providencias ?? [],
+        incoerencias: [...(vA?.incoerencias ?? []), ...(vW?.incoerencias ?? [])],
+        alertas: [...(vA?.alertas ?? []), ...(vW?.alertas ?? [])],
+      };
     }
   }
 
   // 4. consolidação
-  etapa('Consolidando: só fica o que passou nas checagens e na verificação…');
+  etapa('Consolidando os resultados…');
   const consolidacao = consolidar(analise, checagens, verificacao);
+  // as fontes da web que o verificador confirmou ficam guardadas para as próximas análises
+  const confirmadasAgora = analise.afirmacoes.filter((x) => x.tipo_origem === 'WEB_OFICIAL' && ['CONFIRMADO', 'CONFIRMADO_COM_AJUSTE'].includes(verificacao?.afirmacoes.find((v) => v.id === x.id)?.status ?? ''));
+  await registrarFontesConfirmadas(confirmadasAgora);
   // instruções embutidas que o analista ou o verificador apontaram também viram alerta de segurança
   for (const a of [...(analise.autoavaliacao?.alertas ?? []), ...(verificacao?.alertas ?? [])]) {
     const achados = detectarInjecao(a);
     if (achados.length) avisos.push({ descricao: 'Apontado pelo agente', trecho: a.slice(0, 400) });
   }
 
+  const precos = custos.map((c) => c.usd);
   const data: ResultadoAgente = {
     versao: 2,
     documentos: docs.map((d) => ({ id: d.id, nome: d.nome.slice(0, 300), papel: d.papel, ...(d.arquivo.paginas ? { paginas: d.arquivo.paginas } : {}) })),
@@ -290,7 +387,18 @@ export async function executarAgente(
     checagens,
     consolidacao,
     pesquisaWeb: pesquisa,
-    meta: { provedor: req.provider, modelo: motor.model, geradoEm: new Date().toISOString(), ...(base ? { baseStjEm: base.atualizadaEm } : {}) },
+    meta: {
+      provedor: req.provider,
+      modelo: motor.model,
+      geradoEm: new Date().toISOString(),
+      ...(base ? { baseStjEm: base.atualizadaEm } : {}),
+      custo: {
+        chamadas: custos,
+        totalUsd: precos.some((x) => x === null) ? null : precos.reduce((t: number, x) => t + (x ?? 0), 0),
+        ...(estimativa ? { estimativa: { minimo: estimativa.minimo, maximo: estimativa.maximo } } : {}),
+        segundos: Math.round((Date.now() - inicio) / 1000),
+      },
+    },
   };
   return { data, avisosSeguranca: avisos };
 }

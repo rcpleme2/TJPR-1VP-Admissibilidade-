@@ -141,6 +141,8 @@ export const ChecagensCodigoSchema = z.object({
       dominio: z.enum(['oficial', 'fonte_nao_oficial', 'sem_url']).optional(),
       /** Confirmada por código na base oficial de temas do STJ (dados abertos). */
       baseStj: z.boolean().optional(),
+      /** Mesma URL e trecho de uma fonte que o verificador confirmou nos últimos 90 dias (data da confirmação). */
+      fonteConfirmada: z.string().max(40).optional(),
     }),
   ),
   marcadoresInexistentes: z.array(z.string().max(12)).max(100),
@@ -238,7 +240,35 @@ export const ResultadoAgenteSchema = z.object({
   minutaEditada: z.string().max(80_000).optional(),
   /** O motor pesquisou nas fontes oficiais (web) nesta análise? */
   pesquisaWeb: z.boolean().default(false),
-  meta: z.object({ provedor: z.string().max(20), modelo: z.string().max(80), geradoEm: z.string().max(40), baseStjEm: z.string().max(40).optional() }),
+  meta: z.object({
+    provedor: z.string().max(20),
+    modelo: z.string().max(80),
+    geradoEm: z.string().max(40),
+    baseStjEm: z.string().max(40).optional(),
+    /** Uso informado pela API em cada chamada e o custo calculado com a tabela de preços (shared/custos.ts). */
+    custo: z
+      .object({
+        chamadas: z
+          .array(
+            z.object({
+              etapa: z.string().max(40),
+              modelo: z.string().max(80),
+              entrada: z.number(),
+              saida: z.number(),
+              cacheGravado: z.number(),
+              cacheLido: z.number(),
+              buscas: z.number(),
+              paginas: z.number(),
+              usd: z.number().nullable(),
+            }),
+          )
+          .max(20),
+        totalUsd: z.number().nullable(),
+        estimativa: z.object({ minimo: z.number(), maximo: z.number() }).optional(),
+        segundos: z.number().optional(),
+      })
+      .optional(),
+  }),
 });
 export type ResultadoAgente = z.infer<typeof ResultadoAgenteSchema>;
 

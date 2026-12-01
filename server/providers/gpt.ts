@@ -3,7 +3,7 @@ import { ProviderError, type EntradaProvedor, type Provedorlike } from './types'
 
 export const gpt: Provedorlike = {
   id: 'gpt',
-  async executar({ apiKey, model, system, partes, jsonSchema, signal }: EntradaProvedor) {
+  async executar({ apiKey, model, system, partes, jsonSchema, signal, aoUsar }: EntradaProvedor) {
     const content = partes.map((p) =>
       p.kind === 'text'
         ? { type: 'text', text: p.text }
@@ -23,6 +23,11 @@ export const gpt: Provedorlike = {
       },
       signal,
     );
+    const us = data?.usage;
+    if (us) {
+      const cache = us.prompt_tokens_details?.cached_tokens ?? 0;
+      aoUsar?.({ entrada: (us.prompt_tokens ?? 0) - cache, saida: us.completion_tokens ?? 0, cacheLido: cache });
+    }
     const choice = data?.choices?.[0];
     if (choice?.message?.refusal) throw new ProviderError('GPT: o modelo recusou a solicitação.', 502, false);
     if (choice?.finish_reason === 'length') throw new ProviderError('GPT: resposta truncada por limite de tokens.', 502, false);

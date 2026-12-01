@@ -31,6 +31,7 @@ import { checarPorCodigo, consolidar } from '../shared/agenteChecagens';
 import { niveisResolvidos, reserva } from './modelosNivel';
 import { NIVEIS } from '../shared/modelos';
 import { baseStj, configurarBaseStj, statusBaseStj } from './temasStj';
+import { configurarFontesConfirmadas } from './fontesConfirmadas';
 import { buscarTemas, temaPorNumero } from '../shared/temasStj';
 import { especificacao } from './agente/especificacao';
 import { redigirSegredos } from './sanitize';
@@ -48,6 +49,7 @@ const hashIp = (ip: string | undefined) => crypto.createHash('sha256').update(ip
 
 export function createApp(store: Store) {
   configurarBaseStj(store);
+  configurarFontesConfirmadas(store);
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1); // Cloud Run encaminha o IP real via X-Forwarded-For

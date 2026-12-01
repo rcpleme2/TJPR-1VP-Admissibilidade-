@@ -24,7 +24,7 @@ interface DocumentUploadSectionProps {
   onLoadSample: () => void;
   onError: (msg: string) => void;
   stageMessage: string;
-  motor: { nome: string; pronto: boolean; pesquisa: boolean };
+  motor: { nome: string; pronto: boolean; pesquisa: boolean; estimativa?: string };
   onConfigurar: () => void;
   canAnalyze: boolean;
   pendencias: string[];
@@ -347,6 +347,7 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
                 {motor.pronto && !motor.pesquisa && (
                   <span className="mt-0.5 block text-atencao">Sem pesquisa nas fontes oficiais: só o Claude pesquisa. Súmulas e precedentes ficarão sem confirmação.</span>
                 )}
+                {motor.estimativa && <span className="mt-0.5 block text-tinta-2">{motor.estimativa}</span>}
               </span>
               <button type="button" onClick={onConfigurar} className="font-medium text-toga underline-offset-2 hover:underline">
                 {motor.pronto ? 'Alterar' : 'Configurar'}

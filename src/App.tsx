@@ -33,6 +33,7 @@ import { ErroApi, nuvem, type UsuarioNuvem } from './lib/nuvem';
 import { comNumero, ehAgente, numeroDe, type Caso, type CasoResumo, type RegistroDados, type StatusCaso } from '../shared/registro';
 import { semMarcadores, type ResultadoAgente } from '../shared/agente';
 import { consolidar } from '../shared/agenteChecagens';
+import { estimarCusto, formatarUsd, tokensDeTexto, TOKENS_POR_PAGINA_PDF } from '../shared/custos';
 import { LoginView } from './components/LoginView';
 import { AlertasSeguranca } from './components/AlertasSeguranca';
 import { nivelDoValor, ROTULO_NIVEL } from '../shared/modelos';
@@ -285,6 +286,19 @@ export default function App() {
   ].filter((x): x is string => Boolean(x));
   const faltando = pendencias[0] ?? '';
 
+  // estimativa de custo do exame, com o modelo que o nível escolhido vai usar
+  const nivelEscolhido = nivelDoValor(config.model[provider]) ?? 'intermediario';
+  const modeloEstimado = config.niveis?.[provider]?.[nivelEscolhido]?.id ?? servidor?.modelosReserva?.[provider]?.[nivelEscolhido];
+  const tokensPecas = files.reduce((t, f) => t + (f.modo === 'pdf' ? (f.paginas ?? 20) * TOKENS_POR_PAGINA_PDF : tokensDeTexto(f.caracteres ?? 0)), 0);
+  const est = modeloEstimado && files.length ? estimarCusto(modeloEstimado, tokensPecas, provider === 'claude') : null;
+  const textoEstimativa = !files.length
+    ? undefined
+    : est
+      ? `Estimativa: ${formatarUsd(est.minimo)} a ${formatarUsd(est.maximo)} por exame (${modeloEstimado}, ~${Math.round(tokensPecas / 1000)} mil tokens de peças).`
+      : modeloEstimado
+        ? `Sem preço cadastrado para ${modeloEstimado}: o custo aparecerá em tokens.`
+        : undefined;
+
   const handleAddFile = (fileItem: UploadedFileItem) => {
     setFiles((prev) => [...prev, fileItem]);
     setErrorMessage(null);
@@ -505,7 +519,7 @@ export default function App() {
             onOpenCaso={abrirCasoDaLista}
             onDeleteCaso={excluirCaso}
             podeExcluir={(c) => usuario?.papel === 'admin' || c.criadoPor.id === usuario?.id}
-            motor={{ nome: `${nomeMotor(provider).nome}, nível ${ROTULO_NIVEL[nivelDoValor(config.model[provider]) ?? 'intermediario'].toLowerCase()}`, pronto: temChave, pesquisa: provider === 'claude' }}
+            motor={{ nome: `${nomeMotor(provider).nome}, nível ${ROTULO_NIVEL[nivelDoValor(config.model[provider]) ?? 'intermediario'].toLowerCase()}`, pronto: temChave, pesquisa: provider === 'claude', estimativa: textoEstimativa }}
             onConfigurar={() => setConfigAberta(true)}
           />
         ) : (

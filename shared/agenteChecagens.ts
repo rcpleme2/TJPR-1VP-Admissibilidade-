@@ -94,7 +94,7 @@ export function regrasEstruturais(a: Analise): ChecagensCodigo['incoerenciasEstr
 }
 
 /** Etapa 2: domínio oficial, base de temas do STJ, marcadores e regras estruturais (as afirmações dos autos ficam com o verificador). */
-export function checarPorCodigo(a: Analise, baseStj?: ConfirmarBaseStj): ChecagensCodigo {
+export function checarPorCodigo(a: Analise, baseStj?: ConfirmarBaseStj, fonteAntes?: (url: string, trecho: string) => string | undefined): ChecagensCodigo {
   const afirmacoes: ChecagensCodigo['afirmacoes'] = {};
   for (const af of a.afirmacoes) {
     if (af.tipo_origem === 'AUTOS') afirmacoes[af.id] = {};
@@ -103,6 +103,10 @@ export function checarPorCodigo(a: Analise, baseStj?: ConfirmarBaseStj): Checage
       afirmacoes[af.id] = {
         dominio: !url ? 'sem_url' : dominioOficial(url) ? 'oficial' : 'fonte_nao_oficial',
         ...(url && baseStj && af.web?.trecho_literal && baseStj(url, af.web.trecho_literal) ? { baseStj: true } : {}),
+        ...(() => {
+          const em = url && fonteAntes && af.web?.trecho_literal ? fonteAntes(url, af.web.trecho_literal) : undefined;
+          return em ? { fonteConfirmada: em } : {};
+        })(),
       };
     }
   }
@@ -161,6 +165,10 @@ export function estadoAfirmacoes(a: Analise, ch: ChecagensCodigo, v: Verificacao
     }
     if (c.baseStj) {
       out[af.id] = { utilizavel: true, motivo: 'confirmada na base oficial de temas do STJ (dados abertos)' };
+      continue;
+    }
+    if (c.fonteConfirmada) {
+      out[af.id] = { utilizavel: true, motivo: `mesma fonte e trecho confirmados pelo verificador em ${c.fonteConfirmada.slice(0, 10).split('-').reverse().join('/')}` };
       continue;
     }
     out[af.id] = { utilizavel: false, destaque: 'nao_confirmada', motivo: vv ? `não confirmada: ${vv.observacao}`.slice(0, 600) : 'o verificador não examinou esta afirmação' };
