@@ -15,8 +15,14 @@ function seguro<T>(fn: () => T, padrao: T): T {
   }
 }
 
+/** Quem executa um papel do agente: um motor pela API ou o Copilot (pela pasta sincronizada do OneDrive). */
+export type MotorPapel = Provedor | 'copilot';
+
 export interface ConfigMotor {
+  /** Motor cuja chave e nível estão sendo configurados na tela (e o padrão dos papéis em configurações antigas). */
   provider: Provedor;
+  /** Quem faz cada papel do agente: podem ser diferentes (ex.: Copilot como analista e Claude como verificador). */
+  papeis: { analista: MotorPapel; verificador: MotorPapel };
   model: Record<Provedor, string>;
   lembrarChaves: boolean;
   usarChaveDoServidor: boolean;
@@ -29,6 +35,7 @@ export interface ConfigMotor {
 export const CONFIG_PADRAO: ConfigMotor = {
   // o agente pesquisa nas fontes oficiais só com o Claude, e a especificação pede o modelo mais capaz
   provider: 'claude',
+  papeis: { analista: 'claude', verificador: 'claude' },
   model: { gemini: valorNivel('intermediario'), claude: valorNivel('complexo'), gpt: valorNivel('intermediario') },
   lembrarChaves: false,
   usarChaveDoServidor: false,
@@ -38,12 +45,18 @@ export const CONFIG_PADRAO: ConfigMotor = {
 const K_CONFIG = 'tjpr1vp:motor';
 const K_KEYS = 'tjpr1vp:chaves';
 
+const ehMotor = (x: unknown): x is MotorPapel => x === 'copilot' || (PROVEDORES as readonly unknown[]).includes(x);
+function papeisValidos(p: any, padrao: Provedor): ConfigMotor['papeis'] {
+  return { analista: ehMotor(p?.analista) ? p.analista : padrao, verificador: ehMotor(p?.verificador) ? p.verificador : padrao };
+}
+
 export const lerConfig = (): ConfigMotor =>
   seguro(() => {
     const salvo = JSON.parse(localStorage.getItem(K_CONFIG) ?? '{}');
     return {
       ...CONFIG_PADRAO,
       ...salvo,
+      papeis: papeisValidos(salvo.papeis, salvo.provider ?? CONFIG_PADRAO.provider),
       // escolhas antigas (nome de modelo solto) passam para o nível intermediário
       model: Object.fromEntries(
         PROVEDORES.map((p) => [p, nivelDoValor(salvo.model?.[p]) ? salvo.model[p] : CONFIG_PADRAO.model[p]]),

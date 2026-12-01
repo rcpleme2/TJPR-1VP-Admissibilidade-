@@ -129,6 +129,16 @@ no Claude, por saída estruturada (`output_config.format`), já que os modelos a
 
 Chaves do servidor (`GEMINI_API_KEY` etc.) podem ser usadas por qualquer usuário autenticado.
 
+### Um motor por papel e o Copilot
+
+Em "Quem faz cada papel" escolha, separadamente, o **analista** e o **verificador**: Claude, Gemini, GPT ou
+**Copilot (pasta do OneDrive)**. Com os dois papéis pela API, a análise segue numa só requisição (`/api/analyze`, com
+`verificador` no corpo e a chave do segundo fornecedor no cabeçalho `x-llm-api-key-verificador`). Quando o Copilot faz um
+dos papéis, o exame segue por etapas (`/api/agente/pacote`, `/validar`, `/analista`, `/verificador`, `/consolidar`): o
+navegador grava o pedido em Markdown na pasta sincronizada, um fluxo do Copilot Studio responde em JSON e o sistema
+consolida como na API. Os exames em andamento ficam no IndexedDB do navegador e aparecem na tela inicial. Configuração
+do Copilot Studio e do fluxo: [docs/copilot-studio.md](docs/copilot-studio.md).
+
 ## Verificação de precedentes
 
 `shared/precedentes.ts` extrai súmulas, súmulas vinculantes, temas e números de acórdãos da minuta, do checklist e do diagnóstico, e classifica:

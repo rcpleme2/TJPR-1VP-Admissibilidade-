@@ -50,8 +50,8 @@ export const EngineSettings: React.FC<Props> = ({ config, onConfig, chaves, onCh
   return (
     <div className="space-y-5">
       <div>
-        <p className="mb-1.5 text-[13px] font-medium text-tinta-2">Motor de IA</p>
-        <div role="radiogroup" aria-label="Motor de IA" className="grid grid-cols-3 rounded-md border border-linha-forte p-0.5">
+        <p className="mb-1.5 text-[13px] font-medium text-tinta-2">Chave e nível do motor</p>
+        <div role="radiogroup" aria-label="Chave e nível do motor" className="grid grid-cols-3 rounded-md border border-linha-forte p-0.5">
           {MOTORES.map((m) => (
             <button
               key={m.id}

@@ -26,7 +26,11 @@ import { verificarResultado } from '../shared/precedentes';
 import { verificarPrazos } from '../shared/prazos';
 import { LIMITES } from '../shared/schema';
 import type { EntradaBase } from '../shared/precedentesBase';
-import { analisar, buscarConfig, buscarInstrucoesPadrao, carregarExemplo, type ConfigServidor } from './lib/api';
+import { analisar, buscarConfig, buscarInstrucoesPadrao, carregarExemplo, montarPedido, type ConfigServidor } from './lib/api';
+import { PapeisMotor, NOME_MOTOR_PAPEL } from './components/PapeisMotor';
+import { FilaCopilotView } from './components/FilaCopilotView';
+import { copilotDisponivel, limparArquivos, listarExames, novoId, pastaSalva, removerExame, salvarExame, temPermissao, type ExameCopilot } from './lib/filaCopilot';
+import { avancarTudo, SemAcessoPasta } from './lib/exameCopilot';
 import { baixarMinutaWord, baixarTextoWord } from './lib/exportWord';
 import { apagarDadosLocais, lerChaves, lerConfig, lerInstrucoes, salvarChaves, salvarConfig, salvarInstrucoes, type ConfigMotor } from './lib/storage';
 import { ErroApi, nuvem, type UsuarioNuvem } from './lib/nuvem';
@@ -269,9 +273,18 @@ export default function App() {
     return () => clearTimeout(t);
   }, [texto, reverificar]);
 
-  const provider = config.provider;
-  const usaChaveServidor = Boolean(servidor?.serverKeys.includes(provider) && config.usarChaveDoServidor);
-  const temChave = usaChaveServidor || Boolean(chaves[provider]);
+  const [exames, setExames] = useState<ExameCopilot[]>([]);
+  const [pastaCopilot, setPastaCopilot] = useState<FileSystemDirectoryHandle | null>(null);
+  const [semPermissao, setSemPermissao] = useState(false);
+  const papeis = config.papeis;
+  const usaCopilot = papeis.analista === 'copilot' || papeis.verificador === 'copilot';
+  const provedoresApi = [...new Set([papeis.analista, papeis.verificador].filter((x): x is Provedor => x !== 'copilot'))];
+  // motor principal pela API (o analista, ou o verificador quando o analista é o Copilot)
+  const provider: Provedor = papeis.analista !== 'copilot' ? papeis.analista : papeis.verificador !== 'copilot' ? papeis.verificador : config.provider;
+  const usaServidor = (p: Provedor) => Boolean(servidor?.serverKeys.includes(p) && config.usarChaveDoServidor);
+  const chaveDe = (p: Provedor) => (usaServidor(p) ? undefined : chaves[p]);
+  const semChave = provedoresApi.filter((p) => !usaServidor(p) && !chaves[p]);
+  const temChave = semChave.length === 0;
   const bytesPdf = files.filter((f) => f.modo === 'pdf').reduce((t, f) => t + f.size, 0);
   const extraindo = files.some((f) => f.extraindo);
   const temAcordao = files.some((f) => f.role === 'acordao' || f.role === 'acordao_embargos');
@@ -279,7 +292,9 @@ export default function App() {
   const pendencias = [
     !temAcordao && 'Anexar o acórdão recorrido',
     !temRecurso && 'Anexar ao menos um recurso',
-    !temChave && 'Configurar a chave de API do motor de IA',
+    !temChave && `Configurar a chave de API do ${semChave.map((p) => nomeMotor(p).nome).join(' e do ')}`,
+    usaCopilot && !copilotDisponivel() && 'Abrir o sistema numa aba comum do Chrome para usar o Copilot (o painel lateral não acessa pastas)',
+    usaCopilot && copilotDisponivel() && !pastaCopilot && 'Escolher a pasta do OneDrive do Copilot nas configurações',
     extraindo && 'Aguardar a leitura dos PDFs',
     bytesPdf > LIMITES.maxBytesTotal &&
       `Reduzir os PDFs enviados como arquivo: somam ${(bytesPdf / 1048576).toFixed(0)} MB (limite de ${(LIMITES.maxBytesTotal / 1048576).toFixed(0)} MB). Envie como texto os que têm camada de texto.`,
@@ -293,7 +308,11 @@ export default function App() {
   const est = modeloEstimado && files.length ? estimarCusto(modeloEstimado, tokensPecas, provider === 'claude') : null;
   const textoEstimativa = !files.length
     ? undefined
-    : est
+    : usaCopilot
+      ? provedoresApi.length
+        ? `O custo da etapa do Copilot não é medido; a etapa pela API aparece no resultado.`
+        : 'Exame pelo Copilot: sem custo de API.'
+      : est
       ? `Estimativa: ${formatarUsd(est.minimo)} a ${formatarUsd(est.maximo)} por exame (${modeloEstimado}, ~${Math.round(tokensPecas / 1000)} mil tokens de peças).`
       : modeloEstimado
         ? `Sem preço cadastrado para ${modeloEstimado}: o custo aparecerá em tokens.`
@@ -330,11 +349,19 @@ export default function App() {
     }
   };
 
+  const rotuloPapel = (m: (typeof papeis)['analista']) =>
+    m === 'copilot' ? 'Copilot' : `${nomeMotor(m).nome}, nível ${ROTULO_NIVEL[nivelDoValor(config.model[m]) ?? 'intermediario'].toLowerCase()}`;
+  const descreverPapeis = () =>
+    papeis.analista === papeis.verificador ? rotuloPapel(papeis.analista) : `analista ${rotuloPapel(papeis.analista)}; verificador ${rotuloPapel(papeis.verificador)}`;
+  const nivelDe = (p: Provedor) => config.model[p] || undefined;
+
   const handleAnalyze = async () => {
     if (faltando) return setErrorMessage(faltando);
+    if (usaCopilot) return enfileirarCopilot();
     const controller = new AbortController();
     abortRef.current = controller;
     const timeoutId = setTimeout(() => controller.abort(new DOMException('timeout', 'TimeoutError')), TIMEOUT_CLIENTE_MS);
+    const vProv = papeis.verificador as Provedor;
     try {
       setIsAnalyzing(true);
       setErrorMessage(null);
@@ -342,8 +369,9 @@ export default function App() {
       setStage('Enviando documentos…');
       const r = await analisar({
         provider,
-        model: config.model[provider] || undefined,
-        apiKey: usaChaveServidor ? undefined : chaves[provider],
+        model: nivelDe(provider),
+        apiKey: chaveDe(provider),
+        ...(vProv !== provider || nivelDe(vProv) !== nivelDe(provider) ? { verificador: { provider: vProv, model: nivelDe(vProv), apiKey: chaveDe(vProv) } } : {}),
         files,
         appealType: 'auto',
         notes,
@@ -367,6 +395,114 @@ export default function App() {
       setIsAnalyzing(false);
       setStage('');
     }
+  };
+
+  // --- exames com o Copilot (fila na pasta do OneDrive) --------------------------------------------
+  const processandoRef = useRef(false);
+  const chaveRef = useRef(chaveDe);
+  chaveRef.current = chaveDe;
+
+  useEffect(() => {
+    listarExames().then(setExames);
+    pastaSalva().then(setPastaCopilot);
+  }, []);
+
+  const guardarExame = async (e: ExameCopilot) => {
+    await salvarExame(e).catch(() => {});
+    setExames((l) => (l.some((x) => x.id === e.id) ? l.map((x) => (x.id === e.id ? e : x)) : [...l, e]));
+  };
+
+  const processarFila = useCallback(async () => {
+    if (processandoRef.current) return;
+    processandoRef.current = true;
+    try {
+      const pasta = pastaCopilot;
+      setSemPermissao(Boolean(pasta) && !(await temPermissao(pasta!)));
+      for (const e of await listarExames()) {
+        if (e.etapa === 'pronto' || e.etapa === 'erro') continue;
+        try {
+          await avancarTudo(e, { pasta, chave: (p) => chaveRef.current(p), onStage: () => {} }, guardarExame);
+        } catch (err) {
+          if (err instanceof SemAcessoPasta) {
+            setSemPermissao(true);
+            await guardarExame({ ...e, mensagem: err.message });
+          } else await guardarExame({ ...e, etapa: 'erro', mensagem: `Falha: ${(err as Error).message}` });
+        }
+      }
+    } finally {
+      processandoRef.current = false;
+    }
+  }, [pastaCopilot]);
+
+  const haPendentes = exames.some((e) => e.etapa !== 'pronto' && e.etapa !== 'erro');
+  useEffect(() => {
+    if (!haPendentes || !usuario) return;
+    processarFila();
+    const t = setInterval(processarFila, 20_000);
+    return () => clearInterval(t);
+  }, [haPendentes, usuario, processarFila]);
+
+  const enfileirarCopilot = async () => {
+    try {
+      setIsAnalyzing(true);
+      setErrorMessage(null);
+      setStage('Preparando o pedido…');
+      const pedido = await montarPedido({ provider, model: nivelDe(provider), files, appealType: 'auto', notes, instrucoes, prazo: ENTRADAS_VAZIAS });
+      const principal = files.find((f) => f.role === 'recurso_especial' || f.role === 'recurso_extraordinario') ?? files[0];
+      const e: ExameCopilot = {
+        id: novoId(),
+        titulo: principal?.name ?? 'Exame',
+        criadoEm: new Date().toISOString(),
+        inicio: Date.now(),
+        pedido,
+        papeis: { ...papeis },
+        modelos: {
+          analista: papeis.analista !== 'copilot' ? nivelDe(papeis.analista) : undefined,
+          verificador: papeis.verificador !== 'copilot' ? nivelDe(papeis.verificador) : undefined,
+        },
+        etapa: 'analista',
+        tentativa: 0,
+        custos: [],
+        motores: {},
+        mensagem: 'Na fila.',
+      };
+      await guardarExame(e);
+      setFiles([]);
+      setNotes('');
+      processarFila();
+    } catch (err) {
+      setErrorMessage('Não foi possível enfileirar o exame: ' + (err as Error).message);
+    } finally {
+      setIsAnalyzing(false);
+      setStage('');
+    }
+  };
+
+  const permitirPasta = async () => {
+    const h = pastaCopilot ?? (await pastaSalva());
+    if (h && (await temPermissao(h, true))) {
+      setPastaCopilot(h);
+      setSemPermissao(false);
+      setTimeout(processarFila, 0);
+    }
+  };
+
+  const abrirExame = async (e: ExameCopilot) => {
+    if (!e.resultado) return;
+    setSecurityWarnings((e.avisos ?? []) as AlertaInjecao[]);
+    abrirResultado(e.resultado as RegistroDados);
+    criarRegistro(e.resultado as RegistroDados);
+    await removerExame(e.id).catch(() => {});
+    setExames((l) => l.filter((x) => x.id !== e.id));
+  };
+  const repetirExame = (e: ExameCopilot) => {
+    const etapa = !e.analise ? 'analista' : e.verificacao === undefined ? 'verificador' : 'consolidacao';
+    guardarExame({ ...e, etapa, aguardando: undefined, tamanhoVisto: undefined, tentativa: 0, mensagem: 'Na fila.' }).then(() => processarFila());
+  };
+  const removerDaFila = async (e: ExameCopilot) => {
+    if (pastaCopilot && (await temPermissao(pastaCopilot))) await limparArquivos(pastaCopilot, e.id).catch(() => {});
+    await removerExame(e.id).catch(() => {});
+    setExames((l) => l.filter((x) => x.id !== e.id));
   };
 
   const updateResult = (fn: (r: AdmissibilityAnalysisResult) => AdmissibilityAnalysisResult) =>
@@ -497,6 +633,8 @@ export default function App() {
         {consultaAberta ? (
           <ConsultaPrecedentes baseCustom={baseCustom} onBaseChange={handleBaseChange} onClose={() => setConsultaAberta(false)} />
         ) : !analysisResult ? (
+          <>
+          <FilaCopilotView exames={exames} semPermissao={semPermissao} onPermitir={permitirPasta} onAbrir={abrirExame} onRepetir={repetirExame} onRemover={removerDaFila} />
           <DocumentUploadSection
             files={files}
             onAddFile={handleAddFile}
@@ -519,9 +657,10 @@ export default function App() {
             onOpenCaso={abrirCasoDaLista}
             onDeleteCaso={excluirCaso}
             podeExcluir={(c) => usuario?.papel === 'admin' || c.criadoPor.id === usuario?.id}
-            motor={{ nome: `${nomeMotor(provider).nome}, nível ${ROTULO_NIVEL[nivelDoValor(config.model[provider]) ?? 'intermediario'].toLowerCase()}`, pronto: temChave, pesquisa: provider === 'claude', estimativa: textoEstimativa }}
+            motor={{ nome: descreverPapeis(), pronto: temChave && (!usaCopilot || Boolean(pastaCopilot)), pesquisa: papeis.analista === 'claude' || papeis.analista === 'copilot', estimativa: textoEstimativa }}
             onConfigurar={() => setConfigAberta(true)}
           />
+          </>
         ) : (
           <div>
             <CasoCabecalho
@@ -624,7 +763,12 @@ export default function App() {
             setChaves({});
             setConfig(lerConfig());
           }}
-          motor={<EngineSettings config={config} onConfig={setConfig} chaves={chaves} onChaves={setChaves} servidor={servidor} />}
+          motor={
+            <>
+              <PapeisMotor config={config} onConfig={setConfig} onPasta={setPastaCopilot} />
+              {provedoresApi.length > 0 && <EngineSettings config={config} onConfig={setConfig} chaves={chaves} onChaves={setChaves} servidor={servidor} />}
+            </>
+          }
           instrucoes={instrucoes}
           instrucoesPadrao={instrucoesPadrao}
           onInstrucoes={setInstrucoes}

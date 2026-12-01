@@ -193,6 +193,53 @@ describe('API HTTP', () => {
     expect(final.data.pesquisaWeb).toBe(false);
     expect(n).toBe(2);
   });
+  it('Copilot: pacotes em Markdown, validação com pedido de correção, verificador pela API e consolidação', async () => {
+    const caso = JSON.parse(readFileSync('server/fixtures/caso-exemplo-v2.json', 'utf8'));
+    const pedido = { provider: 'gemini', files: [{ name: 'acordao.txt', role: 'acordao', mimeType: 'text/plain', textPreview: 'ACÓRDÃO. Texto do acórdão recorrido.' }, { name: 'resp.pdf', role: 'recurso_especial', mimeType: 'application/pdf', dataBase64: pdf }] };
+    const pj = (url: string, body: unknown, headers: Record<string, string> = {}) =>
+      fetch(`${base}${url}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-requested-with': 'fetch', cookie, ...headers }, body: JSON.stringify(body) });
+
+    const pa = await (await pj('/api/agente/pacote', { etapa: 'analista', id: '20261201-abc123', pedido })).json();
+    expect(pa.markdown).toMatch(/# Pedido 20261201-abc123-analista/);
+    expect(pa.markdown).toMatch(/AGENTE ANALISTA/);
+    expect(pa.markdown).toMatch(/Texto do acórdão recorrido/);
+    expect(pa.markdown).toMatch(/pode pesquisar na web/);
+    expect(pa.avisos.join(' ')).toMatch(/resp\.pdf/); // PDF sem texto não vai ao Copilot
+
+    const ok = await (await pj('/api/agente/validar', { etapa: 'analista', id: '20261201-abc123', texto: '```json\n' + JSON.stringify(caso.analise) + '\n```' })).json();
+    expect(ok.ok).toBe(true);
+    const ruim = await (await pj('/api/agente/validar', { etapa: 'analista', id: '20261201-abc123', texto: '{"x":1}', tentativa: 1, pedidoOriginal: pa.markdown })).json();
+    expect(ruim.ok).toBe(false);
+    expect(ruim.correcao).toMatch(/20261201-abc123-analista-correcao1\.json/);
+
+    const pv = await (await pj('/api/agente/pacote', { etapa: 'verificador', id: '20261201-abc123', pedido, analise: caso.analise })).json();
+    expect(pv.markdown).toMatch(/AGENTE VERIFICADOR/);
+    expect(pv.markdown).toMatch(/Afirmações e quadro de capítulos/);
+    expect((await pj('/api/agente/pacote', { etapa: 'verificador', id: '20261201-abc123', pedido })).status).toBe(400);
+
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).startsWith('http://127.0.0.1')) return real(url, init);
+      if (/\/models\?/.test(String(url))) return new Response(JSON.stringify({ models: [] }), { status: 200 });
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(caso.verificacao) }] } }] }), { status: 200 });
+    }));
+    const rv = await pj('/api/agente/verificador', { pedido, analise: caso.analise }, { 'x-llm-api-key': 'chave-de-teste-123' });
+    const linhas = (await rv.text()).trim().split('\n').map((l) => JSON.parse(l));
+    vi.unstubAllGlobals();
+    const fim = linhas.at(-1);
+    expect(fim.type).toBe('result');
+    expect(fim.verificacao.afirmacoes.length).toBeGreaterThan(0);
+
+    const c = await (
+      await pj('/api/agente/consolidar', { pedido, analise: caso.analise, verificacao: fim.verificacao, custos: fim.custos, motores: { analista: { provedor: 'copilot', modelo: 'Copilot Studio' }, verificador: fim.motor }, inicio: Date.now() - 5000 })
+    ).json();
+    expect(c.data.versao).toBe(2);
+    expect(c.data.meta.motores.analista.provedor).toBe('copilot');
+    expect(c.data.meta.provedor).toBe('copilot+gemini');
+    expect(c.data.pesquisaWeb).toBe(true);
+    expect(c.data.consolidacao.recursos.length).toBeGreaterThan(0);
+  });
+
   it('lista modelos com a chave e exige login', async () => {
     const real = globalThis.fetch;
     const chamadas: string[] = [];

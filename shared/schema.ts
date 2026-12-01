@@ -393,6 +393,16 @@ export const AnalyzeRequestSchema = z.object({
   notes: z.string().max(LIMITES.maxNotas).optional().default(''),
   instrucoes: z.string().max(LIMITES.maxInstrucoes).optional(),
   prazo: EntradasPrazoSchema.optional(),
+  /** Motor do verificador, quando diferente do analista (a chave vai no cabeçalho x-llm-api-key-verificador). */
+  verificador: z
+    .object({
+      provider: z.enum(PROVEDORES),
+      model: z
+        .string()
+        .regex(/^[\w.\-:/]{1,80}$/, 'Nome de modelo inválido')
+        .optional(),
+    })
+    .optional(),
   files: z
     .array(
       z.object({

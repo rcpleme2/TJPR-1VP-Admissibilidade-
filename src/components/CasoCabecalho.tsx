@@ -82,8 +82,12 @@ export const CasoCabecalho: React.FC<Props> = (p) => {
     : v1!.processo.materia || 'Matéria não identificada';
   const classe = agente ? 'Juízo de admissibilidade' : v1!.processo.classe || 'Recurso aos tribunais superiores';
 
+  const nomeProv = (p: string) => (p === 'gpt' ? 'GPT' : p[0]!.toUpperCase() + p.slice(1));
+  const motores = agente?.meta.motores;
   const origem =
-    meta && meta.provedor !== 'exemplo'
+    motores && (motores.analista.provedor !== motores.verificador.provedor || motores.analista.modelo !== motores.verificador.modelo)
+      ? `Rascunho gerado em ${dataHora(agente!.meta.geradoEm)}: analista ${nomeProv(motores.analista.provedor)} (${motores.analista.modelo}), verificador ${nomeProv(motores.verificador.provedor)} (${motores.verificador.modelo}).`
+      : meta && meta.provedor !== 'exemplo'
       ? `Rascunho gerado por ${meta.provedor === 'gpt' ? 'GPT' : meta.provedor[0]!.toUpperCase() + meta.provedor.slice(1)} (${meta.modelo}) em ${dataHora(meta.geradoEm)}.`
       : meta?.provedor === 'exemplo'
         ? 'Caso simulado para demonstração.'

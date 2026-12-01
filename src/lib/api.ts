@@ -83,6 +83,8 @@ export interface ParametrosAnalise {
   provider: Provedor;
   model?: string;
   apiKey?: string;
+  /** Verificador pela API com outro motor (a chave vai em cabeçalho próprio). */
+  verificador?: { provider: Provedor; model?: string; apiKey?: string };
   files: UploadedFileItem[];
   appealType: string;
   notes: string;
@@ -92,9 +94,8 @@ export interface ParametrosAnalise {
   onStage: (mensagem: string) => void;
 }
 
-/** Lê a resposta NDJSON do servidor: etapas reais de progresso e o resultado final. */
-export async function analisar(p: ParametrosAnalise): Promise<{ data: RegistroDados; securityWarnings: AlertaInjecao[] }> {
-  // PDFs só são lidos e codificados agora, e apenas os enviados no modo "PDF original".
+/** Corpo da requisição de análise: PDFs só são lidos e codificados agora, e apenas os enviados no modo "PDF original". */
+export async function montarPedido(p: Omit<ParametrosAnalise, 'signal' | 'onStage' | 'apiKey'>) {
   const arquivos = await Promise.all(
     p.files.map(async (f) =>
       f.modo === 'pdf' && f.arquivo
@@ -102,39 +103,39 @@ export async function analisar(p: ParametrosAnalise): Promise<{ data: RegistroDa
         : { name: f.name, role: f.role, mimeType: 'text/plain' as const, textPreview: f.textPreview ?? '', paginas: f.paginas },
     ),
   );
-  const res = await fetch('/api/analyze', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-requested-with': 'fetch',
-      ...(p.apiKey ? { 'x-llm-api-key': p.apiKey } : {}),
-    },
-    body: JSON.stringify({
-      provider: p.provider,
-      model: p.model || undefined,
-      appealType: p.appealType,
-      notes: p.notes,
-      instrucoes: p.instrucoes || undefined,
-      prazo: p.prazo,
-      files: arquivos,
-    }),
-    signal: p.signal,
-  });
-  if (!res.ok || !res.body) throw new Error(await erroDaResposta(res));
+  return {
+    provider: p.provider,
+    model: p.model || undefined,
+    appealType: p.appealType,
+    notes: p.notes,
+    instrucoes: p.instrucoes || undefined,
+    prazo: p.prazo,
+    ...(p.verificador ? { verificador: { provider: p.verificador.provider, model: p.verificador.model || undefined } } : {}),
+    files: arquivos,
+  };
+}
 
+const cabecalhos = (chaves: Record<string, string | undefined> = {}) => ({
+  'Content-Type': 'application/json',
+  'x-requested-with': 'fetch',
+  ...Object.fromEntries(Object.entries(chaves).filter(([, v]) => v)),
+});
+
+/** POST com resposta NDJSON: repassa as etapas e devolve a mensagem final ("result"). */
+async function fluxo(url: string, corpo: unknown, chaves: Record<string, string | undefined>, signal: AbortSignal | undefined, onStage: (m: string) => void): Promise<any> {
+  const res = await fetch(url, { method: 'POST', headers: cabecalhos(chaves), body: JSON.stringify(corpo), signal });
+  if (!res.ok || !res.body) throw new Error(await erroDaResposta(res));
   const leitor = res.body.getReader();
   const dec = new TextDecoder();
   let buffer = '';
-  let final: { data: RegistroDados; securityWarnings: AlertaInjecao[] } | null = null;
-
+  let final: any = null;
   const processar = (linha: string) => {
     if (!linha.trim()) return;
     const msg = JSON.parse(linha);
-    if (msg.type === 'stage') p.onStage(msg.mensagem);
+    if (msg.type === 'stage') onStage(msg.mensagem);
     else if (msg.type === 'error') throw new Error(msg.error);
-    else if (msg.type === 'result') final = { data: msg.data, securityWarnings: msg.securityWarnings ?? [] };
+    else if (msg.type === 'result') final = msg;
   };
-
   for (;;) {
     const { done, value } = await leitor.read();
     if (done) break;
@@ -149,3 +150,32 @@ export async function analisar(p: ParametrosAnalise): Promise<{ data: RegistroDa
   if (!final) throw new Error('A conexão com o servidor caiu antes do resultado (o servidor pode ter reiniciado). Tente novamente em instantes.');
   return final;
 }
+
+async function postJson<T>(url: string, corpo: unknown): Promise<T> {
+  const res = await fetch(url, { method: 'POST', headers: cabecalhos(), body: JSON.stringify(corpo) });
+  if (!res.ok) throw new Error(await erroDaResposta(res));
+  return res.json();
+}
+
+/** Execução completa pela API (os dois papéis por API, do mesmo motor ou de motores diferentes). */
+export async function analisar(p: ParametrosAnalise): Promise<{ data: RegistroDados; securityWarnings: AlertaInjecao[] }> {
+  const corpo = await montarPedido(p);
+  const outro = p.verificador && p.verificador.provider !== p.provider;
+  const r = await fluxo('/api/analyze', corpo, { 'x-llm-api-key': p.apiKey, ...(outro ? { 'x-llm-api-key-verificador': p.verificador!.apiKey } : {}) }, p.signal, p.onStage);
+  return { data: r.data, securityWarnings: r.securityWarnings ?? [] };
+}
+
+// --- etapas avulsas (exames com o Copilot em um dos papéis) ----------------------------------------
+
+export const etapasAgente = {
+  pacote: (etapa: 'analista' | 'verificador', id: string, pedido: unknown, analise?: unknown) =>
+    postJson<{ markdown: string; avisos: string[]; securityWarnings: AlertaInjecao[] }>('/api/agente/pacote', { etapa, id, pedido, analise }),
+  validar: (etapa: 'analista' | 'verificador', id: string, texto: string, tentativa: number, pedidoOriginal?: string) =>
+    postJson<{ ok: true; dados: unknown } | { ok: false; erro: string; correcao?: string }>('/api/agente/validar', { etapa, id, texto, tentativa, pedidoOriginal }),
+  analista: (pedido: unknown, apiKey: string | undefined, onStage: (m: string) => void, signal?: AbortSignal) =>
+    fluxo('/api/agente/analista', pedido, { 'x-llm-api-key': apiKey }, signal, onStage) as Promise<{ analise: unknown; custos: unknown[]; motor: { provedor: string; modelo: string }; securityWarnings?: AlertaInjecao[] }>,
+  verificador: (pedido: unknown, analise: unknown, apiKey: string | undefined, onStage: (m: string) => void, signal?: AbortSignal) =>
+    fluxo('/api/agente/verificador', { pedido, analise }, { 'x-llm-api-key': apiKey }, signal, onStage) as Promise<{ verificacao: unknown; custos: unknown[]; motor: { provedor: string; modelo: string } }>,
+  consolidar: (corpo: { pedido: unknown; analise: unknown; verificacao: unknown; custos: unknown[]; motores: unknown; inicio: number }) =>
+    postJson<{ data: RegistroDados; securityWarnings: AlertaInjecao[] }>('/api/agente/consolidar', corpo),
+};

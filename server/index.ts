@@ -6,7 +6,7 @@ import dotenv from 'dotenv';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
-import { AnalyzeRequestSchema, LIMITES, PROVEDORES, type ModelOutput } from '../shared/schema';
+import { AnalyzeRequestSchema, LIMITES, PROVEDORES, type AnalyzeRequest, type ModelOutput } from '../shared/schema';
 import { enriquecer, executarAnalise, RequisicaoInvalida } from './analyze';
 import {
   chaveDoServidor,
@@ -25,7 +25,22 @@ import { ProviderError } from './providers/types';
 import { listarModelos } from './providers/modelos';
 import { NOME_ZIP_EXTENSAO, ziparPasta } from './zip';
 import { baixarLink, ErroLink } from './baixarLink';
-import { confirmadorBaseStj, executarAgente } from './agente/orquestrar';
+import {
+  confirmadorBaseStj,
+  chamarModelo,
+  etapaAnalista,
+  etapaChecagens,
+  etapaConsolidar,
+  etapaVerificador,
+  executarAgente,
+  pedidoCopilot,
+  pedidoCorrecao,
+  prepararContexto,
+  resolverMotor,
+  validarResposta,
+  type Registro,
+} from './agente/orquestrar';
+import { z } from 'zod';
 import { AnaliseSchema, VerificacaoSchema, type ResultadoAgente } from '../shared/agente';
 import { checarPorCodigo, consolidar } from '../shared/agenteChecagens';
 import { niveisResolvidos, reserva } from './modelosNivel';
@@ -178,25 +193,23 @@ export function createApp(store: Store) {
     message: { error: `Muitas análises em pouco tempo. Tente novamente em alguns minutos.` },
   });
 
-  app.post('/api/analyze', autenticar, limiter, async (req: Request, res: Response) => {
+  /** Chave do usuário (cabeçalho) ou do servidor, validada; null com a mensagem de erro. */
+  const chaveDe = (req: Request, cabecalho: string, provider: (typeof PROVEDORES)[number]): { chave: string; doUsuario: boolean } | { erro: string } => {
+    const doUsuario = req.header(cabecalho)?.trim();
+    const chave = doUsuario || chaveDoServidor(provider);
+    if (!chave) return { erro: `Informe a chave de API do motor ${provider.toUpperCase()} nas configurações.` };
+    if (chave.length < 8 || chave.length > 400 || /\s/.test(chave)) return { erro: 'Chave de API em formato inválido.' };
+    return { chave, doUsuario: Boolean(doUsuario) };
+  };
+
+  /** Resposta em NDJSON: etapas reais de progresso + resultado final, com pulso periódico que mantém a conexão viva. */
+  async function emFluxo(
+    req: Request,
+    res: Response,
+    meta: Record<string, unknown>,
+    trabalho: (etapa: (m: string) => void, signal: AbortSignal) => Promise<Record<string, unknown>>,
+  ) {
     const inicio = Date.now();
-    const parsed = AnalyzeRequestSchema.safeParse(req.body);
-    if (!parsed.success) {
-      const msg = parsed.error.issues[0]?.message ?? 'Requisição inválida.';
-      return res.status(400).json({ error: msg });
-    }
-    const dados = parsed.data;
-
-    const chaveUsuario = req.header('x-llm-api-key')?.trim();
-    const apiKey = chaveUsuario || chaveDoServidor(dados.provider);
-    if (!apiKey) {
-      return res.status(400).json({ error: `Informe a chave de API do motor ${dados.provider.toUpperCase()} nas configurações.` });
-    }
-    if (apiKey.length < 8 || apiKey.length > 400 || /\s/.test(apiKey)) {
-      return res.status(400).json({ error: 'Chave de API em formato inválido.' });
-    }
-
-    // Resposta em NDJSON: etapas reais de progresso + resultado final (mantém a conexão ativa).
     res.status(200);
     res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
@@ -204,40 +217,148 @@ export function createApp(store: Store) {
     const enviar = (obj: unknown) => {
       if (!res.writableEnded) res.write(JSON.stringify(obj) + '\n');
     };
-
     const abort = new AbortController();
     res.on('close', () => {
       if (!res.writableFinished) abort.abort();
     });
-
-    const meta = {
-      evento: 'analise',
-      provedor: dados.provider,
-      modelo: dados.model ?? 'nivel:intermediario',
-      arquivos: dados.files.length,
-      chaveDoUsuario: Boolean(chaveUsuario),
-      usuario: req.usuario!.id,
-      ip: hashIp(req.ip),
-    };
+    const base = { ...meta, usuario: req.usuario!.id, ip: hashIp(req.ip) };
+    const pulso = setInterval(() => enviar({ type: 'ping' }), 20_000);
     try {
-      // o agente leva minutos (duas chamadas, com pesquisa): um sinal periódico mantém a conexão viva
-      const pulso = setInterval(() => enviar({ type: 'ping' }), 20_000);
-      try {
-        const r = await executarAgente(dados, apiKey, (mensagem) => enviar({ type: 'stage', mensagem }), abort.signal);
-        enviar({ type: 'result', data: r.data, securityWarnings: r.avisosSeguranca });
-      } finally {
-        clearInterval(pulso);
-      }
-      auditar({ ...meta, ok: true, ms: Date.now() - inicio });
+      const r = await trabalho((mensagem) => enviar({ type: 'stage', mensagem }), abort.signal);
+      enviar({ type: 'result', ...r });
+      auditar({ ...base, ok: true, ms: Date.now() - inicio });
     } catch (err) {
-      const msg =
-        err instanceof RequisicaoInvalida || err instanceof ProviderError
-          ? err.message
-          : 'Erro interno ao processar a análise.';
+      const msg = err instanceof RequisicaoInvalida || err instanceof ProviderError ? err.message : 'Erro interno ao processar a análise.';
       enviar({ type: 'error', error: redigirSegredos(msg) });
-      auditar({ ...meta, ok: false, ms: Date.now() - inicio, erro: err instanceof ProviderError ? `provider_${err.status}` : (err as Error)?.name });
+      auditar({ ...base, ok: false, ms: Date.now() - inicio, erro: err instanceof ProviderError ? `provider_${err.status}` : (err as Error)?.name });
     } finally {
+      clearInterval(pulso);
       res.end();
+    }
+  }
+
+  const invalido = (res: Response, e: z.ZodError) => res.status(400).json({ error: e.issues[0]?.message ?? 'Requisição inválida.' });
+
+  app.post('/api/analyze', autenticar, limiter, async (req: Request, res: Response) => {
+    const parsed = AnalyzeRequestSchema.safeParse(req.body);
+    if (!parsed.success) return invalido(res, parsed.error);
+    const dados = parsed.data;
+    const kA = chaveDe(req, 'x-llm-api-key', dados.provider);
+    if ('erro' in kA) return res.status(400).json({ error: kA.erro });
+    let kV: { chave: string; doUsuario: boolean } | undefined;
+    if (dados.verificador) {
+      const k = chaveDe(req, dados.verificador.provider === dados.provider ? 'x-llm-api-key' : 'x-llm-api-key-verificador', dados.verificador.provider);
+      if ('erro' in k) return res.status(400).json({ error: k.erro });
+      kV = k;
+    }
+    await emFluxo(
+      req,
+      res,
+      { evento: 'analise', provedor: dados.provider, modelo: dados.model ?? 'nivel:intermediario', verificador: dados.verificador?.provider, arquivos: dados.files.length, chaveDoUsuario: kA.doUsuario },
+      async (etapa, signal) => {
+        const r = await executarAgente(dados, kA.chave, etapa, signal, undefined, dados.verificador && kV ? { ...dados.verificador, apiKey: kV.chave } : undefined);
+        return { data: r.data, securityWarnings: r.avisosSeguranca };
+      },
+    );
+  });
+
+  // --- Execução por etapas: usada quando um dos papéis é feito pelo Copilot (pasta do OneDrive) ---------------------
+
+  const EtapaSchema = z.enum(['analista', 'verificador']);
+  const IdSchema = z.string().regex(/^[\w-]{4,60}$/, 'Identificador inválido.');
+  const ChamadaSchema = z.object({
+    etapa: z.string().max(40),
+    modelo: z.string().max(80),
+    entrada: z.number(),
+    saida: z.number(),
+    cacheGravado: z.number(),
+    cacheLido: z.number(),
+    buscas: z.number(),
+    paginas: z.number(),
+    usd: z.number().nullable(),
+  });
+  const MotorSchema = z.object({ provedor: z.string().max(20), modelo: z.string().max(80) });
+
+  /** Pedido em Markdown para o Copilot (analista: só os autos; verificador: autos + afirmações do analista). */
+  app.post('/api/agente/pacote', autenticar, limiter, async (req: Request, res: Response) => {
+    const p = z.object({ etapa: EtapaSchema, id: IdSchema, pedido: AnalyzeRequestSchema, analise: AnaliseSchema.optional() }).safeParse(req.body);
+    if (!p.success) return invalido(res, p.error);
+    if (p.data.etapa === 'verificador' && !p.data.analise) return res.status(400).json({ error: 'Falta a análise a verificar.' });
+    try {
+      const ctx = await prepararContexto(p.data.pedido);
+      const semTexto = ctx.docs.filter((d) => !d.arquivo.textPreview?.trim()).map((d) => d.nome);
+      res.json({
+        markdown: pedidoCopilot(p.data.etapa, ctx, p.data.id, p.data.analise),
+        avisos: semTexto.length ? [`Sem texto extraído (PDF digitalizado), não vão para o Copilot: ${semTexto.join(', ')}.`] : [],
+        securityWarnings: ctx.avisos,
+      });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof RequisicaoInvalida ? err.message : 'Não foi possível montar o pedido.' });
+    }
+  });
+
+  /** Confere a resposta do Copilot com o schema; se falhar, devolve o pedido de correção. */
+  app.post('/api/agente/validar', autenticar, (req: Request, res: Response) => {
+    const p = z
+      .object({ etapa: EtapaSchema, id: IdSchema, texto: z.string().max(2_000_000), tentativa: z.number().int().min(1).max(5).default(1), pedidoOriginal: z.string().max(8_000_000).optional() })
+      .safeParse(req.body);
+    if (!p.success) return invalido(res, p.error);
+    const r = validarResposta(p.data.etapa, p.data.texto);
+    if (r.ok) return res.json({ ok: true, dados: r.dados });
+    res.json({ ok: false, erro: r.erro, correcao: p.data.pedidoOriginal ? pedidoCorrecao(p.data.etapa, p.data.id, p.data.tentativa, p.data.texto, r.erro, p.data.pedidoOriginal) : undefined });
+  });
+
+  /** Analista pela API (quando o verificador é o Copilot). */
+  app.post('/api/agente/analista', autenticar, limiter, async (req: Request, res: Response) => {
+    const parsed = AnalyzeRequestSchema.safeParse(req.body);
+    if (!parsed.success) return invalido(res, parsed.error);
+    const dados = parsed.data;
+    const k = chaveDe(req, 'x-llm-api-key', dados.provider);
+    if ('erro' in k) return res.status(400).json({ error: k.erro });
+    await emFluxo(req, res, { evento: 'analista', provedor: dados.provider, arquivos: dados.files.length, chaveDoUsuario: k.doUsuario }, async (etapa, signal) => {
+      const ctx = await prepararContexto(dados);
+      const motor = await resolverMotor(dados.provider, dados.model, k.chave, signal);
+      const custos: Registro = [];
+      const analise = await etapaAnalista(ctx, motor, chamarModelo, etapa, custos);
+      return { analise, custos, motor: { provedor: motor.provider, modelo: motor.model }, securityWarnings: ctx.avisos };
+    });
+  });
+
+  /** Verificador pela API (quando o analista é o Copilot): provider/model do pedido são os do verificador. */
+  app.post('/api/agente/verificador', autenticar, limiter, async (req: Request, res: Response) => {
+    const p = z.object({ pedido: AnalyzeRequestSchema, analise: AnaliseSchema }).safeParse(req.body);
+    if (!p.success) return invalido(res, p.error);
+    const { pedido, analise } = p.data;
+    const k = chaveDe(req, 'x-llm-api-key', pedido.provider);
+    if ('erro' in k) return res.status(400).json({ error: k.erro });
+    await emFluxo(req, res, { evento: 'verificador', provedor: pedido.provider, arquivos: pedido.files.length, chaveDoUsuario: k.doUsuario }, async (etapa, signal) => {
+      const ctx = await prepararContexto(pedido);
+      const motor = await resolverMotor(pedido.provider, pedido.model, k.chave, signal);
+      const custos: Registro = [];
+      const verificacao = await etapaVerificador(ctx, motor, analise, etapaChecagens(ctx, analise), chamarModelo, etapa, custos);
+      return { verificacao, custos, motor: { provedor: motor.provider, modelo: motor.model } };
+    });
+  });
+
+  /** Consolidação final (checagens por código + regras), a partir das respostas das duas etapas. */
+  app.post('/api/agente/consolidar', autenticar, async (req: Request, res: Response) => {
+    const p = z
+      .object({
+        pedido: AnalyzeRequestSchema,
+        analise: AnaliseSchema,
+        verificacao: VerificacaoSchema.nullable(),
+        custos: z.array(ChamadaSchema).max(40).default([]),
+        motores: z.object({ analista: MotorSchema, verificador: MotorSchema }),
+        inicio: z.number().optional(),
+      })
+      .safeParse(req.body);
+    if (!p.success) return invalido(res, p.error);
+    try {
+      const ctx = await prepararContexto(p.data.pedido as AnalyzeRequest);
+      const r = await etapaConsolidar(ctx, p.data.analise, p.data.verificacao, p.data.custos, p.data.motores, p.data.inicio ?? Date.now());
+      res.json({ data: r.data, securityWarnings: r.avisosSeguranca });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof RequisicaoInvalida ? err.message : 'Não foi possível consolidar.' });
     }
   });
 

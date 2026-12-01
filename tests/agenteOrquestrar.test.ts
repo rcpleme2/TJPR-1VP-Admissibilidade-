@@ -64,6 +64,20 @@ describe('orquestração do agente', () => {
   });
 });
 
+describe('motores por papel', () => {
+  it('analista e verificador de fornecedores diferentes', async () => {
+    const quem: string[] = [];
+    const chamar: Chamar = async (m, system) => {
+      quem.push(`${/AGENTE ANALISTA/.test(system) ? 'analista' : 'verificador'}:${m.provider}:${m.apiKey}`);
+      return JSON.stringify(/AGENTE ANALISTA/.test(system) ? caso.analise : caso.verificacao);
+    };
+    const r = await executarAgente(req(), 'chave-gemini-123', () => {}, undefined, chamar, { provider: 'gpt', model: 'modelo-gpt', apiKey: 'chave-gpt-456' });
+    expect(quem).toEqual(['analista:gemini:chave-gemini-123', 'verificador:gpt:chave-gpt-456']);
+    expect(r.data.meta.motores).toEqual({ analista: { provedor: 'gemini', modelo: 'modelo-teste' }, verificador: { provedor: 'gpt', modelo: 'modelo-gpt' } });
+    expect(r.data.meta.provedor).toBe('gemini+gpt');
+  });
+});
+
 describe('agente no Claude: custo e tempo', () => {
   it('verificador dividido em autos (sem pesquisa) e web (só as fontes da web, sem os autos); uso e custo registrados', async () => {
     const { vi } = await import('vitest');

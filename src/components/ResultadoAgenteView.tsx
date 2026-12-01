@@ -179,6 +179,7 @@ const Custo: React.FC<{ dados: ResultadoAgente }> = ({ dados }) => {
           <span className="font-medium text-tinta">Custo efetivo: {c.totalUsd !== null ? formatarUsd(c.totalUsd) : 'sem preço cadastrado para o modelo'}</span>
           {c.estimativa ? ` (estimado: ${formatarUsd(c.estimativa.minimo)} a ${formatarUsd(c.estimativa.maximo)})` : ''}
           {dur ? `; ${dur}` : ''}
+          {[dados.meta.motores?.analista.provedor, dados.meta.motores?.verificador.provedor].includes('copilot') ? '. A etapa do Copilot não tem custo medido.' : ''}
         </p>
         <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto} className="text-toga underline-offset-2 hover:underline">
           {aberto ? 'Ocultar o detalhe' : 'Ver o detalhe'}

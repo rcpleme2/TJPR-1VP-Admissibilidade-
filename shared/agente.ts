@@ -243,6 +243,13 @@ export const ResultadoAgenteSchema = z.object({
   meta: z.object({
     provedor: z.string().max(20),
     modelo: z.string().max(80),
+    /** Quem fez cada papel (podem ser fornecedores diferentes, inclusive o Copilot pela pasta do OneDrive). */
+    motores: z
+      .object({
+        analista: z.object({ provedor: z.string().max(20), modelo: z.string().max(80) }),
+        verificador: z.object({ provedor: z.string().max(20), modelo: z.string().max(80) }),
+      })
+      .optional(),
     geradoEm: z.string().max(40),
     baseStjEm: z.string().max(40).optional(),
     /** Uso informado pela API em cada chamada e o custo calculado com a tabela de preços (shared/custos.ts). */
