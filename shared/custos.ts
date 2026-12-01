@@ -84,7 +84,8 @@ export interface Estimativa {
  * Estimativa de um exame (analista + verificador dos autos + verificador da web), antes de analisar.
  * Parte do tamanho das peças e dos limites de pesquisa do sistema; o custo real depende de quanto o modelo pesquisa.
  */
-export function estimarCusto(modelo: string, tokensDocumentos: number, pesquisa: boolean): Estimativa | null {
+/** Estimativa do exame; `partes` limita ao papel feito por este modelo (quando analista e verificador são motores diferentes). */
+export function estimarCusto(modelo: string, tokensDocumentos: number, pesquisa: boolean, partes: { analista?: boolean; verificador?: boolean } = { analista: true, verificador: true }): Estimativa | null {
   const p = precoDe(modelo);
   if (!p) return null;
   const sistema = 9_000; // prompt do agente + schema (em cache a partir da 2ª chamada do dia)
@@ -100,7 +101,7 @@ export function estimarCusto(modelo: string, tokensDocumentos: number, pesquisa:
     };
     const verifAutos: Uso = { ...USO_ZERO, entrada: tokensDocumentos + 6_000, cacheLido: sistema, saida: 4_000 };
     const verifWeb: Uso = pesquisa ? { ...USO_ZERO, entrada: 6_000 + paginasLidas * 0.6 * 4_000, cacheLido: sistema, saida: 3_000, buscas: 2 } : USO_ZERO;
-    return [analista, verifAutos, verifWeb].reduce((t, u) => t + (custoUsd(modelo, u, tokensDocumentos + pesquisaTokens) ?? 0), 0);
+    return [...(partes.analista ? [analista] : []), ...(partes.verificador ? [verifAutos, verifWeb] : [])].reduce((t, u) => t + (custoUsd(modelo, u, tokensDocumentos + pesquisaTokens) ?? 0), 0);
   };
   return { minimo: cenario(4, 3, 0, 10_000), maximo: cenario(15, 10, 2, 24_000), tokensDocumentos };
 }

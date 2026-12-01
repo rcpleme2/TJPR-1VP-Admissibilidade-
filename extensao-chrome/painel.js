@@ -1,5 +1,6 @@
 import { baixar } from './baixar.js';
 import { lerEndereco } from './config.js';
+import { executar as operarPasta } from './pasta.js';
 
 const quadro = document.getElementById('app');
 const carregando = document.getElementById('carregando');
@@ -32,6 +33,20 @@ window.addEventListener('message', async (e) => {
     const w = await chrome.windows.getCurrent().catch(() => null);
     const r = await chrome.runtime.sendMessage({ tipo: 'abrirJanela', origem: w && { left: w.left, top: w.top, width: w.width, height: w.height } }).catch(() => null);
     if (r?.ok && !emJanela) window.close();
+    return;
+  }
+  // pasta do Copilot no OneDrive: a página embutida não tem acesso a pastas, a extensão faz por ela
+  if (msg?.tipo === 'tjpr:pasta' && typeof msg.id === 'string') {
+    const responder = (r) => quadro.contentWindow.postMessage({ tipo: 'tjpr:pasta-r', id: msg.id, ...r }, origemApp);
+    try {
+      responder({ ok: true, valor: await operarPasta(msg) });
+    } catch (err) {
+      // o seletor de pastas pode não abrir no painel lateral: a escolha passa para a página de opções
+      if (msg.op === 'escolher' && err?.name !== 'AbortError') {
+        chrome.runtime.openOptionsPage();
+        responder({ ok: false, erro: 'Escolha a pasta na página de opções da extensão, que acabou de abrir, e depois volte aqui.' });
+      } else responder({ ok: false, erro: err?.message || 'Falha ao acessar a pasta.', nomeErro: err?.name });
+    }
     return;
   }
   if (!msg || msg.tipo !== 'tjpr:baixar' || !Array.isArray(msg.itens)) return;

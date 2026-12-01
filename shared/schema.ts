@@ -393,6 +393,8 @@ export const AnalyzeRequestSchema = z.object({
   notes: z.string().max(LIMITES.maxNotas).optional().default(''),
   instrucoes: z.string().max(LIMITES.maxInstrucoes).optional(),
   prazo: EntradasPrazoSchema.optional(),
+  /** Só o analista, sem verificador independente (mais rápido e barato; as afirmações não são conferidas). */
+  semVerificador: z.boolean().optional(),
   /** Motor do verificador, quando diferente do analista (a chave vai no cabeçalho x-llm-api-key-verificador). */
   verificador: z
     .object({

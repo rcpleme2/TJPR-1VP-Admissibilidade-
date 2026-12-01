@@ -35,6 +35,16 @@
         </form>
         <ul id="sites"></ul>
       </section>
+      <section>
+        <h2>Pasta do Copilot (OneDrive)</h2>
+        <p class="ajuda">Pasta sincronizada usada nos exames com o Copilot dentro do painel lateral ou da janela da extensão. O sistema grava os pedidos em entrada/ e lê as respostas em saida/.</p>
+        <p id="pasta-nome" style="margin-top: 12px; font-size: 13px">Nenhuma pasta escolhida.</p>
+        <div style="display: flex; gap: 8px; margin-top: 8px">
+          <button type="button" id="pasta-escolher">Escolher pasta</button>
+          <button type="button" id="pasta-permitir" hidden>Permitir acesso</button>
+          <button type="button" id="pasta-esquecer" hidden>Esquecer</button>
+        </div>
+      </section>
     </main>
     <script type="module" src="opcoes.js"></script>
   </body>

@@ -17,13 +17,18 @@ com o mesmo schema usado pela API; se não validar, grava um pedido de correçã
 exame (checagens por código, base de temas do STJ, regras de providência), avisa em "Exames em andamento" e apaga os
 arquivos do exame nas duas pastas.
 
-Os papéis podem ser combinados livremente: Copilot como analista e Claude como verificador (ou o inverso), os dois pelo
+Os papéis podem ser combinados livremente, e o verificador pode ser dispensado ("Nenhum (só o analista)"): Copilot como analista e Claude como verificador (ou o inverso), os dois pelo
 Copilot, ou os dois pela API de fornecedores diferentes.
 
 ## Limitações conhecidas
 
-- **Só numa aba comum do Chrome ou do Edge.** O acesso a pastas do computador usa a File System Access API, que o
-  navegador não oferece no painel lateral da extensão. Abra o sistema em aba própria para exames com o Copilot.
+- **Aba comum ou extensão 1.4.0+.** Numa aba comum do Chrome ou do Edge, o próprio sistema acessa a pasta (File System
+  Access API). No painel lateral e na janela da extensão o Chrome não oferece essa API à página embutida; quem acessa a
+  pasta é a extensão (versão 1.4.0 ou mais nova), a pedido do sistema, só nas subpastas `entrada/` e `saida/`. A pasta
+  escolhida pela extensão vale para o painel, a janela e a página de opções; a de uma aba comum é guardada à parte.
+  Se o seletor de pastas não abrir no painel, a extensão abre a página de opções para a escolha.
+- **Os exames em andamento ficam no navegador em que foram iniciados** (o painel da extensão e uma aba comum têm listas
+  separadas) e só avançam com a página aberta.
 - **PDFs digitalizados não vão ao Copilot.** O pedido leva o texto extraído; um PDF sem camada de texto aparece como
   "não incluído" e o sistema avisa na lista de exames.
 - **Sem custo medido.** O Copilot não informa tokens; a tela de custo mostra só as etapas feitas pela API.

@@ -238,6 +238,8 @@ export const ResultadoAgenteSchema = z.object({
   resolucoes: z.lazy(() => ResolucoesSchema).optional(),
   /** Minuta editada pelo assessor (substitui a consolidada na tela, no PDF e no Word). */
   minutaEditada: z.string().max(80_000).optional(),
+  /** Exame só com o analista, por escolha do usuário (sem verificador independente). */
+  semVerificador: z.boolean().optional(),
   /** O motor pesquisou nas fontes oficiais (web) nesta análise? */
   pesquisaWeb: z.boolean().default(false),
   meta: z.object({

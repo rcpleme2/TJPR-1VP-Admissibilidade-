@@ -350,12 +350,13 @@ export function createApp(store: Store) {
         custos: z.array(ChamadaSchema).max(40).default([]),
         motores: z.object({ analista: MotorSchema, verificador: MotorSchema }),
         inicio: z.number().optional(),
+        semVerificador: z.boolean().optional(),
       })
       .safeParse(req.body);
     if (!p.success) return invalido(res, p.error);
     try {
       const ctx = await prepararContexto(p.data.pedido as AnalyzeRequest);
-      const r = await etapaConsolidar(ctx, p.data.analise, p.data.verificacao, p.data.custos, p.data.motores, p.data.inicio ?? Date.now());
+      const r = await etapaConsolidar(ctx, p.data.analise, p.data.verificacao, p.data.custos, p.data.motores, p.data.inicio ?? Date.now(), null, Boolean(p.data.semVerificador));
       res.json({ data: r.data, securityWarnings: r.avisosSeguranca });
     } catch (err) {
       res.status(400).json({ error: err instanceof RequisicaoInvalida ? err.message : 'Não foi possível consolidar.' });

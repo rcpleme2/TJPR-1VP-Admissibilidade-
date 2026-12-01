@@ -85,7 +85,9 @@ export const CasoCabecalho: React.FC<Props> = (p) => {
   const nomeProv = (p: string) => (p === 'gpt' ? 'GPT' : p[0]!.toUpperCase() + p.slice(1));
   const motores = agente?.meta.motores;
   const origem =
-    motores && (motores.analista.provedor !== motores.verificador.provedor || motores.analista.modelo !== motores.verificador.modelo)
+    agente?.semVerificador && motores
+      ? `Rascunho gerado só pelo analista ${nomeProv(motores.analista.provedor)} (${motores.analista.modelo}), sem verificador, em ${dataHora(agente.meta.geradoEm)}.`
+      : motores && (motores.analista.provedor !== motores.verificador.provedor || motores.analista.modelo !== motores.verificador.modelo)
       ? `Rascunho gerado em ${dataHora(agente!.meta.geradoEm)}: analista ${nomeProv(motores.analista.provedor)} (${motores.analista.modelo}), verificador ${nomeProv(motores.verificador.provedor)} (${motores.verificador.modelo}).`
       : meta && meta.provedor !== 'exemplo'
       ? `Rascunho gerado por ${meta.provedor === 'gpt' ? 'GPT' : meta.provedor[0]!.toUpperCase() + meta.provedor.slice(1)} (${meta.modelo}) em ${dataHora(meta.geradoEm)}.`

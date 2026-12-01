@@ -397,9 +397,10 @@ export async function etapaConsolidar(
   motores: Motores,
   inicio: number,
   estimativa?: { minimo: number; maximo: number } | null,
+  semVerificador = false,
 ): Promise<ResultadoExecucao> {
   const checagens = etapaChecagens(ctx, analise);
-  const consolidacao = consolidar(analise, checagens, verificacao);
+  const consolidacao = consolidar(analise, checagens, verificacao, null, { semVerificador });
   // as fontes da web que o verificador confirmou ficam guardadas para as próximas análises
   const confirmadasAgora = analise.afirmacoes.filter((x) => x.tipo_origem === 'WEB_OFICIAL' && ['CONFIRMADO', 'CONFIRMADO_COM_AJUSTE'].includes(verificacao?.afirmacoes.find((v) => v.id === x.id)?.status ?? ''));
   await registrarFontesConfirmadas(confirmadasAgora);
@@ -408,7 +409,7 @@ export async function etapaConsolidar(
     if (detectarInjecao(a).length) avisos.push({ descricao: 'Apontado pelo agente', trecho: a.slice(0, 400) });
   }
   const precos = custos.map((c) => c.usd);
-  const mesmo = motores.analista.provedor === motores.verificador.provedor && motores.analista.modelo === motores.verificador.modelo;
+  const mesmo = semVerificador || (motores.analista.provedor === motores.verificador.provedor && motores.analista.modelo === motores.verificador.modelo);
   const data: ResultadoAgente = {
     versao: 2,
     documentos: ctx.docs.map((d) => ({ id: d.id, nome: d.nome.slice(0, 300), papel: d.papel, ...(d.arquivo.paginas ? { paginas: d.arquivo.paginas } : {}) })),
@@ -416,6 +417,7 @@ export async function etapaConsolidar(
     verificacao,
     checagens,
     consolidacao,
+    ...(semVerificador ? { semVerificador: true } : {}),
     pesquisaWeb: motores.analista.provedor === 'claude' || motores.analista.provedor === 'copilot',
     meta: {
       provedor: (mesmo ? motores.analista.provedor : `${motores.analista.provedor}+${motores.verificador.provedor}`).slice(0, 20),
@@ -511,14 +513,16 @@ export async function executarAgente(
   const mV = verificador ? await resolverMotor(verificador.provider, verificador.model, verificador.apiKey, signal) : mA;
   const custos: Registro = [];
   const tokens = tokensDasPecas(req.files);
-  const estA = estimarCusto(mA.model, tokens, mA.provider === 'claude');
-  const estV = mV === mA ? null : estimarCusto(mV.model, tokens, mV.provider === 'claude');
-  const estimativa = estA && (mV === mA || estV) ? { minimo: estV ? (estA.minimo + estV.minimo) / 2 : estA.minimo, maximo: estV ? (estA.maximo + estV.maximo) / 2 : estA.maximo } : null;
+  const sem = Boolean(req.semVerificador);
+  const estA = estimarCusto(mA.model, tokens, mA.provider === 'claude', { analista: true });
+  const estV = sem ? { minimo: 0, maximo: 0 } : estimarCusto(mV.model, tokens, mV.provider === 'claude', { verificador: true });
+  const estimativa = estA && estV ? { minimo: estA.minimo + estV.minimo, maximo: estA.maximo + estV.maximo } : null;
 
   const analise = await etapaAnalista(ctx, mA, chamar, etapa, custos);
   etapa('Conferindo por código os domínios das fontes, os marcadores da minuta e a estrutura da decisão…');
   const checagens = etapaChecagens(ctx, analise);
-  const verificacao = await etapaVerificador(ctx, mV, analise, checagens, chamar, etapa, custos);
+  const verificacao = sem ? null : await etapaVerificador(ctx, mV, analise, checagens, chamar, etapa, custos);
   etapa('Consolidando os resultados…');
-  return etapaConsolidar(ctx, analise, verificacao, custos, { analista: { provedor: mA.provider, modelo: mA.model }, verificador: { provedor: mV.provider, modelo: mV.model } }, inicio, estimativa);
+  const motorV = sem ? { provedor: 'nenhum', modelo: '-' } : { provedor: mV.provider, modelo: mV.model };
+  return etapaConsolidar(ctx, analise, verificacao, custos, { analista: { provedor: mA.provider, modelo: mA.model }, verificador: motorV }, inicio, estimativa, sem);
 }

@@ -78,6 +78,24 @@ describe('motores por papel', () => {
   });
 });
 
+describe('só o analista', () => {
+  it('pula o verificador, não bloqueia e deixa um destaque para conferir as fontes', async () => {
+    const quem: string[] = [];
+    const chamar: Chamar = async (_m, system) => {
+      quem.push(/AGENTE ANALISTA/.test(system) ? 'analista' : 'verificador');
+      return JSON.stringify(caso.analise);
+    };
+    const r = await executarAgente({ ...req(), semVerificador: true }, 'chave-gemini-123', () => {}, undefined, chamar);
+    expect(quem).toEqual(['analista']);
+    expect(r.data.semVerificador).toBe(true);
+    expect(r.data.verificacao).toBeNull();
+    expect(r.data.consolidacao.situacao).not.toBe('BLOQUEADO');
+    expect(r.data.consolidacao.destaques.find((d) => d.tipo === 'sem_verificacao')?.texto).toMatch(/só com o analista/);
+    expect(r.data.meta.motores?.verificador.provedor).toBe('nenhum');
+    expect(r.data.meta.provedor).toBe('gemini');
+  });
+});
+
 describe('agente no Claude: custo e tempo', () => {
   it('verificador dividido em autos (sem pesquisa) e web (só as fontes da web, sem os autos); uso e custo registrados', async () => {
     const { vi } = await import('vitest');

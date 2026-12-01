@@ -176,6 +176,6 @@ export const etapasAgente = {
     fluxo('/api/agente/analista', pedido, { 'x-llm-api-key': apiKey }, signal, onStage) as Promise<{ analise: unknown; custos: unknown[]; motor: { provedor: string; modelo: string }; securityWarnings?: AlertaInjecao[] }>,
   verificador: (pedido: unknown, analise: unknown, apiKey: string | undefined, onStage: (m: string) => void, signal?: AbortSignal) =>
     fluxo('/api/agente/verificador', { pedido, analise }, { 'x-llm-api-key': apiKey }, signal, onStage) as Promise<{ verificacao: unknown; custos: unknown[]; motor: { provedor: string; modelo: string } }>,
-  consolidar: (corpo: { pedido: unknown; analise: unknown; verificacao: unknown; custos: unknown[]; motores: unknown; inicio: number }) =>
+  consolidar: (corpo: { pedido: unknown; analise: unknown; verificacao: unknown; custos: unknown[]; motores: unknown; inicio: number; semVerificador?: boolean }) =>
     postJson<{ data: RegistroDados; securityWarnings: AlertaInjecao[] }>('/api/agente/consolidar', corpo),
 };

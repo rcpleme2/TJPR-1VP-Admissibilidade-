@@ -29,7 +29,7 @@ import type { EntradaBase } from '../shared/precedentesBase';
 import { analisar, buscarConfig, buscarInstrucoesPadrao, carregarExemplo, montarPedido, type ConfigServidor } from './lib/api';
 import { PapeisMotor, NOME_MOTOR_PAPEL } from './components/PapeisMotor';
 import { FilaCopilotView } from './components/FilaCopilotView';
-import { copilotDisponivel, limparArquivos, listarExames, novoId, pastaSalva, removerExame, salvarExame, temPermissao, type ExameCopilot } from './lib/filaCopilot';
+import { copilotDisponivel, listarExames, novoId, pastaSalva, removerExame, salvarExame, type ExameCopilot, type PastaCopilot } from './lib/filaCopilot';
 import { avancarTudo, SemAcessoPasta } from './lib/exameCopilot';
 import { baixarMinutaWord, baixarTextoWord } from './lib/exportWord';
 import { apagarDadosLocais, lerChaves, lerConfig, lerInstrucoes, salvarChaves, salvarConfig, salvarInstrucoes, type ConfigMotor } from './lib/storage';
@@ -274,13 +274,14 @@ export default function App() {
   }, [texto, reverificar]);
 
   const [exames, setExames] = useState<ExameCopilot[]>([]);
-  const [pastaCopilot, setPastaCopilot] = useState<FileSystemDirectoryHandle | null>(null);
+  const [pastaCopilot, setPastaCopilot] = useState<PastaCopilot | null>(null);
   const [semPermissao, setSemPermissao] = useState(false);
   const papeis = config.papeis;
   const usaCopilot = papeis.analista === 'copilot' || papeis.verificador === 'copilot';
-  const provedoresApi = [...new Set([papeis.analista, papeis.verificador].filter((x): x is Provedor => x !== 'copilot'))];
+  const semVerificador = papeis.verificador === 'nenhum';
+  const provedoresApi = [...new Set([papeis.analista, papeis.verificador].filter((x): x is Provedor => x !== 'copilot' && x !== 'nenhum'))];
   // motor principal pela API (o analista, ou o verificador quando o analista é o Copilot)
-  const provider: Provedor = papeis.analista !== 'copilot' ? papeis.analista : papeis.verificador !== 'copilot' ? papeis.verificador : config.provider;
+  const provider: Provedor = papeis.analista !== 'copilot' ? papeis.analista : provedoresApi[0] ?? config.provider;
   const usaServidor = (p: Provedor) => Boolean(servidor?.serverKeys.includes(p) && config.usarChaveDoServidor);
   const chaveDe = (p: Provedor) => (usaServidor(p) ? undefined : chaves[p]);
   const semChave = provedoresApi.filter((p) => !usaServidor(p) && !chaves[p]);
@@ -293,7 +294,7 @@ export default function App() {
     !temAcordao && 'Anexar o acórdão recorrido',
     !temRecurso && 'Anexar ao menos um recurso',
     !temChave && `Configurar a chave de API do ${semChave.map((p) => nomeMotor(p).nome).join(' e do ')}`,
-    usaCopilot && !copilotDisponivel() && 'Abrir o sistema numa aba comum do Chrome para usar o Copilot (o painel lateral não acessa pastas)',
+    usaCopilot && !copilotDisponivel() && 'Abrir o sistema numa aba comum do Chrome ou pela extensão para usar o Copilot',
     usaCopilot && copilotDisponivel() && !pastaCopilot && 'Escolher a pasta do OneDrive do Copilot nas configurações',
     extraindo && 'Aguardar a leitura dos PDFs',
     bytesPdf > LIMITES.maxBytesTotal &&
@@ -301,22 +302,28 @@ export default function App() {
   ].filter((x): x is string => Boolean(x));
   const faltando = pendencias[0] ?? '';
 
-  // estimativa de custo do exame, com o modelo que o nível escolhido vai usar
-  const nivelEscolhido = nivelDoValor(config.model[provider]) ?? 'intermediario';
-  const modeloEstimado = config.niveis?.[provider]?.[nivelEscolhido]?.id ?? servidor?.modelosReserva?.[provider]?.[nivelEscolhido];
+  // estimativa de custo do exame, com o modelo que o nível escolhido vai usar em cada papel feito pela API
+  const modeloDe = (p: Provedor) => {
+    const n = nivelDoValor(config.model[p]) ?? 'intermediario';
+    return config.niveis?.[p]?.[n]?.id ?? servidor?.modelosReserva?.[p]?.[n];
+  };
   const tokensPecas = files.reduce((t, f) => t + (f.modo === 'pdf' ? (f.paginas ?? 20) * TOKENS_POR_PAGINA_PDF : tokensDeTexto(f.caracteres ?? 0)), 0);
-  const est = modeloEstimado && files.length ? estimarCusto(modeloEstimado, tokensPecas, provider === 'claude') : null;
+  const partesEst = (['analista', 'verificador'] as const)
+    .map((papel) => ({ papel, m: papeis[papel] }))
+    .filter((x): x is { papel: 'analista' | 'verificador'; m: Provedor } => x.m !== 'copilot' && x.m !== 'nenhum')
+    .map(({ papel, m }) => ({ modelo: modeloDe(m), est: modeloDe(m) ? estimarCusto(modeloDe(m)!, tokensPecas, m === 'claude', { [papel]: true }) : null }));
+  const semPreco = partesEst.find((x) => !x.est);
+  const est = partesEst.length && !semPreco ? partesEst.reduce((t, x) => ({ minimo: t.minimo + x.est!.minimo, maximo: t.maximo + x.est!.maximo }), { minimo: 0, maximo: 0 }) : null;
+  const modelosEst = [...new Set(partesEst.map((x) => x.modelo))].join(' + ');
   const textoEstimativa = !files.length
     ? undefined
-    : usaCopilot
-      ? provedoresApi.length
-        ? `O custo da etapa do Copilot não é medido; a etapa pela API aparece no resultado.`
-        : 'Exame pelo Copilot: sem custo de API.'
+    : !partesEst.length
+      ? 'Exame pelo Copilot: sem custo de API.'
       : est
-      ? `Estimativa: ${formatarUsd(est.minimo)} a ${formatarUsd(est.maximo)} por exame (${modeloEstimado}, ~${Math.round(tokensPecas / 1000)} mil tokens de peças).`
-      : modeloEstimado
-        ? `Sem preço cadastrado para ${modeloEstimado}: o custo aparecerá em tokens.`
-        : undefined;
+        ? `Estimativa: ${formatarUsd(est.minimo)} a ${formatarUsd(est.maximo)} por exame (${modelosEst}, ~${Math.round(tokensPecas / 1000)} mil tokens de peças)${usaCopilot ? '; a etapa do Copilot não é medida' : ''}.`
+        : semPreco?.modelo
+          ? `Sem preço cadastrado para ${semPreco.modelo}: o custo aparecerá em tokens.`
+          : undefined;
 
   const handleAddFile = (fileItem: UploadedFileItem) => {
     setFiles((prev) => [...prev, fileItem]);
@@ -349,10 +356,10 @@ export default function App() {
     }
   };
 
-  const rotuloPapel = (m: (typeof papeis)['analista']) =>
-    m === 'copilot' ? 'Copilot' : `${nomeMotor(m).nome}, nível ${ROTULO_NIVEL[nivelDoValor(config.model[m]) ?? 'intermediario'].toLowerCase()}`;
+  const rotuloPapel = (m: (typeof papeis)['verificador']) =>
+    m === 'nenhum' ? 'nenhum' : m === 'copilot' ? 'Copilot' : `${nomeMotor(m).nome}, nível ${ROTULO_NIVEL[nivelDoValor(config.model[m]) ?? 'intermediario'].toLowerCase()}`;
   const descreverPapeis = () =>
-    papeis.analista === papeis.verificador ? rotuloPapel(papeis.analista) : `analista ${rotuloPapel(papeis.analista)}; verificador ${rotuloPapel(papeis.verificador)}`;
+    semVerificador ? `só o analista (${rotuloPapel(papeis.analista)})` : papeis.analista === papeis.verificador ? rotuloPapel(papeis.analista) : `analista ${rotuloPapel(papeis.analista)}; verificador ${rotuloPapel(papeis.verificador)}`;
   const nivelDe = (p: Provedor) => config.model[p] || undefined;
 
   const handleAnalyze = async () => {
@@ -371,7 +378,7 @@ export default function App() {
         provider,
         model: nivelDe(provider),
         apiKey: chaveDe(provider),
-        ...(vProv !== provider || nivelDe(vProv) !== nivelDe(provider) ? { verificador: { provider: vProv, model: nivelDe(vProv), apiKey: chaveDe(vProv) } } : {}),
+        ...(semVerificador ? { semVerificador: true } : vProv !== provider || nivelDe(vProv) !== nivelDe(provider) ? { verificador: { provider: vProv, model: nivelDe(vProv), apiKey: chaveDe(vProv) } } : {}),
         files,
         appealType: 'auto',
         notes,
@@ -417,7 +424,7 @@ export default function App() {
     processandoRef.current = true;
     try {
       const pasta = pastaCopilot;
-      setSemPermissao(Boolean(pasta) && !(await temPermissao(pasta!)));
+      setSemPermissao(Boolean(pasta) && !(await pasta!.permitido().catch(() => false)));
       for (const e of await listarExames()) {
         if (e.etapa === 'pronto' || e.etapa === 'erro') continue;
         try {
@@ -458,7 +465,7 @@ export default function App() {
         papeis: { ...papeis },
         modelos: {
           analista: papeis.analista !== 'copilot' ? nivelDe(papeis.analista) : undefined,
-          verificador: papeis.verificador !== 'copilot' ? nivelDe(papeis.verificador) : undefined,
+          verificador: papeis.verificador !== 'copilot' && papeis.verificador !== 'nenhum' ? nivelDe(papeis.verificador) : undefined,
         },
         etapa: 'analista',
         tentativa: 0,
@@ -480,7 +487,7 @@ export default function App() {
 
   const permitirPasta = async () => {
     const h = pastaCopilot ?? (await pastaSalva());
-    if (h && (await temPermissao(h, true))) {
+    if (h && (await h.permitido(true).catch(() => false))) {
       setPastaCopilot(h);
       setSemPermissao(false);
       setTimeout(processarFila, 0);
@@ -500,7 +507,7 @@ export default function App() {
     guardarExame({ ...e, etapa, aguardando: undefined, tamanhoVisto: undefined, tentativa: 0, mensagem: 'Na fila.' }).then(() => processarFila());
   };
   const removerDaFila = async (e: ExameCopilot) => {
-    if (pastaCopilot && (await temPermissao(pastaCopilot))) await limparArquivos(pastaCopilot, e.id).catch(() => {});
+    if (pastaCopilot && (await pastaCopilot.permitido().catch(() => false))) await pastaCopilot.limpar(e.id).catch(() => {});
     await removerExame(e.id).catch(() => {});
     setExames((l) => l.filter((x) => x.id !== e.id));
   };
@@ -684,7 +691,7 @@ export default function App() {
               <ResultadoAgenteView
                 dados={agente}
                 usuarioNome={usuario?.nome}
-                onResolucoes={(res) => updateAgente((r) => ({ ...r, resolucoes: res, consolidacao: consolidar(r.analise, r.checagens, r.verificacao, res) }))}
+                onResolucoes={(res) => updateAgente((r) => ({ ...r, resolucoes: res, consolidacao: consolidar(r.analise, r.checagens, r.verificacao, res, { semVerificador: r.semVerificador }) }))}
                 onMinuta={(t) => updateAgente((r) => ({ ...r, minutaEditada: t }))}
                 onExportarPdf={() => setIsPdfModalOpen(true)}
                 onWord={() => baixarTextoWord(semMarcadores(agente.minutaEditada ?? agente.consolidacao.minuta), numeroDe(agente), agente.analise.minuta.ementa)}

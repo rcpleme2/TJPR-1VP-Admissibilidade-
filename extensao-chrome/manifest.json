@@ -3,7 +3,7 @@
   "name": "Admissibilidade 1ª VP",
   "short_name": "Admissibilidade",
   "description": "Abre o sistema de admissibilidade da 1ª Vice-Presidência no painel lateral do Chrome (ou numa janela própria) e recebe PDFs arrastados de outros sites.",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArPDmMMl0zh8PGO5Y3OI1MqT8JLHoJj2DSn9K9Q/666U/RfSqkUOZBM1R0hDkGHt5ontYxCwAovbRXDUelNoCH2ABGD4nswoqJU2jVpR4BxeO6SlwGs5dFZueaUcgVaid7lpavDwYSPHnkkTXfLJrAAL+t2j8MhG/wFy75uELBXV8vRkdx8Tg7e/x+M/XnTUKbr2swAuus9Q+GwLxuDNaSooOGBuUSTj8hc1ItnXs5UBPHzscU57bFZAOwof/jEHRdDuUeW9SX4WWOUDB5cAxXMZxV45b2ziqmnNc6HUCkmfDIwFVgPMT/aZzH+ekHnOsPciF4OSWeESxXgAC2bi0CwIDAQAB",
   "minimum_chrome_version": "116",
   "icons": {

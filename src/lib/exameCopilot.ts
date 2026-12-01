@@ -6,10 +6,10 @@
 import type { Analise } from '../../shared/agente';
 import type { Provedor } from '../types/admissibility';
 import { etapasAgente } from './api';
-import { gravarPedido, lerResposta, limparArquivos, temPermissao, type ExameCopilot } from './filaCopilot';
+import type { ExameCopilot, PastaCopilot } from './filaCopilot';
 
 export interface ContextoFila {
-  pasta: FileSystemDirectoryHandle | null;
+  pasta: PastaCopilot | null;
   /** Chave de API do usuário para o motor (undefined = usar a do servidor). */
   chave: (p: Provedor) => string | undefined;
   onStage: (m: string) => void;
@@ -24,11 +24,11 @@ export class SemAcessoPasta extends Error {}
 
 async function passoCopilot(e: ExameCopilot, papel: 'analista' | 'verificador', ctx: ContextoFila): Promise<ExameCopilot> {
   if (!ctx.pasta) throw new SemAcessoPasta('Escolha a pasta do OneDrive nas configurações.');
-  if (!(await temPermissao(ctx.pasta))) throw new SemAcessoPasta('O Chrome precisa de nova permissão para a pasta do OneDrive.');
+  if (!(await ctx.pasta.permitido())) throw new SemAcessoPasta('O Chrome precisa de nova permissão para a pasta do OneDrive.');
 
   if (!e.aguardando) {
     const pac = await etapasAgente.pacote(papel, e.id, e.pedido, papel === 'verificador' ? e.analise : undefined);
-    await gravarPedido(ctx.pasta, `${e.id}-${papel}.md`, pac.markdown);
+    await ctx.pasta.gravar(`${e.id}-${papel}.md`, pac.markdown);
     return {
       ...e,
       pedidoMd: pac.markdown,
@@ -42,7 +42,7 @@ async function passoCopilot(e: ExameCopilot, papel: 'analista' | 'verificador', 
     };
   }
 
-  const texto = await lerResposta(ctx.pasta, e.aguardando);
+  const texto = await ctx.pasta.ler(e.aguardando);
   if (texto === null) return { ...e, mensagem: `${papel === 'analista' ? 'Analista' : 'Verificador'} (Copilot): aguardando a resposta desde ${hora(e.desde ?? Date.now())}.` };
   // o OneDrive pode estar baixando o arquivo: só lê quando o tamanho se repete entre duas conferências
   if (e.tamanhoVisto !== texto.length) return { ...e, tamanhoVisto: texto.length, mensagem: 'Resposta do Copilot chegando na pasta…' };
@@ -63,7 +63,7 @@ async function passoCopilot(e: ExameCopilot, papel: 'analista' | 'verificador', 
   }
   if (e.tentativa < MAX_TENTATIVAS && v.correcao) {
     const nome = `${e.id}-${papel}-correcao${e.tentativa}`;
-    await gravarPedido(ctx.pasta, `${nome}.md`, v.correcao);
+    await ctx.pasta.gravar(`${nome}.md`, v.correcao);
     return { ...e, aguardando: `${nome}.json`, tentativa: e.tentativa + 1, tamanhoVisto: undefined, desde: Date.now(), mensagem: `Resposta do Copilot fora do formato; pedido de correção gravado (${e.tentativa}/${MAX_TENTATIVAS - 1}).` };
   }
   return { ...e, etapa: 'erro', mensagem: `A resposta do Copilot (${papel}) não seguiu o formato pedido: ${v.erro.slice(0, 300)}` };
@@ -90,6 +90,7 @@ export async function avancar(e: ExameCopilot, ctx: ContextoFila, signal?: Abort
     };
   }
   if (e.etapa === 'verificador') {
+    if (e.papeis.verificador === 'nenhum') return { ...e, verificacao: null, etapa: 'consolidacao', motores: { ...e.motores, verificador: { provedor: 'nenhum', modelo: '-' } } };
     if (semVerificacao(e.analise)) return { ...e, verificacao: null, etapa: 'consolidacao', motores: { ...e.motores, verificador: e.motores.verificador ?? MOTOR_COPILOT } };
     if (e.papeis.verificador === 'copilot') return passoCopilot(e, 'verificador', ctx);
     const prov = e.papeis.verificador as Provedor;
@@ -104,8 +105,9 @@ export async function avancar(e: ExameCopilot, ctx: ContextoFila, signal?: Abort
       custos: e.custos,
       motores: { analista: e.motores.analista ?? MOTOR_COPILOT, verificador: e.motores.verificador ?? MOTOR_COPILOT },
       inicio: e.inicio,
+      semVerificador: e.papeis.verificador === 'nenhum',
     });
-    if (ctx.pasta) await limparArquivos(ctx.pasta, e.id).catch(() => {});
+    if (ctx.pasta) await ctx.pasta.limpar(e.id).catch(() => {});
     return { ...e, etapa: 'pronto', resultado: r.data, avisos: [...(e.avisos ?? []), ...r.securityWarnings], pedido: null, mensagem: 'Exame concluído.' };
   }
   return e;

@@ -438,7 +438,7 @@ export const ResultadoAgenteView: React.FC<Props> = ({ dados, usuarioNome, onRes
                           </p>
                         </>
                       ) : (
-                        <p className="mt-1 text-[13px] text-atencao">{verificacao ? 'Não classificou esta providência.' : 'Verificação não concluída.'}</p>
+                        <p className="mt-1 text-[13px] text-atencao">{verificacao ? 'Não classificou esta providência.' : dados.semVerificador ? 'Sem verificador: exame só com o analista.' : 'Verificação não concluída.'}</p>
                       )}
                     </div>
                     <div className={`rounded-md border px-3.5 py-3 ${c?.manual ? 'border-toga/50 bg-toga-claro/40' : 'border-linha-forte'}`}>
@@ -782,7 +782,11 @@ export const ResultadoAgenteView: React.FC<Props> = ({ dados, usuarioNome, onRes
                         </div>
                         <div className="rounded-md bg-papel/70 px-3 py-2.5">
                           <p className="text-[12px] font-medium text-tinta-3">Verificador</p>
-                          <p className={`mt-0.5 text-[13px] font-medium ${COR_TOM[respostaAfirmacao(v?.status).tom]}`}>{respostaAfirmacao(v?.status).rotulo}</p>
+                          {dados.semVerificador && !v ? (
+                            <p className="mt-0.5 text-[13px] text-tinta-3">Sem verificador (exame só com o analista).</p>
+                          ) : (
+                            <p className={`mt-0.5 text-[13px] font-medium ${COR_TOM[respostaAfirmacao(v?.status).tom]}`}>{respostaAfirmacao(v?.status).rotulo}</p>
+                          )}
                           {(v?.observacao || (v && !['CONFIRMADO', 'CONFIRMADO_COM_AJUSTE'].includes(v.status))) && (
                             <p className="mt-0.5 text-[13px] leading-snug text-tinta-2">
                               <span className="text-tinta-3">Fundamentos: </span>

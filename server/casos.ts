@@ -34,7 +34,7 @@ export function canonizar(dados: RegistroDados, baseCompartilhada: EntradaBase[]
     // a conferência literal foi retirada: resultados dela gravados em registros antigos são descartados
     const afirmacoes = Object.fromEntries(Object.entries(dados.checagens.afirmacoes).map(([id, { literal: _l, localizacaoEncontrada: _e, ...resto }]) => [id, resto]));
     const checagens = { ...dados.checagens, afirmacoes, incoerenciasEstruturais: regrasEstruturais(dados.analise) };
-    return { ...dados, checagens, consolidacao: consolidar(dados.analise, checagens, dados.verificacao, dados.resolucoes) };
+    return { ...dados, checagens, consolidacao: consolidar(dados.analise, checagens, dados.verificacao, dados.resolucoes, { semVerificador: dados.semVerificador }) };
   }
   const entradasPrazo = EntradasPrazoSchema.parse(dados.entradasPrazo ?? {});
   const base: RegistroDados = { ...dados, entradasPrazo };

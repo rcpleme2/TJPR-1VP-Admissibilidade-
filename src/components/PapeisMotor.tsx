@@ -1,16 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { FolderOpen, FolderX } from 'lucide-react';
 import type { ConfigMotor, MotorPapel } from '../lib/storage';
-import { copilotDisponivel, escolherPasta, esquecerPasta, pastaSalva, temPermissao } from '../lib/filaCopilot';
+import { copilotDisponivel, escolherPasta, esquecerPasta, pastaSalva, type PastaCopilot } from '../lib/filaCopilot';
 import { Ajuda, Botao, campo, Rotulo } from './ui';
 
 interface Props {
   config: ConfigMotor;
   onConfig: (c: ConfigMotor) => void;
-  onPasta?: (h: FileSystemDirectoryHandle | null) => void;
+  onPasta?: (h: PastaCopilot | null) => void;
 }
 
-export const NOME_MOTOR_PAPEL: Record<MotorPapel, string> = { claude: 'Claude', gemini: 'Gemini', gpt: 'GPT', copilot: 'Copilot (pasta do OneDrive)' };
+export const NOME_MOTOR_PAPEL: Record<MotorPapel | 'nenhum', string> = { claude: 'Claude', gemini: 'Gemini', gpt: 'GPT', copilot: 'Copilot (pasta do OneDrive)', nenhum: 'Nenhum (só o analista)' };
 const OPCOES: MotorPapel[] = ['claude', 'gemini', 'gpt', 'copilot'];
 
 /** Quem faz cada papel do agente e, quando o Copilot entra, a pasta sincronizada do OneDrive. */
@@ -22,17 +22,17 @@ export const PapeisMotor: React.FC<Props> = ({ config, onConfig, onPasta }) => {
 
   useEffect(() => {
     if (!usaCopilot) return;
-    pastaSalva().then(async (h) => setPasta(h ? { nome: h.name, ok: await temPermissao(h) } : null));
+    pastaSalva().then(async (h) => setPasta(h ? { nome: h.nome, ok: await h.permitido().catch(() => false) } : null));
   }, [usaCopilot]);
 
-  const mudar = (papel: 'analista' | 'verificador', m: MotorPapel) =>
-    onConfig({ ...config, papeis: { ...config.papeis, [papel]: m }, ...(m !== 'copilot' ? { provider: m } : {}) });
+  const mudar = (papel: 'analista' | 'verificador', m: MotorPapel | 'nenhum') =>
+    onConfig({ ...config, papeis: { ...config.papeis, [papel]: m }, ...(m !== 'copilot' && m !== 'nenhum' ? { provider: m } : {}) });
 
   const escolher = async () => {
     setErro(undefined);
     try {
       const h = await escolherPasta();
-      setPasta({ nome: h.name, ok: true });
+      setPasta({ nome: h.nome, ok: true });
       onPasta?.(h);
     } catch (e) {
       if ((e as Error).name !== 'AbortError') setErro((e as Error).message);
@@ -40,8 +40,8 @@ export const PapeisMotor: React.FC<Props> = ({ config, onConfig, onPasta }) => {
   };
   const liberar = async () => {
     const h = await pastaSalva();
-    if (h && (await temPermissao(h, true))) {
-      setPasta({ nome: h.name, ok: true });
+    if (h && (await h.permitido(true).catch(() => false))) {
+      setPasta({ nome: h.nome, ok: true });
       onPasta?.(h);
     }
   };
@@ -55,7 +55,7 @@ export const PapeisMotor: React.FC<Props> = ({ config, onConfig, onPasta }) => {
             <div key={papel}>
               <Rotulo htmlFor={`papel-${papel}`}>{papel === 'analista' ? 'Analista' : 'Verificador'}</Rotulo>
               <select id={`papel-${papel}`} className={campo} value={config.papeis[papel]} onChange={(e) => mudar(papel, e.target.value as MotorPapel)}>
-                {OPCOES.map((o) => (
+                {(papel === 'verificador' ? [...OPCOES, 'nenhum' as const] : OPCOES).map((o) => (
                   <option key={o} value={o}>
                     {NOME_MOTOR_PAPEL[o]}
                   </option>
@@ -68,6 +68,12 @@ export const PapeisMotor: React.FC<Props> = ({ config, onConfig, onPasta }) => {
           Os papéis podem ser de motores diferentes: um verificador de outro fornecedor tende a não repetir os mesmos erros do analista. A pesquisa nas fontes oficiais pela API só existe no
           Claude; o Copilot pesquisa pelo próprio agente.
         </Ajuda>
+        {config.papeis.verificador === 'nenhum' && (
+          <Ajuda className="text-atencao">
+            Sem verificador o exame sai mais rápido e mais barato, mas nenhuma afirmação é conferida de forma independente: o resultado vem com um destaque pedindo que você confira as fontes antes
+            de assinar.
+          </Ajuda>
+        )}
       </div>
 
       {usaCopilot && (
@@ -75,7 +81,7 @@ export const PapeisMotor: React.FC<Props> = ({ config, onConfig, onPasta }) => {
           <p className="font-medium text-tinta">Pasta do Copilot no OneDrive</p>
           {!disponivel ? (
             <p className="mt-1 text-atencao">
-              Este navegador (ou o painel lateral da extensão) não permite acessar pastas do computador. Use o sistema numa aba comum do Chrome ou do Edge para exames com o Copilot.
+              Este navegador não permite acessar pastas do computador. Use o sistema numa aba comum do Chrome ou do Edge, ou pela extensão do Chrome (versão 1.4.0 ou mais nova).
             </p>
           ) : (
             <>

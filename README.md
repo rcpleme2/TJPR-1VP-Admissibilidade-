@@ -137,7 +137,12 @@ Em "Quem faz cada papel" escolha, separadamente, o **analista** e o **verificado
 dos papéis, o exame segue por etapas (`/api/agente/pacote`, `/validar`, `/analista`, `/verificador`, `/consolidar`): o
 navegador grava o pedido em Markdown na pasta sincronizada, um fluxo do Copilot Studio responde em JSON e o sistema
 consolida como na API. Os exames em andamento ficam no IndexedDB do navegador e aparecem na tela inicial. Configuração
-do Copilot Studio e do fluxo: [docs/copilot-studio.md](docs/copilot-studio.md).
+do Copilot Studio e do fluxo: [docs/copilot-studio.md](docs/copilot-studio.md). No painel lateral, a pasta é acessada pela
+extensão (1.4.0+), que recebe os pedidos por mensagem (`extensao-chrome/pasta.js`).
+
+**Só o analista:** com o verificador em "Nenhum", o exame faz uma única etapa de IA (`semVerificador`). As afirmações
+valem como o analista as registrou, salvo as descartadas pelas checagens por código (domínio não oficial, sem URL,
+regras estruturais), e o resultado traz um destaque pedindo a conferência das fontes antes da assinatura.
 
 ## Verificação de precedentes
 

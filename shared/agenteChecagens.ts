@@ -139,7 +139,7 @@ const DESCARTE: StatusVerificacao[] = ['DIVERGENTE', 'DESATUALIZADO', 'NAO_LOCAL
  * Utilizável = foi confirmada pelo verificador (ou, para temas do STJ, pela base oficial) e, se for da web, tem fonte
  * oficial. A decisão manual do assessor (confirmar ou descartar) prevalece sobre tudo.
  */
-export function estadoAfirmacoes(a: Analise, ch: ChecagensCodigo, v: Verificacao | null | undefined, res: Resolucoes = RESOLUCOES_VAZIAS): Consolidacao['afirmacoes'] {
+export function estadoAfirmacoes(a: Analise, ch: ChecagensCodigo, v: Verificacao | null | undefined, res: Resolucoes = RESOLUCOES_VAZIAS, semVerificador = false): Consolidacao['afirmacoes'] {
   const out: Consolidacao['afirmacoes'] = {};
   const porId = new Map((v?.afirmacoes ?? []).map((x) => [x.id, x]));
   for (const af of a.afirmacoes) {
@@ -171,6 +171,11 @@ export function estadoAfirmacoes(a: Analise, ch: ChecagensCodigo, v: Verificacao
       out[af.id] = { utilizavel: true, motivo: `mesma fonte e trecho confirmados pelo verificador em ${c.fonteConfirmada.slice(0, 10).split('-').reverse().join('/')}` };
       continue;
     }
+    // exame só com o analista: a afirmação vale como o analista a registrou (as checagens por código continuam valendo)
+    if (semVerificador && !v) {
+      out[af.id] = { utilizavel: true, motivo: 'não verificada (exame só com o analista)' };
+      continue;
+    }
     out[af.id] = { utilizavel: false, destaque: 'nao_confirmada', motivo: vv ? `não confirmada: ${vv.observacao}`.slice(0, 600) : 'o verificador não examinou esta afirmação' };
   }
   return out;
@@ -199,9 +204,10 @@ export function minutaConsolidada(texto: string, est: Consolidacao['afirmacoes']
 }
 
 /** Etapa 4 (4.6), com as resoluções manuais do assessor. */
-export function consolidar(a: Analise, ch: ChecagensCodigo, v: Verificacao | null | undefined, resolucoes?: Resolucoes | null): Consolidacao {
+export function consolidar(a: Analise, ch: ChecagensCodigo, v: Verificacao | null | undefined, resolucoes?: Resolucoes | null, opcoes: { semVerificador?: boolean } = {}): Consolidacao {
   const res = resolucoes ?? RESOLUCOES_VAZIAS;
-  const est = estadoAfirmacoes(a, ch, v, res);
+  const semVerificador = Boolean(opcoes.semVerificador) && !v;
+  const est = estadoAfirmacoes(a, ch, v, res, semVerificador);
   const ok = (i: string) => est[i]?.utilizavel === true;
   const destaques: Destaque[] = [];
   /** Registra a inconsistência; se o assessor a marcou como resolvida, ela não pesa mais. */
@@ -292,7 +298,13 @@ export function consolidar(a: Analise, ch: ChecagensCodigo, v: Verificacao | nul
     }
   }
   (v?.incoerencias ?? []).forEach((x) => registrar({ chave: `verificador:${hashTexto(x)}`, tipo: 'verificador', texto: `Verificador: ${x}` }));
-  if (!v) registrar({ chave: 'sem_verificacao', tipo: 'sem_verificacao', texto: 'A verificação independente não foi concluída: nenhuma afirmação está confirmada.' });
+  if (semVerificador)
+    registrar({
+      chave: 'sem_verificacao',
+      tipo: 'sem_verificacao',
+      texto: 'Exame só com o analista: nenhuma afirmação foi conferida por verificador independente. Confira as fontes antes de assinar e marque como resolvido.',
+    });
+  else if (!v) registrar({ chave: 'sem_verificacao', tipo: 'sem_verificacao', texto: 'A verificação independente não foi concluída: nenhuma afirmação está confirmada.' });
   ch.marcadoresInexistentes.forEach((x) => registrar({ chave: `marcador:${x}`, tipo: 'marcador', texto: `A minuta cita ${x}, que não existe na lista de afirmações.` }));
   if (ch.citacoesSemMarcador.length) registrar({ chave: `citacao:${hashTexto(ch.citacoesSemMarcador.join('|'))}`, tipo: 'citacao', texto: `Citações sem marcador de fonte na minuta: ${ch.citacoesSemMarcador.slice(0, 12).join('; ')}.` });
 

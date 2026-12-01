@@ -22,7 +22,7 @@ export interface ConfigMotor {
   /** Motor cuja chave e nível estão sendo configurados na tela (e o padrão dos papéis em configurações antigas). */
   provider: Provedor;
   /** Quem faz cada papel do agente: podem ser diferentes (ex.: Copilot como analista e Claude como verificador). */
-  papeis: { analista: MotorPapel; verificador: MotorPapel };
+  papeis: { analista: MotorPapel; verificador: MotorPapel | 'nenhum' };
   model: Record<Provedor, string>;
   lembrarChaves: boolean;
   usarChaveDoServidor: boolean;
@@ -47,7 +47,7 @@ const K_KEYS = 'tjpr1vp:chaves';
 
 const ehMotor = (x: unknown): x is MotorPapel => x === 'copilot' || (PROVEDORES as readonly unknown[]).includes(x);
 function papeisValidos(p: any, padrao: Provedor): ConfigMotor['papeis'] {
-  return { analista: ehMotor(p?.analista) ? p.analista : padrao, verificador: ehMotor(p?.verificador) ? p.verificador : padrao };
+  return { analista: ehMotor(p?.analista) ? p.analista : padrao, verificador: ehMotor(p?.verificador) || p?.verificador === 'nenhum' ? p.verificador : padrao };
 }
 
 export const lerConfig = (): ConfigMotor =>
