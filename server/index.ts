@@ -20,6 +20,7 @@ import {
 } from './config';
 import { criarAuth, semearAdmin } from './auth';
 import { criarRotasCasos } from './casos';
+import { criarRotasEnunciados } from './enunciados';
 import { criarStore, type Store } from './store';
 import { ProviderError } from './providers/types';
 import { listarModelos } from './providers/modelos';
@@ -115,6 +116,7 @@ export function createApp(store: Store) {
   app.use('/api/usuarios', usuarios);
   app.use('/api/casos', autenticar, rotas.casos);
   app.use('/api/base-precedentes', autenticar, rotas.base);
+  app.use('/api/enunciados', autenticar, criarRotasEnunciados(store).rotas);
 
   // Preferências do usuário (motor de cada papel, níveis, instruções): ficam na conta, para valerem igualmente no site,
   // no painel lateral e na janela da extensão. Chaves de API nunca vêm para cá.

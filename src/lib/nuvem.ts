@@ -1,4 +1,5 @@
 import type { TemaEncontrado } from '../../shared/temasStj';
+import type { BaseEnunciados } from '../../shared/enunciados';
 import type { EntradaBase } from '../../shared/precedentesBase';
 import type { Caso, CasoResumo, EntradaHistorico, RegistroDados, StatusCaso } from '../../shared/registro';
 
@@ -47,6 +48,13 @@ export const nuvem = {
       'GET',
       `/api/temas-stj?${new URLSearchParams({ ...(p.q ? { q: p.q } : {}), ...(p.numero ? { numero: p.numero } : {}), ...(p.pendentes ? { pendentes: '1' } : {}) })}`,
     ),
+  enunciados: {
+    obter: () => req<{ base: BaseEnunciados }>('GET', '/api/enunciados').then((r) => r.base),
+    importar: (dados: unknown, modo: 'mesclar' | 'substituir') =>
+      req<{ base: BaseEnunciados; relatorio: { erros: string[]; avisos: string[] } }>('POST', '/api/enunciados/importar', { dados, modo }),
+    salvar: (tipo: 'grupos' | 'enunciados' | 'decisoes', item: unknown, idAnterior?: string) => req<{ base: BaseEnunciados }>('PUT', `/api/enunciados/${tipo}`, { item, idAnterior }).then((r) => r.base),
+    excluir: (tipo: 'grupos' | 'enunciados' | 'decisoes', id: string) => req<{ base: BaseEnunciados }>('DELETE', `/api/enunciados/${tipo}/${encodeURIComponent(id)}`).then((r) => r.base),
+  },
   preferencias: {
     ler: () => req<{ preferencias: Record<string, unknown> | null }>('GET', '/api/preferencias').then((r) => r.preferencias),
     gravar: (p: Record<string, unknown>) => req<{ ok: true }>('PUT', '/api/preferencias', p),
