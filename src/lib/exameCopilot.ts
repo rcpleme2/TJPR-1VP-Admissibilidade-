@@ -47,6 +47,10 @@ async function passoCopilot(e: ExameCopilot, papel: 'analista' | 'verificador', 
   // o OneDrive pode estar baixando o arquivo: só lê quando o tamanho se repete entre duas conferências
   if (e.tamanhoVisto !== texto.length) return { ...e, tamanhoVisto: texto.length, mensagem: 'Resposta do Copilot chegando na pasta…' };
 
+  // o fluxo pode avisar a falha do agente gravando {"erro": "..."} no lugar da resposta
+  const falha = erroDoFluxo(texto);
+  if (falha) return { ...e, etapa: 'erro', aguardando: undefined, mensagem: `O fluxo do Copilot informou uma falha (${papel}): ${falha}` };
+
   const v = await etapasAgente.validar(papel, e.id, texto, e.tentativa, e.pedidoMd);
   if (v.ok) {
     const proxima = papel === 'analista' ? 'verificador' : 'consolidacao';
@@ -67,6 +71,16 @@ async function passoCopilot(e: ExameCopilot, papel: 'analista' | 'verificador', 
     return { ...e, aguardando: `${nome}.json`, tentativa: e.tentativa + 1, tamanhoVisto: undefined, desde: Date.now(), mensagem: `Resposta do Copilot fora do formato; pedido de correção gravado (${e.tentativa}/${MAX_TENTATIVAS - 1}).` };
   }
   return { ...e, etapa: 'erro', mensagem: `A resposta do Copilot (${papel}) não seguiu o formato pedido: ${v.erro.slice(0, 300)}` };
+}
+
+/** {"erro": "..."} gravado pelo fluxo quando o agente falha. */
+export function erroDoFluxo(texto: string): string | null {
+  try {
+    const j = JSON.parse(texto.trim());
+    return j && typeof j === 'object' && typeof j.erro === 'string' && Object.keys(j).length <= 2 ? j.erro.slice(0, 400) || 'sem detalhe' : null;
+  } catch {
+    return null;
+  }
 }
 
 const semVerificacao = (a: unknown) => {

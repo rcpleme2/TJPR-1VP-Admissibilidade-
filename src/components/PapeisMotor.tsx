@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { FolderOpen, FolderX } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { FolderOpen, FolderX, Loader2, PlugZap } from 'lucide-react';
 import type { ConfigMotor, MotorPapel } from '../lib/storage';
 import { copilotDisponivel, escolherPasta, esquecerPasta, pastaSalva, type PastaCopilot } from '../lib/filaCopilot';
 import { Ajuda, Botao, campo, Rotulo } from './ui';
@@ -18,6 +18,50 @@ export const PapeisMotor: React.FC<Props> = ({ config, onConfig, onPasta }) => {
   const usaCopilot = config.papeis.analista === 'copilot' || config.papeis.verificador === 'copilot';
   const [pasta, setPasta] = useState<{ nome: string; ok: boolean } | null>(null);
   const [erro, setErro] = useState<string>();
+  const [teste, setTeste] = useState<{ estado: 'aguardando' | 'ok' | 'falha'; texto: string } | null>(null);
+  const testeRef = useRef(0);
+  useEffect(() => () => void (testeRef.current = -1), []);
+
+  /**
+   * Grava entrada/teste-<id>.md com um pedido mínimo e espera saida/teste-<id>.json por até 15 minutos: mostra se o
+   * fluxo do Copilot está disparando, sem gastar um exame de verdade.
+   */
+  const testar = async () => {
+    const h = await pastaSalva();
+    if (!h || !(await h.permitido(true).catch(() => false))) return setTeste({ estado: 'falha', texto: 'Sem acesso à pasta.' });
+    const meu = ++testeRef.current;
+    const id = `teste-${Date.now().toString(36)}`;
+    const inicio = Date.now();
+    try {
+      await h.gravar(
+        `${id}.md`,
+        `# Pedido ${id}\n\nTeste de conexão do sistema de admissibilidade. Não há autos nem análise a fazer.\nResponda somente com este JSON, sem nada antes ou depois: {"teste": "ok"}\n`,
+      );
+    } catch (e) {
+      return setTeste({ estado: 'falha', texto: `Não foi possível gravar na pasta: ${(e as Error).message}` });
+    }
+    while (testeRef.current === meu) {
+      const min = Math.floor((Date.now() - inicio) / 60_000);
+      setTeste({ estado: 'aguardando', texto: `Pedido ${id}.md gravado em entrada/. Aguardando ${id}.json em saida/ (${min} min)…` });
+      const r = await h.ler(`${id}.json`).catch(() => null);
+      if (r !== null) {
+        await h.limpar(id).catch(() => {});
+        const seg = Math.round((Date.now() - inicio) / 1000);
+        const okJson = /"teste"\s*:\s*"ok"/.test(r);
+        return setTeste({
+          estado: okJson ? 'ok' : 'falha',
+          texto: okJson ? `O fluxo respondeu em ${seg < 120 ? `${seg} s` : `${Math.round(seg / 60)} min`}. A integração está funcionando.` : `O fluxo respondeu, mas fora do formato pedido: ${r.slice(0, 200)}`,
+        });
+      }
+      if (Date.now() - inicio > 15 * 60_000) {
+        return setTeste({
+          estado: 'falha',
+          texto: `Sem resposta em 15 minutos. Confira no OneDrive pela web se ${id}.md chegou em entrada/ e, no Power Automate, o histórico de execuções do fluxo (veja "Quando o fluxo não roda" no guia).`,
+        });
+      }
+      await new Promise((ok) => setTimeout(ok, 10_000));
+    }
+  };
   const disponivel = copilotDisponivel();
 
   useEffect(() => {
@@ -123,6 +167,20 @@ export const PapeisMotor: React.FC<Props> = ({ config, onConfig, onPasta }) => {
                 )}
               </div>
               {erro && <Ajuda className="text-obice">{erro}</Ajuda>}
+              {pasta && (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <Botao tamanho="sm" onClick={testar} disabled={teste?.estado === 'aguardando'}>
+                    {teste?.estado === 'aguardando' ? <Loader2 className="size-3.5 animate-spin" /> : <PlugZap className="size-3.5" />}
+                    Testar o fluxo do Copilot
+                  </Botao>
+                  {teste?.estado === 'aguardando' && (
+                    <Botao tamanho="sm" variante="discreto" onClick={() => (testeRef.current++, setTeste(null))}>
+                      Parar
+                    </Botao>
+                  )}
+                </div>
+              )}
+              {teste && <Ajuda className={teste.estado === 'ok' ? 'text-ok' : teste.estado === 'falha' ? 'text-obice' : ''}>{teste.texto}</Ajuda>}
               <p className="mt-2 text-tinta-3">
                 Com o Copilot, o exame segue em segundo plano: o sistema confere a pasta a cada 20 segundos enquanto estiver aberto e avisa quando o resultado estiver pronto. Sem dados de uso, o custo
                 da etapa do Copilot não é calculado.
