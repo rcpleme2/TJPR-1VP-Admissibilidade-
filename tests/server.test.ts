@@ -240,6 +240,19 @@ describe('API HTTP', () => {
     expect(c.data.consolidacao.recursos.length).toBeGreaterThan(0);
   });
 
+  it('preferências ficam na conta (sem chaves) e valem em qualquer navegador', async () => {
+    const h = { 'content-type': 'application/json', 'x-requested-with': 'fetch', cookie };
+    expect((await (await fetch(`${base}/api/preferencias`, { headers: h })).json()).preferencias).toBeNull();
+    const prefs = { provider: 'gemini', papeis: { analista: 'copilot', verificador: 'nenhum' }, model: { claude: 'nivel:basico', gemini: 'nivel:complexo', gpt: 'nivel:intermediario' }, usarChaveDoServidor: false, lembrarChaves: true, instrucoes: 'teste', chave: 'sk-nao-deve-ficar' };
+    expect((await fetch(`${base}/api/preferencias`, { method: 'PUT', headers: h, body: JSON.stringify(prefs) })).status).toBe(200);
+    const lido = (await (await fetch(`${base}/api/preferencias`, { headers: h })).json()).preferencias;
+    expect(lido.papeis).toEqual({ analista: 'copilot', verificador: 'nenhum' });
+    expect(lido.instrucoes).toBe('teste');
+    expect(JSON.stringify(lido)).not.toMatch(/sk-nao/);
+    expect((await fetch(`${base}/api/preferencias`, { method: 'PUT', headers: h, body: JSON.stringify({ papeis: { analista: 'llama', verificador: 'claude' } }) })).status).toBe(400);
+    expect((await fetch(`${base}/api/preferencias`, { headers: { 'x-requested-with': 'fetch' } })).status).toBe(401);
+  });
+
   it('lista modelos com a chave e exige login', async () => {
     const real = globalThis.fetch;
     const chamadas: string[] = [];

@@ -47,6 +47,10 @@ export const nuvem = {
       'GET',
       `/api/temas-stj?${new URLSearchParams({ ...(p.q ? { q: p.q } : {}), ...(p.numero ? { numero: p.numero } : {}), ...(p.pendentes ? { pendentes: '1' } : {}) })}`,
     ),
+  preferencias: {
+    ler: () => req<{ preferencias: Record<string, unknown> | null }>('GET', '/api/preferencias').then((r) => r.preferencias),
+    gravar: (p: Record<string, unknown>) => req<{ ok: true }>('PUT', '/api/preferencias', p),
+  },
   me: () => req<{ usuario: UsuarioNuvem }>('GET', '/api/auth/me').then((r) => r.usuario),
   login: (email: string, senha: string) => req<{ usuario: UsuarioNuvem }>('POST', '/api/auth/login', { email, senha }).then((r) => r.usuario),
   logout: () => req<{ ok: true }>('POST', '/api/auth/logout'),

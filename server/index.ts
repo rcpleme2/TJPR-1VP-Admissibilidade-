@@ -116,6 +116,36 @@ export function createApp(store: Store) {
   app.use('/api/casos', autenticar, rotas.casos);
   app.use('/api/base-precedentes', autenticar, rotas.base);
 
+  // Preferências do usuário (motor de cada papel, níveis, instruções): ficam na conta, para valerem igualmente no site,
+  // no painel lateral e na janela da extensão. Chaves de API nunca vêm para cá.
+  const MotorPapelSchema = z.enum([...PROVEDORES, 'copilot']);
+  const PreferenciasSchema = z.object({
+    provider: z.enum(PROVEDORES).optional(),
+    papeis: z.object({ analista: MotorPapelSchema, verificador: z.union([MotorPapelSchema, z.literal('nenhum')]) }).optional(),
+    model: z.record(z.enum(PROVEDORES), z.string().regex(/^[\w.\-:/]{1,80}$/)).optional(),
+    usarChaveDoServidor: z.boolean().optional(),
+    lembrarChaves: z.boolean().optional(),
+    instrucoes: z.string().max(LIMITES.maxInstrucoes).optional(),
+  });
+  const arquivoPreferencias = (id: string) => `preferencias-${id.replace(/[^\w-]/g, '_')}.json`;
+  app.get('/api/preferencias', autenticar, async (req: Request, res: Response) => {
+    const g = await store.arquivos.ler(arquivoPreferencias(req.usuario!.id)).catch(() => null);
+    if (!g) return res.json({ preferencias: null });
+    try {
+      const p = PreferenciasSchema.safeParse(JSON.parse(g.dados.toString('utf8')));
+      res.json({ preferencias: p.success ? p.data : null, em: g.em });
+    } catch {
+      res.json({ preferencias: null });
+    }
+  });
+  app.put('/api/preferencias', autenticar, async (req: Request, res: Response) => {
+    const p = PreferenciasSchema.strip().safeParse(req.body);
+    if (!p.success) return invalido(res, p.error);
+    const em = new Date().toISOString();
+    await store.arquivos.gravar(arquivoPreferencias(req.usuario!.id), Buffer.from(JSON.stringify(p.data)), em);
+    res.json({ ok: true, em });
+  });
+
   // Caso de exemplo no formato do agente v2: as etapas 2 (código) e 4 (consolidação) rodam de verdade sobre ele.
   app.get('/api/sample-case', autenticar, async (_req, res) => {
     const caso = JSON.parse(readFileSync(path.resolve(__dirname, IS_PROD ? '../server/fixtures/caso-exemplo-v2.json' : 'fixtures/caso-exemplo-v2.json'), 'utf8'));

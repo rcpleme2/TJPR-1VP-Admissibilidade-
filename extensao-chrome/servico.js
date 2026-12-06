@@ -2,6 +2,7 @@
 // Nas abas comuns do sistema, a extensão injeta ponte.js para trazer PDFs arrastados de outros sites.
 import { baixar, LIMITE } from './baixar.js';
 import { lerEndereco, padrao } from './config.js';
+import { operarChaves } from './chaves.js';
 
 const MENU_JANELA = 'abrir-janela';
 
@@ -100,6 +101,16 @@ chrome.runtime.onMessage.addListener((msg, remetente, responder) => {
   if (remetente.id !== chrome.runtime.id) return;
   if (msg?.tipo === 'abrirJanela') {
     abrirJanela(msg.origem).then(() => responder({ ok: true }), (e) => responder({ ok: false, erro: String(e?.message || e) }));
+    return true;
+  }
+  // chaves lembradas, pedidas pela aba comum do sistema (só do endereço configurado)
+  if (msg?.tipo === 'chaves') {
+    lerEndereco()
+      .then((end) => {
+        if (!remetente.url || new URL(remetente.url).origin !== new URL(end).origin) return null;
+        return operarChaves(msg);
+      })
+      .then(responder, () => responder(null));
     return true;
   }
   if (msg?.tipo === 'baixarLink' && msg.item?.url) {

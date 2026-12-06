@@ -32,7 +32,8 @@ import { FilaCopilotView } from './components/FilaCopilotView';
 import { copilotDisponivel, listarExames, novoId, pastaSalva, removerExame, salvarExame, type ExameCopilot, type PastaCopilot } from './lib/filaCopilot';
 import { avancarTudo, SemAcessoPasta } from './lib/exameCopilot';
 import { baixarMinutaWord, baixarTextoWord } from './lib/exportWord';
-import { apagarDadosLocais, lerChaves, lerConfig, lerInstrucoes, salvarChaves, salvarConfig, salvarInstrucoes, type ConfigMotor } from './lib/storage';
+import { apagarDadosLocais, comPreferencias, lerChaves, lerConfig, lerInstrucoes, preferenciasDe, salvarChaves, salvarConfig, salvarInstrucoes, type ConfigMotor } from './lib/storage';
+import { chavesDaExtensao, guardarChavesNaExtensao } from './lib/extensao';
 import { ErroApi, nuvem, type UsuarioNuvem } from './lib/nuvem';
 import { comNumero, ehAgente, numeroDe, type Caso, type CasoResumo, type RegistroDados, type StatusCaso } from '../shared/registro';
 import { semMarcadores, type ResultadoAgente } from '../shared/agente';
@@ -107,6 +108,21 @@ export default function App() {
   useEffect(() => salvarInstrucoes(instrucoes), [instrucoes]);
   useEffect(() => salvarChaves(chaves, config.lembrarChaves), [chaves, config.lembrarChaves]);
 
+  // Chaves lembradas: também no armazenamento local da extensão, para valerem no site e no painel (nunca no servidor).
+  const chavesProntasRef = useRef(false);
+  useEffect(() => {
+    chavesDaExtensao()
+      .then((c) => {
+        if (c && Object.keys(c).length) setChaves((atual) => ({ ...c, ...Object.fromEntries(Object.entries(atual).filter(([, v]) => v)) }));
+      })
+      .finally(() => (chavesProntasRef.current = true));
+  }, []);
+  useEffect(() => {
+    if (!chavesProntasRef.current) return;
+    const t = setTimeout(() => guardarChavesNaExtensao(config.lembrarChaves ? (chaves as Record<string, string>) : null), 500);
+    return () => clearTimeout(t);
+  }, [chaves, config.lembrarChaves]);
+
   useEffect(() => {
     nuvem
       .me()
@@ -132,6 +148,42 @@ export default function App() {
     const t = setTimeout(() => atualizarLista(buscaCasos), 300);
     return () => clearTimeout(t);
   }, [usuario, buscaCasos, atualizarLista]);
+
+  // Preferências na conta: as mesmas no site e na extensão (o Chrome pode separar o armazenamento dos dois).
+  const prefsRef = useRef('');
+  const [prefsCarregadas, setPrefsCarregadas] = useState(false);
+  useEffect(() => {
+    if (!usuario) return;
+    setPrefsCarregadas(false);
+    nuvem.preferencias
+      .ler()
+      .then((p) => {
+        if (p) {
+          setConfig((c) => comPreferencias(c, p));
+          if (typeof p.instrucoes === 'string') setInstrucoes(p.instrucoes);
+          prefsRef.current = ''; // a primeira passada depois de carregar só registra o estado
+        } else prefsRef.current = '-'; // nada na conta ainda: a configuração deste navegador vai para lá
+        setPrefsCarregadas(true);
+      })
+      .catch(sessaoExpirada);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [usuario?.id]);
+  const prefsAtuais = JSON.stringify(preferenciasDe(config, instrucoes));
+  useEffect(() => {
+    if (!usuario || !prefsCarregadas) return;
+    if (prefsRef.current === '') {
+      prefsRef.current = prefsAtuais;
+      return;
+    }
+    if (prefsRef.current === prefsAtuais) return;
+    const t = setTimeout(() => {
+      nuvem.preferencias
+        .gravar(JSON.parse(prefsAtuais))
+        .then(() => (prefsRef.current = prefsAtuais))
+        .catch(sessaoExpirada);
+    }, 800);
+    return () => clearTimeout(t);
+  }, [prefsAtuais, prefsCarregadas, usuario]);
 
   useEffect(() => {
     if (!usuario) return;
@@ -767,8 +819,10 @@ export default function App() {
           onClose={() => setConfigAberta(false)}
           onEsquecerChaves={() => {
             apagarDadosLocais();
+            guardarChavesNaExtensao(null);
             setChaves({});
-            setConfig(lerConfig());
+            // a configuração do motor continua (ela fica também na conta); só as chaves são esquecidas
+            setConfig((c) => ({ ...c, lembrarChaves: false }));
           }}
           motor={
             <>

@@ -122,6 +122,10 @@ Na caixa "Motor de IA" escolha o provedor, informe a chave e o **nível do model
 Na análise, o servidor consulta os modelos que a chave pode usar (cache de 6 horas) e usa o mais recente da família do
 nível (`shared/modelos.ts`); se a lista não vier, usa o modelo de reserva (ajustável por `MODELO_<PROVEDOR>_<NÍVEL>`, ex.:
 `MODELO_GEMINI_COMPLEXO`). `GEMINI_MODEL`, `ANTHROPIC_MODEL` e `OPENAI_MODEL`, se definidos, fixam um modelo para todos os níveis.
+As escolhas (quem faz cada papel, níveis, instruções) ficam na conta do usuário (`/api/preferencias`) e valem igualmente
+no site, no painel lateral e na janela da extensão, que o Chrome pode tratar como armazenamentos separados. As chaves
+nunca vão para a conta: com "lembrar", ficam no navegador e, com a extensão 1.5.0+, também no armazenamento local dela,
+compartilhado entre a aba comum e o painel.
 A chave trafega só até o servidor, que a repassa ao provedor naquela análise: **não é gravada nem entra em log**.
 Fica em `sessionStorage` (some ao fechar a aba) ou, se marcado "lembrar", em `localStorage`.
 As três integrações usam a API REST oficial (`server/providers/`) e o mesmo JSON Schema, derivado de `shared/schema.ts`;

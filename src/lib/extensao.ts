@@ -146,3 +146,36 @@ export function abrirEmJanela() {
   const origem = origemDaExtensao();
   if (origem) window.parent.postMessage({ tipo: 'tjpr:janela' }, origem);
 }
+
+// --- chaves de API compartilhadas entre o site e a extensão (só neste computador) ----------------------------------
+
+type ChavesLocais = Record<string, string>;
+
+/**
+ * O Chrome pode guardar separadamente o armazenamento do site numa aba comum e o do sistema dentro da extensão. As
+ * chaves de API nunca vão para o servidor; quando o usuário pede para lembrá-las, ficam também no armazenamento local
+ * da extensão (chrome.storage.local), que a aba comum e o painel enxergam igualmente.
+ */
+function pedirChaves(op: 'ler' | 'gravar', chaves?: ChavesLocais | null): Promise<ChavesLocais | null> {
+  const canal = canalExtensao();
+  if (!canal) return Promise.resolve(null);
+  const id = crypto.randomUUID();
+  return new Promise((resolve) => {
+    const fim = (v: ChavesLocais | null) => {
+      window.removeEventListener('message', aoReceber);
+      window.clearTimeout(timer);
+      resolve(v);
+    };
+    const aoReceber = (e: MessageEvent) => {
+      if (e.origin !== canal.origem || e.source !== canal.alvo) return;
+      const m = e.data as { tipo?: string; id?: string; chaves?: ChavesLocais | null };
+      if (m?.tipo === 'tjpr:chaves-r' && m.id === id) fim(m.chaves ?? null);
+    };
+    const timer = window.setTimeout(() => fim(null), 3000); // extensão antiga: não responde
+    window.addEventListener('message', aoReceber);
+    canal.alvo.postMessage({ tipo: 'tjpr:chaves', id, op, chaves: chaves ?? null }, canal.origem);
+  });
+}
+
+export const chavesDaExtensao = () => pedirChaves('ler');
+export const guardarChavesNaExtensao = (chaves: ChavesLocais | null) => pedirChaves('gravar', chaves);

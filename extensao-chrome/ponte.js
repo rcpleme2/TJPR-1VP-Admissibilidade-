@@ -16,6 +16,16 @@
   window.addEventListener('message', async (e) => {
     if (e.source !== window || e.origin !== location.origin) return;
     const msg = e.data;
+    if (msg?.tipo === 'tjpr:chaves' && typeof msg.id === 'string') {
+      let chaves = null;
+      try {
+        chaves = await chrome.runtime.sendMessage({ tipo: 'chaves', op: msg.op, chaves: msg.chaves });
+      } catch {
+        /* extensão recarregada */
+      }
+      window.postMessage({ tipo: 'tjpr:chaves-r', id: msg.id, chaves: chaves ?? null }, location.origin);
+      return;
+    }
     if (!msg || msg.tipo !== 'tjpr:baixar' || !Array.isArray(msg.itens)) return;
     for (const item of msg.itens.slice(0, 12)) {
       let r;

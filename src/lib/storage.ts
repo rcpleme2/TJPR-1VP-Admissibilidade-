@@ -50,6 +50,29 @@ function papeisValidos(p: any, padrao: Provedor): ConfigMotor['papeis'] {
   return { analista: ehMotor(p?.analista) ? p.analista : padrao, verificador: ehMotor(p?.verificador) || p?.verificador === 'nenhum' ? p.verificador : padrao };
 }
 
+/** Aplica as preferências guardadas na conta (as mesmas no site e na extensão) sobre a configuração local. */
+export function comPreferencias(c: ConfigMotor, p: Record<string, any>): ConfigMotor {
+  const prov = (PROVEDORES as readonly string[]).includes(p.provider) ? (p.provider as Provedor) : c.provider;
+  return {
+    ...c,
+    provider: prov,
+    papeis: p.papeis ? papeisValidos(p.papeis, prov) : c.papeis,
+    model: Object.fromEntries(PROVEDORES.map((x) => [x, nivelDoValor(p.model?.[x]) ? p.model[x] : c.model[x]])) as Record<Provedor, string>,
+    usarChaveDoServidor: typeof p.usarChaveDoServidor === 'boolean' ? p.usarChaveDoServidor : c.usarChaveDoServidor,
+    lembrarChaves: typeof p.lembrarChaves === 'boolean' ? p.lembrarChaves : c.lembrarChaves,
+  };
+}
+
+/** O que vai para a conta: nada de chaves nem listas de modelos. */
+export const preferenciasDe = (c: ConfigMotor, instrucoes: string) => ({
+  provider: c.provider,
+  papeis: c.papeis,
+  model: c.model,
+  usarChaveDoServidor: c.usarChaveDoServidor,
+  lembrarChaves: c.lembrarChaves,
+  instrucoes,
+});
+
 export const lerConfig = (): ConfigMotor =>
   seguro(() => {
     const salvo = JSON.parse(localStorage.getItem(K_CONFIG) ?? '{}');

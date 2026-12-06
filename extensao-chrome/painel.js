@@ -1,6 +1,7 @@
 import { baixar } from './baixar.js';
 import { lerEndereco } from './config.js';
 import { executar as operarPasta } from './pasta.js';
+import { operarChaves } from './chaves.js';
 
 const quadro = document.getElementById('app');
 const carregando = document.getElementById('carregando');
@@ -33,6 +34,11 @@ window.addEventListener('message', async (e) => {
     const w = await chrome.windows.getCurrent().catch(() => null);
     const r = await chrome.runtime.sendMessage({ tipo: 'abrirJanela', origem: w && { left: w.left, top: w.top, width: w.width, height: w.height } }).catch(() => null);
     if (r?.ok && !emJanela) window.close();
+    return;
+  }
+  // chaves de API lembradas: guardadas no armazenamento local da extensão, que a aba comum também enxerga
+  if (msg?.tipo === 'tjpr:chaves' && typeof msg.id === 'string') {
+    quadro.contentWindow.postMessage({ tipo: 'tjpr:chaves-r', id: msg.id, chaves: await operarChaves(msg) }, origemApp);
     return;
   }
   // pasta do Copilot no OneDrive: a página embutida não tem acesso a pastas, a extensão faz por ela
