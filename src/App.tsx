@@ -13,8 +13,6 @@ import { ENTRADAS_VAZIAS } from './components/PrazoForm';
 import { TechnicalGuideModal } from './components/TechnicalGuideModal';
 import { PDFExportModal } from './components/PDFExportModal';
 import { ResultadoAgenteView } from './components/ResultadoAgenteView';
-import { EnunciadosView } from './components/EnunciadosView';
-import type { BaseEnunciados, Decisao, Enunciado } from '../shared/enunciados';
 import {
   AdmissibilityAnalysisResult,
   ChecklistStatus,
@@ -38,7 +36,7 @@ import { apagarDadosLocais, comPreferencias, lerChaves, lerConfig, lerInstrucoes
 import { chavesDaExtensao, guardarChavesNaExtensao } from './lib/extensao';
 import { ErroApi, nuvem, type UsuarioNuvem } from './lib/nuvem';
 import { comNumero, ehAgente, numeroDe, type Caso, type CasoResumo, type RegistroDados, type StatusCaso } from '../shared/registro';
-import { ROTULO_PROVIDENCIA, semMarcadores, type ResultadoAgente } from '../shared/agente';
+import { semMarcadores, type ResultadoAgente } from '../shared/agente';
 import { consolidar } from '../shared/agenteChecagens';
 import { estimarCusto, formatarUsd, tokensDeTexto, TOKENS_POR_PAGINA_PDF } from '../shared/custos';
 import { LoginView } from './components/LoginView';
@@ -65,8 +63,6 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<Aba>('dashboard');
   const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [consultaAberta, setConsultaAberta] = useState(false);
-  const [enunciadosAbertos, setEnunciadosAbertos] = useState<false | 'ver' | 'importar'>(false);
-  const [baseEnunciados, setBaseEnunciados] = useState<BaseEnunciados | null>(null);
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -192,7 +188,6 @@ export default function App() {
   useEffect(() => {
     if (!usuario) return;
     nuvem.base.listar().then(setBaseCustom).catch(sessaoExpirada);
-    nuvem.enunciados.obter().then(setBaseEnunciados).catch(sessaoExpirada);
     buscarInstrucoesPadrao().then(setInstrucoesPadrao).catch(() => {});
   }, [usuario]);
 
@@ -213,7 +208,6 @@ export default function App() {
 
   const adotarCaso = (c: Caso, trocarAba = true) => {
     setConsultaAberta(false);
-    setEnunciadosAbertos(false);
     setAnalysisResult(c.dados);
     baselineRef.current = JSON.stringify(c.dados);
     statusGravadoRef.current = c.status;
@@ -395,7 +389,6 @@ export default function App() {
 
   const abrirResultado = (data: RegistroDados) => {
     setConsultaAberta(false);
-    setEnunciadosAbertos(false);
     setAnalysisResult(data);
     setRegistro(null);
     setSalvamento({ estado: data.meta?.provedor === 'exemplo' ? 'exemplo' : 'novo' });
@@ -571,46 +564,6 @@ export default function App() {
     setExames((l) => l.filter((x) => x.id !== e.id));
   };
 
-  /**
-   * Vincula (ou desvincula) um enunciado a um capítulo: fica no registro do exame e, com o número do processo, a
-   * decisão entra na base de enunciados (origem "sistema"), ligada ao enunciado e ao grupo dele.
-   */
-  const vincularEnunciado = async ({ enunciado, recurso_id, capitulo_id }: { enunciado: Enunciado; recurso_id: string; capitulo_id: string }, vincular: boolean) => {
-    const atual = analysisResult && ehAgente(analysisResult) ? analysisResult : null;
-    if (!atual) return;
-    const outros = (atual.enunciadosVinculados ?? []).filter((v) => !(v.enunciado_id === enunciado.id && v.recurso_id === recurso_id && v.capitulo_id === capitulo_id));
-    const vinculos = vincular ? [...outros, { enunciado_id: enunciado.id, recurso_id, capitulo_id, por: usuario?.nome ?? 'Assessor', em: new Date().toISOString() }] : outros;
-    updateAgente((r) => ({ ...r, enunciadosVinculados: vinculos }));
-    const numero = numeroDe(atual).trim();
-    if (!numero || !baseEnunciados || atual.meta.provedor === 'exemplo') return; // o caso de exemplo não entra na base
-    const id = `SIS-${numero.replace(/\D/g, '').slice(0, 25) || 'x'}-${recurso_id}`.slice(0, 40).replace(/[^\w.-]/g, '_');
-    const doRecurso = [...new Set(vinculos.filter((v) => v.recurso_id === recurso_id).map((v) => v.enunciado_id))];
-    try {
-      if (!doRecurso.length) {
-        if (baseEnunciados.decisoes.some((d) => d.id === id && d.origem === 'sistema')) setBaseEnunciados(await nuvem.enunciados.excluir('decisoes', id));
-        return;
-      }
-      const rec = atual.analise.recursos.find((x) => x.id === recurso_id);
-      const prov = atual.consolidacao.recursos.find((x) => x.recurso_id === recurso_id)?.providencia;
-      const decisao: Decisao = {
-        id,
-        processo: numero.slice(0, 40),
-        data: new Date().toISOString().slice(0, 10),
-        tipo_recurso: rec?.tipo.startsWith('RESP') ? 'RESP' : 'RE',
-        resultado: prov ? ROTULO_PROVIDENCIA[prov] : null,
-        grupo_id: baseEnunciados.enunciados.find((e) => e.id === doRecurso[0])?.grupo_id ?? enunciado.grupo_id,
-        enunciados_ids: doRecurso.filter((x) => baseEnunciados.enunciados.some((e) => e.id === x)),
-        resumo: rec?.capitulos.map((c) => c.questao).join(' | ').slice(0, 3000) ?? null,
-        trecho: null,
-        arquivo: null,
-        origem: 'sistema',
-      };
-      setBaseEnunciados(await nuvem.enunciados.salvar('decisoes', decisao, id));
-    } catch (e) {
-      setErrorMessage('O vínculo ficou no registro, mas não foi possível atualizar a base de enunciados: ' + (e as Error).message);
-    }
-  };
-
   const updateResult = (fn: (r: AdmissibilityAnalysisResult) => AdmissibilityAnalysisResult) =>
     setAnalysisResult((prev) => (prev && !ehAgente(prev) ? fn(prev) : prev));
   const updateAgente = (fn: (r: ResultadoAgente) => ResultadoAgente) => setAnalysisResult((prev) => (prev && ehAgente(prev) ? fn(prev) : prev));
@@ -716,10 +669,9 @@ export default function App() {
     <div className="flex min-h-screen flex-col">
       <Header
         onOpenGuide={() => setIsGuideOpen(true)}
-        onOpenConsulta={() => (setEnunciadosAbertos(false), setConsultaAberta(true))}
-        onOpenEnunciados={() => (setConsultaAberta(false), setEnunciadosAbertos('ver'))}
+        onOpenConsulta={() => setConsultaAberta(true)}
         onOpenConfig={() => setConfigAberta(true)}
-        onHome={() => (setConsultaAberta(false), setEnunciadosAbertos(false))}
+        onHome={() => setConsultaAberta(false)}
         usuarioNome={usuario?.nome}
         onConta={() => setContaAberta(true)}
         onLogout={sair}
@@ -735,12 +687,10 @@ export default function App() {
           </div>
         )}
 
-        {!consultaAberta && !enunciadosAbertos && analysisResult && <AlertasSeguranca doSistema={securityWarnings} daIA={v1?.alertasManipulacao} />}
+        {!consultaAberta && analysisResult && <AlertasSeguranca doSistema={securityWarnings} daIA={v1?.alertasManipulacao} />}
 
         {consultaAberta ? (
           <ConsultaPrecedentes baseCustom={baseCustom} onBaseChange={handleBaseChange} onClose={() => setConsultaAberta(false)} />
-        ) : enunciadosAbertos ? (
-          <EnunciadosView base={baseEnunciados ?? { grupos: [], enunciados: [], decisoes: [], versao: 0 }} onBase={setBaseEnunciados} admin={usuario?.papel === 'admin'} onClose={() => setEnunciadosAbertos(false)} importarAoAbrir={enunciadosAbertos === 'importar'} />
         ) : !analysisResult ? (
           <>
           <FilaCopilotView exames={exames} semPermissao={semPermissao} onPermitir={permitirPasta} onAbrir={abrirExame} onRepetir={repetirExame} onRemover={removerDaFila} />
@@ -768,7 +718,6 @@ export default function App() {
             podeExcluir={(c) => usuario?.papel === 'admin' || c.criadoPor.id === usuario?.id}
             motor={{ nome: descreverPapeis(), pronto: temChave && (!usaCopilot || Boolean(pastaCopilot)), pesquisa: papeis.analista === 'claude' || papeis.analista === 'copilot', estimativa: textoEstimativa }}
             onConfigurar={() => setConfigAberta(true)}
-            enunciados={{ total: baseEnunciados?.enunciados.length ?? 0, onAbrir: () => setEnunciadosAbertos('ver'), onImportar: () => setEnunciadosAbertos('importar') }}
           />
           </>
         ) : (
@@ -799,9 +748,6 @@ export default function App() {
                 onExportarPdf={() => setIsPdfModalOpen(true)}
                 onWord={() => baixarTextoWord(semMarcadores(agente.minutaEditada ?? agente.consolidacao.minuta), numeroDe(agente), agente.analise.minuta.ementa)}
                 onNovoExame={handleReset}
-                baseEnunciados={baseEnunciados}
-                onVincularEnunciado={vincularEnunciado}
-                onAbrirEnunciados={() => setEnunciadosAbertos('ver')}
               />
             ) : (
               <>

@@ -148,13 +148,6 @@ extensão (1.4.0+), que recebe os pedidos por mensagem (`extensao-chrome/pasta.j
 valem como o analista as registrou, salvo as descartadas pelas checagens por código (domínio não oficial, sem URL,
 regras estruturais), e o resultado traz um destaque pedindo a conferência das fontes antes da assinatura.
 
-## Enunciados da 1ª VP
-
-Grupos, enunciados e decisões da Vice-Presidência, importados de um arquivo JSON (com validação das relações) e
-editáveis no sistema (`shared/enunciados.ts`, `server/enunciados.ts`, botão **Enunciados**). Em cada exame, o quadro
-"Enunciados da 1ª VP" sugere, por capítulo, o enunciado aplicável, e o assessor confirma com "Aplica-se". Formato do
-arquivo e o pedido a fazer à IA: [docs/enunciados.md](docs/enunciados.md).
-
 ## Verificação de precedentes
 
 `shared/precedentes.ts` extrai súmulas, súmulas vinculantes, temas e números de acórdãos da minuta, do checklist e do diagnóstico, e classifica:

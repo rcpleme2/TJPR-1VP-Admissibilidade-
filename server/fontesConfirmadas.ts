@@ -56,8 +56,15 @@ export async function registrarFontesConfirmadas(afs: Afirmacao[]): Promise<void
   await store?.arquivos.gravar(ARQUIVO, Buffer.from(JSON.stringify(cache)), agora).catch(() => {});
 }
 
-export { referencias } from '../shared/enunciados';
-import { referencias } from '../shared/enunciados';
+/** Súmulas, temas e artigos citados num texto ("sumula 7", "tema 466", "art. 1.030"), para escolher as fontes relevantes. */
+export function referencias(texto: string): Set<string> {
+  const t = normalizar(texto);
+  const out = new Set<string>();
+  for (const m of t.matchAll(/sumula\s+(?:vinculante\s+)?(?:n[º°o.]?\s*)?(\d+)/g)) out.add(`sumula ${m[1]}`);
+  for (const m of t.matchAll(/tema\s+(?:repetitivo\s+)?(?:n[º°o.]?\s*)?(\d[\d.]*)/g)) out.add(`tema ${m[1].replace(/\./g, '')}`);
+  for (const m of t.matchAll(/\bart(?:igo)?s?\.?\s*(\d[\d.]*)/g)) out.add(`art ${m[1].replace(/\./g, '')}`);
+  return out;
+}
 
 /** Fontes confirmadas que tratam do que aparece nos autos (e as do art. 1.030 do CPC, presentes em toda decisão). */
 export function fontesRelevantes(todas: FonteConfirmada[], textoAutos: string, limite = 40): FonteConfirmada[] {

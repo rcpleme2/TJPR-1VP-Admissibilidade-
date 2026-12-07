@@ -238,11 +238,6 @@ export const ResultadoAgenteSchema = z.object({
   resolucoes: z.lazy(() => ResolucoesSchema).optional(),
   /** Minuta editada pelo assessor (substitui a consolidada na tela, no PDF e no Word). */
   minutaEditada: z.string().max(80_000).optional(),
-  /** Enunciados da 1ª VP que o assessor vinculou a capítulos deste exame (shared/enunciados.ts). */
-  enunciadosVinculados: z
-    .array(z.object({ enunciado_id: z.string().max(40), recurso_id: z.string().max(40), capitulo_id: z.string().max(40), por: z.string().max(120), em: z.string().max(40) }))
-    .max(100)
-    .optional(),
   /** Exame só com o analista, por escolha do usuário (sem verificador independente). */
   semVerificador: z.boolean().optional(),
   /** O motor pesquisou nas fontes oficiais (web) nesta análise? */

@@ -21,8 +21,6 @@ import {
 import { Abas, Botao, campoArea, Folha, Marca, TituloSecao, type Tom } from './ui';
 import { BaseTemasStj } from './BaseTemasStj';
 import { formatarUsd } from '../../shared/custos';
-import { EnunciadosAplicaveis } from './EnunciadosAplicaveis';
-import type { BaseEnunciados, Enunciado } from '../../shared/enunciados';
 
 type Aba = 'decisao' | 'checklist' | 'fontes';
 
@@ -35,9 +33,6 @@ interface Props {
   onExportarPdf: () => void;
   onWord: () => void;
   onNovoExame: () => void;
-  baseEnunciados?: BaseEnunciados | null;
-  onVincularEnunciado?: (v: { enunciado: Enunciado; recurso_id: string; capitulo_id: string }, vincular: boolean) => void;
-  onAbrirEnunciados?: () => void;
 }
 
 export const tomProvidencia = (p: Providencia): Tom =>
@@ -244,7 +239,7 @@ const Lista: React.FC<{ titulo: string; itens: string[]; tom?: Tom }> = ({ titul
     </div>
   ) : null;
 
-export const ResultadoAgenteView: React.FC<Props> = ({ dados, usuarioNome, onResolucoes, onMinuta, onExportarPdf, onWord, onNovoExame, baseEnunciados, onVincularEnunciado, onAbrirEnunciados }) => {
+export const ResultadoAgenteView: React.FC<Props> = ({ dados, usuarioNome, onResolucoes, onMinuta, onExportarPdf, onWord, onNovoExame }) => {
   const [aba, setAba] = useState<Aba>('decisao');
   const [editando, setEditando] = useState(false);
   const [copiado, setCopiado] = useState(false);
@@ -629,8 +624,6 @@ export const ResultadoAgenteView: React.FC<Props> = ({ dados, usuarioNome, onRes
               </ul>
             </Folha>
           )}
-
-          <EnunciadosAplicaveis dados={dados} base={baseEnunciados ?? null} onVincular={onVincularEnunciado} onAbrirBase={onAbrirEnunciados} />
 
           <Folha aria-labelledby="minuta-titulo" className="p-6 sm:p-8">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">

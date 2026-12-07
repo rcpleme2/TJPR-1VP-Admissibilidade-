@@ -26,8 +26,6 @@ interface DocumentUploadSectionProps {
   stageMessage: string;
   motor: { nome: string; pronto: boolean; pesquisa: boolean; estimativa?: string };
   onConfigurar: () => void;
-  /** Base de enunciados da 1ª VP: total cadastrado e atalhos para abrir e importar. */
-  enunciados?: { total: number; onAbrir: () => void; onImportar: () => void };
   canAnalyze: boolean;
   pendencias: string[];
   casos: CasoResumo[];
@@ -63,7 +61,6 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
   stageMessage,
   motor,
   onConfigurar,
-  enunciados,
   canAnalyze,
   pendencias,
   casos,
@@ -398,24 +395,6 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
               Abrir um caso de exemplo
             </button>
           </Folha>
-          {enunciados && (
-            <Folha className="mt-4 px-5 py-4">
-              <p className="text-sm font-medium text-tinta">Enunciados da 1ª VP</p>
-              <p className="mt-0.5 text-[13px] text-tinta-3">
-                {enunciados.total
-                  ? `${enunciados.total} enunciado(s) cadastrado(s). O exame indica o que se aplica a cada capítulo.`
-                  : 'Nenhum enunciado cadastrado. Importe o arquivo gerado a partir das decisões.'}
-              </p>
-              <div className="mt-2.5 flex flex-wrap gap-2">
-                <button type="button" onClick={enunciados.onImportar} className="text-[13px] font-medium text-toga underline-offset-2 hover:underline">
-                  Importar enunciados
-                </button>
-                <button type="button" onClick={enunciados.onAbrir} className="text-[13px] text-tinta-2 underline-offset-2 hover:text-tinta hover:underline">
-                  Ver e editar
-                </button>
-              </div>
-            </Folha>
-          )}
         </aside>
       </div>
 
