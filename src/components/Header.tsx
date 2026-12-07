@@ -51,7 +51,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenGuide, onOpenConsulta, onO
           <Search className="size-4" />
           <span className="hidden sm:inline">Súmulas</span>
         </button>
-        <button type="button" onClick={onOpenEnunciados} className={link} aria-label="Enunciados da 1ª VP">
+        <button type="button" onClick={onOpenEnunciados} className={link} aria-label="Enunciados da 1ª VP" title="Enunciados da 1ª VP: consultar, importar e editar">
           <Library className="size-4" />
           <span className="hidden sm:inline">Enunciados</span>
         </button>

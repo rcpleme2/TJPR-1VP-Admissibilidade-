@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, Copy, Download, FileQuestion, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
 import {
   EFEITOS_ENUNCIADO,
@@ -22,6 +22,8 @@ interface Props {
   onBase: (b: BaseEnunciados) => void;
   admin: boolean;
   onClose: () => void;
+  /** Abre já o seletor de arquivo (atalho "Importar enunciados" da tela inicial). */
+  importarAoAbrir?: boolean;
 }
 
 type Aba = 'enunciados' | 'grupos' | 'decisoes';
@@ -45,7 +47,7 @@ const separar = (t: string) =>
     .map((x) => x.trim())
     .filter(Boolean);
 
-export const EnunciadosView: React.FC<Props> = ({ base, onBase, admin, onClose }) => {
+export const EnunciadosView: React.FC<Props> = ({ base, onBase, admin, onClose, importarAoAbrir }) => {
   const [aba, setAba] = useState<Aba>('enunciados');
   const [q, setQ] = useState('');
   const [grupo, setGrupo] = useState('');
@@ -56,6 +58,10 @@ export const EnunciadosView: React.FC<Props> = ({ base, onBase, admin, onClose }
   const [importacao, setImportacao] = useState<{ nome: string; dados: unknown; rel: RelatorioImportacao; modo: 'mesclar' | 'substituir'; enviando?: boolean; erroServidor?: string } | null>(null);
   const [ajudaAberta, setAjudaAberta] = useState(false);
   const arquivo = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (importarAoAbrir) arquivo.current?.click();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const nomeGrupo = useMemo(() => new Map(base.grupos.map((g) => [g.id, g.nome])), [base.grupos]);
   const decisoesPorEnunciado = useMemo(() => {

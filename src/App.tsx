@@ -65,7 +65,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<Aba>('dashboard');
   const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [consultaAberta, setConsultaAberta] = useState(false);
-  const [enunciadosAbertos, setEnunciadosAbertos] = useState(false);
+  const [enunciadosAbertos, setEnunciadosAbertos] = useState<false | 'ver' | 'importar'>(false);
   const [baseEnunciados, setBaseEnunciados] = useState<BaseEnunciados | null>(null);
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -717,7 +717,7 @@ export default function App() {
       <Header
         onOpenGuide={() => setIsGuideOpen(true)}
         onOpenConsulta={() => (setEnunciadosAbertos(false), setConsultaAberta(true))}
-        onOpenEnunciados={() => (setConsultaAberta(false), setEnunciadosAbertos(true))}
+        onOpenEnunciados={() => (setConsultaAberta(false), setEnunciadosAbertos('ver'))}
         onOpenConfig={() => setConfigAberta(true)}
         onHome={() => (setConsultaAberta(false), setEnunciadosAbertos(false))}
         usuarioNome={usuario?.nome}
@@ -740,7 +740,7 @@ export default function App() {
         {consultaAberta ? (
           <ConsultaPrecedentes baseCustom={baseCustom} onBaseChange={handleBaseChange} onClose={() => setConsultaAberta(false)} />
         ) : enunciadosAbertos ? (
-          <EnunciadosView base={baseEnunciados ?? { grupos: [], enunciados: [], decisoes: [], versao: 0 }} onBase={setBaseEnunciados} admin={usuario?.papel === 'admin'} onClose={() => setEnunciadosAbertos(false)} />
+          <EnunciadosView base={baseEnunciados ?? { grupos: [], enunciados: [], decisoes: [], versao: 0 }} onBase={setBaseEnunciados} admin={usuario?.papel === 'admin'} onClose={() => setEnunciadosAbertos(false)} importarAoAbrir={enunciadosAbertos === 'importar'} />
         ) : !analysisResult ? (
           <>
           <FilaCopilotView exames={exames} semPermissao={semPermissao} onPermitir={permitirPasta} onAbrir={abrirExame} onRepetir={repetirExame} onRemover={removerDaFila} />
@@ -768,6 +768,7 @@ export default function App() {
             podeExcluir={(c) => usuario?.papel === 'admin' || c.criadoPor.id === usuario?.id}
             motor={{ nome: descreverPapeis(), pronto: temChave && (!usaCopilot || Boolean(pastaCopilot)), pesquisa: papeis.analista === 'claude' || papeis.analista === 'copilot', estimativa: textoEstimativa }}
             onConfigurar={() => setConfigAberta(true)}
+            enunciados={{ total: baseEnunciados?.enunciados.length ?? 0, onAbrir: () => setEnunciadosAbertos('ver'), onImportar: () => setEnunciadosAbertos('importar') }}
           />
           </>
         ) : (
@@ -800,7 +801,7 @@ export default function App() {
                 onNovoExame={handleReset}
                 baseEnunciados={baseEnunciados}
                 onVincularEnunciado={vincularEnunciado}
-                onAbrirEnunciados={() => setEnunciadosAbertos(true)}
+                onAbrirEnunciados={() => setEnunciadosAbertos('ver')}
               />
             ) : (
               <>
