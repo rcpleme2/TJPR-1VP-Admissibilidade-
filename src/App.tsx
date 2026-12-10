@@ -839,6 +839,13 @@ export default function App() {
       {contaAberta && <ContaModal usuario={usuario} onClose={() => setContaAberta(false)} />}
       {histAberto && registro && <HistoricoModal casoId={registro.id} versaoAtual={registro.versao} onClose={() => setHistAberto(false)} onRestaurar={restaurarVersao} />}
 
+      <footer className="border-t-[3px] border-ouro bg-toga-escuro text-[13px] text-[#D3E2E6]">
+        <div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-x-6 gap-y-1 px-4 py-4 sm:px-8">
+          <span>Tribunal de Justiça do Estado do Paraná, 1ª Vice-Presidência</span>
+          <span>Rascunho gerado com IA: confira os autos antes de usar.</span>
+        </div>
+      </footer>
+
       <TechnicalGuideModal isOpen={isGuideOpen} onClose={() => setIsGuideOpen(false)} />
 
       {analysisResult && <PDFExportModal isOpen={isPdfModalOpen} onClose={() => setIsPdfModalOpen(false)} data={analysisResult} responsavel={usuario?.nome} />}

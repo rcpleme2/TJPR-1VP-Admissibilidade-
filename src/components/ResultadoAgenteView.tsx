@@ -134,22 +134,121 @@ const ComNota: React.FC<{ rotulo: string; variante?: 'primario' | 'secundario' |
 
 const quando = (em: string) => new Date(em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
-const Situacao: React.FC<{ dados: ResultadoAgente }> = ({ dados }) => {
-  const s = dados.consolidacao.situacao;
-  const cor = s === 'PRONTO_PARA_REVISAO' ? 'border-ok/30 bg-ok-fundo text-ok' : s === 'REVISAO_COM_DESTAQUES' ? 'border-atencao/30 bg-atencao-fundo text-atencao' : 'border-obice/30 bg-obice-fundo text-obice';
-  const Icone = s === 'PRONTO_PARA_REVISAO' ? CheckCircle2 : s === 'REVISAO_COM_DESTAQUES' ? AlertTriangle : XCircle;
-  const n = dados.consolidacao.destaques.filter((d) => !d.resolvido).length;
+const BARRA_TOM: Record<Tom, string> = { ok: 'bg-ok-barra', atencao: 'bg-atencao-barra', obice: 'bg-obice-barra', neutro: 'bg-neutro-barra' };
+const SELO_SITUACAO = {
+  PRONTO_PARA_REVISAO: { tom: 'ok' as Tom, icone: CheckCircle2 },
+  REVISAO_COM_DESTAQUES: { tom: 'atencao' as Tom, icone: AlertTriangle },
+  BLOQUEADO: { tom: 'obice' as Tom, icone: XCircle },
+};
+const idCapitulo = (rid: string, cid: string) => `cap-${rid}-${cid}`.replace(/[^\w-]/g, '_');
+const irPara = (id: string) => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  el.classList.remove('destaque-alvo');
+  void el.offsetWidth;
+  el.classList.add('destaque-alvo');
+};
+
+/** Topo do exame: a proposta final de cada recurso e a trilha dos capítulos (cada trecho leva ao capítulo). */
+const Veredito: React.FC<{ dados: ResultadoAgente }> = ({ dados }) => {
+  const { analise, consolidacao } = dados;
+  const s = consolidacao.situacao;
+  const selo = SELO_SITUACAO[s];
+  const caps = analise.recursos.flatMap((r) => {
+    const c = consolidacao.recursos.find((x) => x.recurso_id === r.id);
+    return r.capitulos.map((cap) => ({ r, cap, res: c?.capitulos.find((x) => x.id === cap.id)?.resultado ?? cap.resultado }));
+  });
+  const varios = analise.recursos.length > 1;
   return (
-    <div className={`flex items-start gap-3 rounded-lg border px-4 py-3 ${cor}`}>
-      <Icone className="mt-0.5 size-5 shrink-0" />
-      <div className="text-sm">
-        <p className="font-semibold">{ROTULO_SITUACAO[s]}</p>
-        <p className="mt-0.5 text-[13px] text-tinta-2">
-          {n ? `${n} ${n === 1 ? 'inconsistência a resolver' : 'inconsistências a resolver'}.` : 'Nenhuma inconsistência aberta; a revisão humana continua obrigatória.'}{' '}
-          {dados.pesquisaWeb ? 'Fontes pesquisadas nos sites oficiais.' : 'Sem pesquisa nas fontes oficiais nesta análise (motor sem pesquisa): o que dependia delas ficou sem confirmação.'}
-        </p>
+    <section aria-label="Proposta" className="border border-linha bg-folha px-5 pb-4 pt-5 shadow-[0_1px_2px_rgba(35,52,59,0.05)] sm:px-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <p className="text-[13px] font-medium text-tinta-3">Proposta</p>
+          {analise.recursos.map((r) => {
+            const c = consolidacao.recursos.find((x) => x.recurso_id === r.id);
+            const prov = c?.providencia ?? r.providencia;
+            return (
+              <h2 key={r.id} className="text-[22px] font-semibold leading-tight tracking-[-0.01em] text-toga sm:text-[24px]">
+                <span className="font-medium text-tinta-2">{ROTULO_TIPO_RECURSO[r.tipo]}: </span>
+                {ROTULO_PROVIDENCIA[prov].toLowerCase()}
+                {varios && r.recorrente ? <span className="text-[15px] font-normal text-tinta-3">, {r.recorrente}</span> : null}
+              </h2>
+            );
+          })}
+        </div>
+        <Marca tom={selo.tom} icone={selo.icone}>
+          {ROTULO_SITUACAO[s]}
+        </Marca>
       </div>
-    </div>
+      {caps.length > 0 && (
+        <ol aria-label="Capítulos" className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-x-[3px] gap-y-3">
+          {caps.map(({ r, cap, res }) => {
+            const tom = TOM_CAPITULO[res];
+            return (
+              <li key={`${r.id}-${cap.id}`} className="min-w-0">
+                <button type="button" onClick={() => irPara(idCapitulo(r.id, cap.id))} className="group block w-full text-left" title={cap.questao}>
+                  <span aria-hidden className={`block h-1.5 transition-opacity group-hover:opacity-75 ${BARRA_TOM[tom]}`} />
+                  <span className="mt-1.5 block truncate pr-2 text-[13px] font-medium text-tinta">
+                    {cap.id}. {cap.questao}
+                  </span>
+                  <span className={`block text-[12px] ${COR_TOM[tom]}`}>{ROTULO_RESULTADO_CAPITULO[res]}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
+};
+
+/** Painel lateral: o andamento da revisão humana (inconsistências) e as saídas do exame. */
+const Revisao: React.FC<{ dados: ResultadoAgente; onWord: () => void; onExportarPdf: () => void }> = ({ dados, onWord, onExportarPdf }) => {
+  const d = dados.consolidacao.destaques;
+  const feitas = d.filter((x) => x.resolvido).length;
+  const abertas = d.filter((x) => !x.resolvido);
+  return (
+    <Folha as="div" className="p-5">
+      <h3 className="text-[16px] font-semibold text-tinta">Sua revisão</h3>
+      {d.length ? (
+        <>
+          <p className="num mt-2 text-sm text-tinta">
+            {feitas} de {d.length} {d.length === 1 ? 'inconsistência resolvida' : 'inconsistências resolvidas'}
+          </p>
+          <div className="mt-2 h-1.5 bg-sup2" aria-hidden>
+            <div className="h-full bg-ok-barra transition-[width] duration-300" style={{ width: `${(feitas / d.length) * 100}%` }} />
+          </div>
+          {abertas.length > 0 && (
+            <ul className="mt-3 divide-y divide-linha border-t border-linha">
+              {abertas.slice(0, 6).map((x) => (
+                <li key={x.chave}>
+                  <button type="button" onClick={() => irPara(`inc-${x.chave}`.replace(/[^\w-]/g, '_'))} className="flex w-full gap-2 py-2 text-left text-[13px] leading-snug text-tinta-2 hover:text-tinta">
+                    <AlertTriangle aria-hidden className="mt-0.5 size-3.5 shrink-0 text-atencao" />
+                    <span className="line-clamp-2">{x.texto}</span>
+                  </button>
+                </li>
+              ))}
+              {abertas.length > 6 && <li className="py-2 text-[13px] text-tinta-3">e mais {abertas.length - 6}</li>}
+            </ul>
+          )}
+        </>
+      ) : null}
+      <p className="mt-3 text-[13px] leading-snug text-tinta-3">
+        {abertas.length
+          ? 'Resolva as inconsistências e confira os capítulos. A revisão humana é obrigatória.'
+          : 'Nenhuma inconsistência aberta. Confira os capítulos e a minuta antes de usar.'}{' '}
+        {dados.pesquisaWeb ? 'Fontes pesquisadas nos sites oficiais.' : 'Sem pesquisa nas fontes oficiais nesta análise: o que dependia delas ficou sem confirmação.'}
+      </p>
+      <div className="mt-4 flex flex-col gap-2">
+        <Botao variante="primario" onClick={onWord}>
+          <FileDown className="size-4" /> Baixar minuta em Word
+        </Botao>
+        <Botao onClick={onExportarPdf}>
+          <Download className="size-4" /> Baixar relatório em PDF
+        </Botao>
+      </div>
+    </Folha>
   );
 };
 
@@ -173,7 +272,7 @@ const Custo: React.FC<{ dados: ResultadoAgente }> = ({ dados }) => {
   const tot = c.chamadas.reduce((t, x) => ({ e: t.e + x.entrada + x.cacheGravado, l: t.l + x.cacheLido, s: t.s + x.saida, b: t.b + x.buscas, p: t.p + x.paginas }), { e: 0, l: 0, s: 0, b: 0, p: 0 });
   const dur = c.segundos ? `${Math.floor(c.segundos / 60)} min ${c.segundos % 60} s` : null;
   return (
-    <div className="rounded-lg border border-linha bg-folha px-4 py-3 text-[13px]">
+    <div className="border border-linha bg-folha px-4 py-3 text-[13px]">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
         <p className="text-tinta-2">
           <span className="font-medium text-tinta">Custo efetivo: {c.totalUsd !== null ? formatarUsd(c.totalUsd) : 'sem preço cadastrado para o modelo'}</span>
@@ -312,10 +411,11 @@ export const ResultadoAgenteView: React.FC<Props> = ({ dados, usuarioNome, onRes
       </div>
 
       {aba === 'decisao' && (
-        <div className="space-y-8">
-          <Situacao dados={dados} />
-          <Custo dados={dados} />
+        <div className="space-y-7">
+          <Veredito dados={dados} />
 
+          <div className="grid gap-7 lg:grid-cols-12">
+          <div className="min-w-0 space-y-7 lg:col-span-8">
           {consolidacao.destaques.length > 0 && (
             <Folha aria-labelledby="inc-titulo" className="overflow-hidden">
               <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-linha px-6 py-4">
@@ -327,7 +427,7 @@ export const ResultadoAgenteView: React.FC<Props> = ({ dados, usuarioNome, onRes
               {abertas.length > 0 && (
                 <ul className="divide-y divide-linha">
                   {abertas.map((d) => (
-                    <li key={d.chave} className="space-y-2 px-6 py-3.5">
+                    <li key={d.chave} id={`inc-${d.chave}`.replace(/[^\w-]/g, '_')} className="scroll-mt-24 space-y-2 px-6 py-3.5">
                       <p className="text-sm leading-snug text-tinta">{d.texto}</p>
                       {!exemplo && (
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -532,7 +632,7 @@ export const ResultadoAgenteView: React.FC<Props> = ({ dados, usuarioNome, onRes
                     const cc = c?.capitulos.find((x) => x.id === cap.id);
                     const resCap = cc?.resultado ?? cap.resultado;
                     return (
-                      <li key={cap.id} className="grid gap-x-6 gap-y-2 px-6 py-4 md:grid-cols-[minmax(0,1fr)_13rem]">
+                      <li key={cap.id} id={idCapitulo(r.id, cap.id)} className="scroll-mt-24 grid gap-x-6 gap-y-2 px-6 py-4 md:grid-cols-[minmax(0,1fr)_13rem]">
                         <div className="min-w-0">
                           <p className="text-[12px] text-tinta-3">
                             {cap.id}
@@ -625,6 +725,13 @@ export const ResultadoAgenteView: React.FC<Props> = ({ dados, usuarioNome, onRes
             </Folha>
           )}
 
+          </div>
+          <aside className="space-y-4 self-start lg:sticky lg:top-20 lg:col-span-4">
+            <Revisao dados={dados} onWord={onWord} onExportarPdf={onExportarPdf} />
+            <Custo dados={dados} />
+          </aside>
+          </div>
+
           <Folha aria-labelledby="minuta-titulo" className="p-6 sm:p-8">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div>
@@ -652,11 +759,11 @@ export const ResultadoAgenteView: React.FC<Props> = ({ dados, usuarioNome, onRes
                 </Botao>
               </div>
             </div>
-            {analise.minuta.ementa && <p className="mt-5 max-w-[46rem] border-l-2 border-toga/40 pl-4 font-serif text-[15px] italic leading-relaxed text-tinta-2">{analise.minuta.ementa}</p>}
+            {analise.minuta.ementa && <p className="mt-5 max-w-[46rem] border-l-2 border-acento bg-bege px-4 py-3 text-[14px] leading-relaxed text-tinta-2">{analise.minuta.ementa}</p>}
             {editando ? (
               <textarea aria-label="Texto da minuta" value={minuta} rows={24} onChange={(e) => onMinuta(e.target.value)} className={`${campoArea} mt-5 font-serif text-[15px] leading-[1.7]`} />
             ) : (
-              <div className="mt-5 max-w-[46rem] whitespace-pre-line text-justify font-serif text-[16px] leading-[1.75] text-tinta [hyphens:auto]">{renderMinuta(minuta, dados, abrirFonte)}</div>
+              <div className="mt-5 max-w-[46rem] whitespace-pre-line text-justify text-[15px] leading-[1.7] text-tinta [hyphens:auto]">{renderMinuta(minuta, dados, abrirFonte)}</div>
             )}
           </Folha>
 
