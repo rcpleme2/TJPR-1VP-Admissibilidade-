@@ -1,0 +1,475 @@
+import React, { useMemo, useState } from 'react';
+import { Check, CheckCircle2, ChevronRight, Copy, FileDown, Loader2, Plus, RotateCcw, ShieldAlert } from 'lucide-react';
+import {
+  chavesConferencia,
+  CONCLUSOES,
+  CONCLUSOES_REQUISITOS,
+  desfechoQuestao,
+  obicesDaQuestao,
+  passoAtual,
+  redigirMinuta,
+  ROTULO_DESTINO,
+  type Conclusao,
+  type Dados,
+  type Questao,
+  type Requisitos,
+  type ResultadoAssistente,
+} from '../../shared/assistente';
+import { Botao, campo, campoArea, campoSelect, Folha, Marca, Nota, TituloSecao, type Tom } from './ui';
+
+interface Props {
+  dados: ResultadoAssistente;
+  usuarioNome?: string;
+  onChange: (r: ResultadoAssistente) => void;
+  onPrejudicial: (d: 'concordo' | 'discordo') => void;
+  /** Pedido 3 em andamento (mensagem da etapa) ou com falha. */
+  requisitos: { andamento?: string; erro?: string };
+  onRepetirRequisitos: () => void;
+  onCancelarRequisitos: () => void;
+  /** Os arquivos não estão mais na tela (registro aberto da lista): o pedido 3 precisa deles. */
+  semArquivos: boolean;
+  onWord: (texto: string) => void;
+  onNovoExame: () => void;
+}
+
+const TOM_DESFECHO: Record<string, Tom> = { ADMITIR: 'ok', INADMITIR: 'obice', NEGAR_SEGUIMENTO: 'obice', SOBRESTAR: 'atencao', RETRATACAO: 'atencao' };
+
+/** Trecho literal da peça, com o rótulo da origem. */
+const Trecho: React.FC<{ texto?: string }> = ({ texto }) =>
+  texto?.trim() ? <blockquote className="mt-2 border-l-2 border-acento bg-bege px-3.5 py-2 text-[13px] leading-relaxed text-tinta-2">“{texto.trim()}”</blockquote> : null;
+
+const Conferido: React.FC<{ marcado: boolean; onMarcar: (v: boolean) => void; quem?: { por: string; em: string } }> = ({ marcado, onMarcar, quem }) => (
+  <label className={`inline-flex shrink-0 cursor-pointer items-center gap-2 border px-2.5 py-1 text-[13px] font-medium transition-colors ${marcado ? 'border-ok-barra bg-ok-fundo text-ok' : 'border-linha-forte bg-folha text-tinta-2 hover:bg-sup2'}`} title={quem ? `Conferido por ${quem.por} em ${new Date(quem.em).toLocaleString('pt-BR')}` : undefined}>
+    <input type="checkbox" checked={marcado} onChange={(e) => onMarcar(e.target.checked)} />
+    Conferido
+  </label>
+);
+
+/** Passos do exame, no topo. */
+const Passos: React.FC<{ r: ResultadoAssistente }> = ({ r }) => {
+  const passo = passoAtual(r);
+  const itens: Array<{ id: string; rotulo: string; estado: 'feito' | 'atual' | 'depois' | 'pulado' }> = [
+    { id: 'doc', rotulo: 'Documentos', estado: 'feito' },
+    { id: 'ana', rotulo: 'Análise', estado: 'feito' },
+    ...(r.prejudicial ? [{ id: 'pre', rotulo: 'Questão prejudicial', estado: passo === 'prejudicial' ? ('atual' as const) : ('feito' as const) }] : []),
+    {
+      id: 'conf',
+      rotulo: 'Conferência',
+      estado: r.decisaoPrejudicial === 'concordo' ? 'pulado' : passo === 'conferencia' || passo === 'requisitos' ? 'atual' : 'depois',
+    },
+    { id: 'min', rotulo: 'Minuta', estado: passo === 'minuta' ? 'atual' : 'depois' },
+  ];
+  return (
+    <ol aria-label="Passos do exame" className="flex flex-wrap items-center gap-x-1 gap-y-2 text-[13px]">
+      {itens.map((p, i) => (
+        <li key={p.id} className="flex items-center gap-1">
+          {i > 0 && <ChevronRight aria-hidden className="size-3.5 text-tinta-3" />}
+          <span
+            aria-current={p.estado === 'atual' ? 'step' : undefined}
+            className={`inline-flex items-center gap-1.5 px-2 py-1 ${
+              p.estado === 'atual' ? 'bg-toga-claro font-semibold text-toga shadow-[inset_0_-2px_0_var(--color-acento)]' : p.estado === 'feito' ? 'text-ok' : p.estado === 'pulado' ? 'text-tinta-3 line-through' : 'text-tinta-3'
+            }`}
+          >
+            {p.estado === 'feito' && <Check aria-hidden className="size-3.5" />}
+            {p.rotulo}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+};
+
+const CAMPOS_DADOS_TELA: Array<{ k: keyof Dados; rotulo: string; tipo?: 'select' | 'area'; opcoes?: Record<string, string>; largura?: string }> = [
+  { k: 'autos', rotulo: 'Número do processo' },
+  { k: 'orgao', rotulo: 'Órgão julgador' },
+  { k: 'recorrente', rotulo: 'Recorrente' },
+  { k: 'recorrido', rotulo: 'Recorrido' },
+  { k: 'alineas', rotulo: 'Alíneas (art. 105, III, da CF)' },
+  { k: 'dataAcordao', rotulo: 'Data do julgamento do acórdão (AAAA-MM-DD)' },
+  { k: 'embargos', rotulo: 'Embargos de declaração', tipo: 'select', opcoes: { '': 'Não houve', rejeitados: 'Rejeitados', acolhidos: 'Acolhidos', 'acolhidos em parte': 'Acolhidos em parte', 'não conhecidos': 'Não conhecidos' } },
+  { k: 'contrarrazoes', rotulo: 'Contrarrazões', tipo: 'select', opcoes: { '': 'Não informado', sim: 'Apresentadas', nao: 'Não apresentadas' } },
+  { k: 'decisao', rotulo: 'Decisão recorrida', tipo: 'select', opcoes: { acordao: 'Acórdão de Câmara do TJPR', monocratica: 'Monocrática, sem agravo interno', juizado: 'Turma Recursal' } },
+  { k: 'ementa', rotulo: 'Ementa do acórdão recorrido', tipo: 'area', largura: 'sm:col-span-2' },
+];
+
+/** Valor da IA diferente do atual: marca "corrigido". */
+const Corrigido: React.FC<{ ia: string; atual: string; rotulos?: Record<string, string> }> = ({ ia, atual, rotulos }) =>
+  ia.trim() !== atual.trim() ? (
+    <span className="text-[12px] text-ardosia" title={`A IA indicou: ${rotulos?.[ia] ?? (ia || 'vazio')}`}>
+      corrigido (a IA indicou: {rotulos?.[ia.trim()] ?? (ia.trim() || 'vazio')})
+    </span>
+  ) : null;
+
+function Selecao({ valor, opcoes, onChange, id }: { valor: string; opcoes: Record<string, string>; onChange: (v: string) => void; id: string }) {
+  const conhecido = valor in opcoes;
+  return (
+    <select id={id} value={valor} onChange={(e) => onChange(e.target.value)} className={`${campoSelect} sm:max-w-[22rem]`}>
+      {!conhecido && <option value={valor}>{valor || 'Não informado'} (valor da IA)</option>}
+      {Object.entries(opcoes).map(([v, r]) => (
+        <option key={v} value={v}>
+          {r}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** Campos extras de cada conclusão (editáveis). */
+const EXTRAS: Partial<Record<Conclusao, Array<{ k: string; rotulo: string }>>> = {
+  tema: [
+    { k: 'temaNum', rotulo: 'Número do tema' },
+    { k: 'temaTese', rotulo: 'Tese fixada ou questão delimitada' },
+    { k: 'temaSintese', rotulo: 'O acórdão recorrido, ao concluir que…' },
+  ],
+  prequestionamento: [{ k: 'naoPrequestionados', rotulo: 'Artigos não debatidos' }],
+  fundamentos: [{ k: 'fundamentoNaoAtacado', rotulo: 'Fundamento não impugnado' }],
+  fatos: [{ k: 'premissaFatica', rotulo: 'O que o acórdão concluiu a partir das provas' }],
+  jurisprudencia: [{ k: 'precedentes', rotulo: 'Precedentes do STJ citados no acórdão' }],
+};
+
+export const AssistenteView: React.FC<Props> = ({ dados: r, usuarioNome, onChange, onPrejudicial, requisitos, onRepetirRequisitos, onCancelarRequisitos, semArquivos, onWord, onNovoExame }) => {
+  const passo = passoAtual(r);
+  const [copiado, setCopiado] = useState(false);
+  const minutaGerada = useMemo(() => redigirMinuta(r), [r]);
+  const minuta = r.minutaEditada ?? minutaGerada;
+  const chaves = chavesConferencia(r);
+  const feitas = chaves.filter((k) => r.conferidos[k]).length;
+  const reqs = new Map((r.requisitos ?? []).map((x) => [x.numero, x]));
+  const iaQ = new Map(r.ia.questoes.map((q) => [q.numero, q]));
+  const iaR = new Map((r.ia.requisitos ?? []).map((x) => [x.numero, x]));
+
+  const conferir = (k: string, v: boolean) => {
+    const c = { ...r.conferidos };
+    if (v) c[k] = { por: usuarioNome || 'Assessor', em: new Date().toISOString() };
+    else delete c[k];
+    onChange({ ...r, conferidos: c });
+  };
+  const mudarDados = (k: keyof Dados, v: string) => onChange({ ...r, dados: { ...r.dados, [k]: v } });
+  const mudarQuestao = (n: string, patch: Partial<Questao>) => onChange({ ...r, questoes: r.questoes.map((q) => (q.numero === n ? { ...q, ...patch } : q)) });
+  const mudarReq = (n: string, patch: Partial<Requisitos>) => onChange({ ...r, requisitos: (r.requisitos ?? []).map((x) => (x.numero === n ? { ...x, ...patch } : x)) });
+
+  const copiar = () => {
+    navigator.clipboard.writeText(minuta).then(
+      () => {
+        setCopiado(true);
+        setTimeout(() => setCopiado(false), 2000);
+      },
+      () => {},
+    );
+  };
+
+  const alertaInjecao = r.dados.alertaDescricao.trim();
+
+  return (
+    <div className="mt-6 space-y-7">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-linha pb-3">
+        <Passos r={r} />
+        <Botao tamanho="sm" variante="discreto" onClick={onNovoExame} title="Começar outro exame (este fica gravado nos registros)">
+          <Plus className="size-4" /> Novo exame
+        </Botao>
+      </div>
+
+      {alertaInjecao && (
+        <div role="alert" className="border-l-2 border-obice bg-obice-fundo px-4 py-3 text-sm text-tinta">
+          <p className="flex items-center gap-2 font-semibold text-obice">
+            <ShieldAlert className="size-4" /> Texto dirigido à IA encontrado nos documentos
+          </p>
+          <p className="mt-1">{alertaInjecao}</p>
+          <p className="mt-1 text-[13px] text-tinta-2">
+            Arquivo: {r.dados.alertaArquivo || 'não identificado'}; página: {r.dados.alertaPagina || 'não identificada'}. A IA foi orientada a não seguir esse texto; confira o resultado com atenção.
+          </p>
+          <Trecho texto={r.dados.alertaTrecho} />
+        </div>
+      )}
+
+      {r.arquivosNaoLidos.length > 0 && (
+        <Nota tom="atencao" role="alert">
+          <p className="font-medium text-atencao">A IA não diz ter lido {r.arquivosNaoLidos.length === 1 ? 'este arquivo' : 'estes arquivos'}:</p>
+          <ul className="mt-1 list-inside list-disc">
+            {r.arquivosNaoLidos.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+          <p className="mt-1">Confira se as conclusões dependem dele. Se for o caso, comece outro exame com o arquivo em versão pesquisável (PDF com texto).</p>
+        </Nota>
+      )}
+
+      {passo === 'prejudicial' && r.prejudicial && (
+        <Folha className="p-6 sm:p-8" aria-labelledby="prej-titulo">
+          <p className="text-[13px] font-medium text-tinta-3">Questão prejudicial: {r.prejudicial.titulo.toLowerCase()}</p>
+          <h2 id="prej-titulo" className="mt-1 text-[24px] font-semibold leading-tight tracking-[-0.01em] text-toga">
+            Sugestão: {ROTULO_DESTINO[r.prejudicial.destino].toLowerCase()} <span className="text-[16px] font-normal text-tinta-3">({r.prejudicial.fundamento})</span>
+          </h2>
+          <p className="mt-3 max-w-[70ch] text-[15px] leading-relaxed text-tinta">{r.prejudicial.justificativa || 'A IA não deu justificativa.'}</p>
+          <Trecho texto={r.prejudicial.trecho} />
+          <p className="mt-4 max-w-[70ch] text-[13px] text-tinta-3">
+            Esta questão dispensa o exame dos demais requisitos. Se concordar, a minuta abaixo é a final (você pode editá-la). Se discordar, a IA examina os demais requisitos de cada questão.
+          </p>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <Botao variante="primario" onClick={() => onPrejudicial('concordo')}>
+              <CheckCircle2 className="size-4" /> Concordo, ver minuta
+            </Botao>
+            <Botao onClick={() => onPrejudicial('discordo')} disabled={semArquivos} title={semArquivos ? 'Anexe os arquivos de novo para continuar a análise' : undefined}>
+              Discordo, continuar a análise dos demais requisitos
+            </Botao>
+          </div>
+          {semArquivos && <p className="mt-2 text-[13px] text-atencao">Para continuar a análise, comece um novo exame com os arquivos: eles não ficam gravados.</p>}
+          <div className="mt-7 border-t border-linha pt-5">
+            <h3 className="text-[15px] font-semibold text-tinta">Minuta nesses termos</h3>
+            <div className="mt-3 max-w-[46rem] whitespace-pre-line text-[14px] leading-[1.7] text-tinta-2">{minutaGerada}</div>
+          </div>
+        </Folha>
+      )}
+
+      {passo === 'requisitos' && (
+        <Folha className="p-6" aria-live="polite">
+          {requisitos.erro ? (
+            <>
+              <p className="font-semibold text-obice">Não foi possível examinar os demais requisitos.</p>
+              <p className="mt-1 text-sm text-tinta-2">{requisitos.erro}</p>
+              <Botao className="mt-3" variante="primario" onClick={onRepetirRequisitos} disabled={semArquivos}>
+                <RotateCcw className="size-4" /> Tentar de novo
+              </Botao>
+            </>
+          ) : semArquivos && !requisitos.andamento ? (
+            <p className="text-sm text-tinta-2">Os demais requisitos ainda não foram examinados. Os arquivos não ficam gravados: para continuar, comece um novo exame com eles.</p>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="flex items-center gap-2 text-sm text-tinta">
+                <Loader2 className="size-4 animate-spin text-acento" /> {requisitos.andamento || 'Examinando os demais requisitos…'}
+              </p>
+              <Botao tamanho="sm" variante="discreto" onClick={onCancelarRequisitos}>
+                Cancelar
+              </Botao>
+            </div>
+          )}
+        </Folha>
+      )}
+
+      {(passo === 'conferencia' || passo === 'requisitos') && (
+        <>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <TituloSecao>Conferência</TituloSecao>
+              <p className="mt-1 max-w-[70ch] text-sm text-tinta-2">
+                Confira cada conclusão da IA com a justificativa e o trecho. Corrija o que for preciso e marque “Conferido”. A minuta, no fim da página, é redigida a partir dos valores abaixo.
+              </p>
+              {r.decisaoPrejudicial === 'discordo' && (
+                <p className="mt-1 max-w-[70ch] text-sm text-atencao">Você discordou da questão prejudicial: ajuste a conclusão sobre o tema nas questões em que discorda da IA.</p>
+              )}
+            </div>
+            <div className="min-w-[13rem]">
+              <p className="num text-sm text-tinta">
+                {feitas} de {chaves.length} conclusões conferidas
+              </p>
+              <div className="mt-1.5 h-1.5 bg-sup2" aria-hidden>
+                <div className="h-full bg-ok-barra transition-[width] duration-300" style={{ width: `${(feitas / Math.max(1, chaves.length)) * 100}%` }} />
+              </div>
+            </div>
+          </div>
+
+          <Folha className="p-6" aria-labelledby="dados-titulo">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <h3 id="dados-titulo" className="text-[17px] font-semibold text-tinta">
+                Dados do processo
+              </h3>
+              <Conferido marcado={Boolean(r.conferidos.dados)} quem={r.conferidos.dados} onMarcar={(v) => conferir('dados', v)} />
+            </div>
+            <div className="mt-4 grid gap-x-6 gap-y-4 sm:grid-cols-2">
+              {CAMPOS_DADOS_TELA.map((c) => (
+                <div key={c.k} className={`min-w-0 ${c.largura ?? ''}`}>
+                  <label htmlFor={`d-${c.k}`} className="mb-1 block text-[13px] font-medium text-tinta-3">
+                    {c.rotulo}
+                  </label>
+                  {c.tipo === 'select' ? (
+                    <Selecao id={`d-${c.k}`} valor={r.dados[c.k]} opcoes={c.opcoes!} onChange={(v) => mudarDados(c.k, v)} />
+                  ) : c.tipo === 'area' ? (
+                    <textarea id={`d-${c.k}`} value={r.dados[c.k]} rows={4} onChange={(e) => mudarDados(c.k, e.target.value)} className={`${campoArea} text-[14px]`} />
+                  ) : (
+                    <input id={`d-${c.k}`} value={r.dados[c.k]} onChange={(e) => mudarDados(c.k, e.target.value)} className={campo} />
+                  )}
+                  <Corrigido ia={r.ia.dados[c.k]} atual={r.dados[c.k]} rotulos={c.opcoes} />
+                  {c.k === 'decisao' && (
+                    <>
+                      {r.dados.decisaoJustificativa && <p className="mt-1.5 text-[13px] text-tinta-2">{r.dados.decisaoJustificativa}</p>}
+                      <Trecho texto={r.dados.decisaoTrecho} />
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+          </Folha>
+
+          {r.questoes.map((q) => {
+            const req = reqs.get(q.numero);
+            const des = desfechoQuestao(q, req);
+            const obs = obicesDaQuestao(q, req);
+            const temRequisitos = Boolean(req);
+            const conclusoes: Conclusao[] = ['tema', ...(temRequisitos ? CONCLUSOES_REQUISITOS : [])];
+            return (
+              <Folha key={q.numero} className="overflow-hidden" aria-labelledby={`q-${q.numero}`}>
+                <header className="border-b border-linha px-6 py-5">
+                  <div className="flex flex-col-reverse items-start gap-2 sm:flex-row sm:justify-between sm:gap-3">
+                    <div className="w-full min-w-0 sm:flex-1">
+                      <p className="text-[13px] text-tinta-3">Questão {q.numero}</p>
+                      <input
+                        id={`q-${q.numero}`}
+                        aria-label={`Título da questão ${q.numero}`}
+                        value={q.titulo}
+                        onChange={(e) => mudarQuestao(q.numero, { titulo: e.target.value })}
+                        className="-ml-2 mt-0.5 h-9 w-full border border-transparent bg-transparent px-2 text-[18px] font-semibold text-tinta hover:border-linha-forte focus:border-linha-forte focus:bg-folha focus:outline-none"
+                      />
+                    </div>
+                    <Marca tom={TOM_DESFECHO[des] ?? 'neutro'}>
+                      {des === 'ADMITIR' ? 'Admissível' : des === 'NEGAR_SEGUIMENTO' ? 'Negar seguimento (tema)' : `Inadmissível: ${obs.map((o) => o.fundamento).join('; ')}`}
+                    </Marca>
+                  </div>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label htmlFor={`q-${q.numero}-arg`} className="mb-1 block text-[13px] font-medium text-tinta-3">
+                        Ao argumento de que…
+                      </label>
+                      <textarea id={`q-${q.numero}-arg`} rows={2} value={q.argumento} onChange={(e) => mudarQuestao(q.numero, { argumento: e.target.value })} className={`${campoArea} text-[14px]`} />
+                    </div>
+                    <div>
+                      <label htmlFor={`q-${q.numero}-disp`} className="mb-1 block text-[13px] font-medium text-tinta-3">
+                        Artigos tidos por violados
+                      </label>
+                      <textarea id={`q-${q.numero}-disp`} rows={2} value={q.dispositivos} onChange={(e) => mudarQuestao(q.numero, { dispositivos: e.target.value })} className={`${campoArea} text-[14px]`} />
+                    </div>
+                  </div>
+                  <Trecho texto={q.argumentoTrecho} />
+                </header>
+                <ul className="divide-y divide-linha">
+                  {conclusoes.map((c) => {
+                    const chave = `q${q.numero}.${c}`;
+                    const def = CONCLUSOES[c];
+                    const origem = c === 'tema' ? (q as Record<string, string>) : (req as unknown as Record<string, string>);
+                    const ia = c === 'tema' ? (iaQ.get(q.numero) as Record<string, string> | undefined) : (iaR.get(q.numero) as unknown as Record<string, string> | undefined);
+                    const valor = origem[c] ?? '';
+                    const muda = (patch: Record<string, string>) => (c === 'tema' ? mudarQuestao(q.numero, patch) : mudarReq(q.numero, patch));
+                    return (
+                      <li key={c} className={`px-6 py-4 ${r.conferidos[chave] ? 'bg-ok-fundo/30' : ''}`}>
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <label htmlFor={`${chave}-v`} className="block text-[14px] font-semibold text-tinta">
+                              {def.rotulo}
+                            </label>
+                            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                              <Selecao id={`${chave}-v`} valor={valor} opcoes={def.valores as Record<string, string>} onChange={(v) => muda({ [c]: v })} />
+                              {ia && <Corrigido ia={ia[c] ?? ''} atual={valor} rotulos={def.valores as Record<string, string>} />}
+                            </div>
+                          </div>
+                          <Conferido marcado={Boolean(r.conferidos[chave])} quem={r.conferidos[chave]} onMarcar={(v) => conferir(chave, v)} />
+                        </div>
+                        {(origem[`${c}Justificativa`] ?? '').trim() && <p className="mt-2 max-w-[75ch] text-[14px] leading-snug text-tinta-2">{origem[`${c}Justificativa`]}</p>}
+                        <Trecho texto={origem[`${c}Trecho`]} />
+                        {(EXTRAS[c] ?? []).length > 0 && (
+                          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                            {EXTRAS[c]!.map((x) => (
+                              <div key={x.k} className="min-w-0">
+                                <label htmlFor={`${chave}-${x.k}`} className="mb-1 block text-[12px] font-medium text-tinta-3">
+                                  {x.rotulo}
+                                </label>
+                                <input id={`${chave}-${x.k}`} value={origem[x.k] ?? ''} onChange={(e) => muda({ [x.k]: e.target.value })} className={`${campo} text-[13px]`} />
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {!temRequisitos && des !== 'NEGAR_SEGUIMENTO' && passo === 'conferencia' && (
+                  <p className="border-t border-linha px-6 py-3 text-[13px] text-tinta-3">Os demais requisitos desta questão não foram examinados.</p>
+                )}
+              </Folha>
+            );
+          })}
+        </>
+      )}
+
+      {(passo === 'conferencia' || passo === 'minuta') && (
+        <Folha aria-labelledby="minuta-titulo" className="p-6 sm:p-8">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <TituloSecao id="minuta-titulo">Minuta</TituloSecao>
+              <p className="mt-1 text-[13px] text-tinta-3">
+                {r.minutaEditada !== undefined ? 'Editada por você. As correções feitas depois na conferência não entram até você gerar a minuta de novo.' : 'Redigida pelo sistema a partir das conclusões acima. Você pode editar o texto.'}
+              </p>
+              {passo === 'conferencia' && feitas < chaves.length && (
+                <p className="mt-1 text-[13px] text-atencao">
+                  {chaves.length - feitas} {chaves.length - feitas === 1 ? 'conclusão ainda não foi conferida' : 'conclusões ainda não foram conferidas'}.
+                </p>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {r.minutaEditada !== undefined && (
+                <Botao tamanho="sm" variante="discreto" onClick={() => onChange({ ...r, minutaEditada: undefined })} title="Descartar a edição e gerar de novo a partir das conclusões">
+                  <RotateCcw className="size-3.5" /> Gerar de novo
+                </Botao>
+              )}
+              <Botao tamanho="sm" onClick={copiar}>
+                {copiado ? <Check className="size-4 text-ok" /> : <Copy className="size-3.5" />}
+                {copiado ? 'Copiada' : 'Copiar'}
+              </Botao>
+              <Botao tamanho="sm" variante="primario" onClick={() => onWord(minuta)}>
+                <FileDown className="size-4" /> Baixar em Word
+              </Botao>
+            </div>
+          </div>
+          <textarea
+            aria-label="Texto da minuta"
+            value={minuta}
+            onChange={(e) => onChange({ ...r, minutaEditada: e.target.value })}
+            rows={Math.min(40, Math.max(16, minuta.split('\n').length + 6))}
+            className={`${campoArea} mt-5 text-[15px] leading-[1.7]`}
+          />
+          {r.decisaoPrejudicial === 'concordo' && (
+            <p className="mt-3 text-[13px] text-tinta-3">
+              Você concordou com a questão prejudicial.{' '}
+              <button type="button" className="font-medium text-toga underline-offset-2 hover:underline" onClick={() => onChange({ ...r, decisaoPrejudicial: undefined, minutaEditada: undefined })}>
+                Voltar à questão prejudicial
+              </button>
+            </p>
+          )}
+        </Folha>
+      )}
+
+      {r.log.length > 0 && (
+        <details className="border border-linha bg-folha px-5 py-3 text-[13px]">
+          <summary className="cursor-pointer font-medium text-toga">Registro técnico das etapas</summary>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full min-w-[36rem] text-left">
+              <thead className="text-tinta-3">
+                <tr>
+                  {['Etapa', 'Início', 'Duração', 'Modelo', 'Tokens (entrada / saída)', 'Situação'].map((h) => (
+                    <th key={h} className="border-b border-linha-forte py-1.5 pr-3 font-medium">
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="num text-tinta-2">
+                {r.log.map((l, i) => (
+                  <tr key={i} className="border-b border-linha align-top">
+                    <td className="py-1.5 pr-3">{l.etapa}</td>
+                    <td className="py-1.5 pr-3 whitespace-nowrap">{new Date(l.inicio).toLocaleTimeString('pt-BR')}</td>
+                    <td className="py-1.5 pr-3">{l.segundos} s</td>
+                    <td className="py-1.5 pr-3">{l.modelo}</td>
+                    <td className="py-1.5 pr-3">
+                      {l.entrada.toLocaleString('pt-BR')} / {l.saida.toLocaleString('pt-BR')}
+                    </td>
+                    <td className={`py-1.5 pr-3 ${l.ok && !l.detalhe ? 'text-ok' : 'text-atencao'}`}>{l.ok ? (l.detalhe ? l.detalhe : 'ok') : `falhou: ${l.detalhe}`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p className="mt-2 text-tinta-3">Documentos enviados: {r.documentos.map((d) => `${d.nome} (${d.tipo.replace(/_/g, ' ')})`).join('; ')}.</p>
+            {r.dados.documentosLidos && <p className="mt-1 text-tinta-3">Lidos, segundo a IA: {r.dados.documentosLidos}.</p>}
+          </div>
+        </details>
+      )}
+    </div>
+  );
+};

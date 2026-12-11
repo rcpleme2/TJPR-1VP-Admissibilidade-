@@ -5,6 +5,18 @@ recalcula prazos em código, verifica as súmulas/temas citados e gera uma **min
 
 > A saída é rascunho de apoio. Toda minuta, data e citação deve ser conferida por humano antes de qualquer uso.
 
+## Assistente de admissibilidade do recurso especial (fluxo principal)
+
+A IA lê as peças e **sugere**; a pessoa só **valida**. O código decide a precedência, controla o fluxo e redige a minuta (`shared/assistente.ts`). Escopo: admitir, inadmitir, negar seguimento, sobrestar ou retratar (art. 1.030 do CPC); prazo, preparo, representação e relevância ficam fora.
+
+1. **Documentos** — recurso especial, contrarrazões, acórdão recorrido, acórdão dos embargos e outros (o tipo é sugerido pelo nome do arquivo e pode ser trocado); instruções específicas (até 1.500 caracteres) e "Ver e editar os prompts" (alterações ficam no navegador).
+2. **Análise** — pedido 1 (dados do processo) e pedido 2 (triagem das questões) saem ao mesmo tempo (`POST /api/assistente/inicio`), com registro técnico das etapas. O sistema compara os arquivos enviados com os que a IA diz ter lido e alerta se faltar algum.
+3. **Questão prejudicial** — precedência no código: monocrática sem agravo interno (Tema 1.423) → Turma Recursal (Súmula 203/STJ) → tema afetado (sobrestar) → tema contrário (retratação, art. 1.041, § 1º) → todas as questões conforme (negar seguimento). "Concordo" leva à minuta; "Discordo" segue para os demais requisitos.
+4. **Conferência** — pedido 3 (`POST /api/assistente/requisitos`) para as questões sem tema conforme; cada conclusão mostra justificativa e trecho, pode ser corrigida e marcada como conferida. Todos os óbices de cada questão entram na minuta.
+5. **Minuta** — redigida a partir das conclusões conferidas; editável, copiável e exportável em Word.
+
+O assistente usa a API (Claude, Gemini ou GPT); o Copilot não é usado neste fluxo. Registros antigos (formatos 1 e 2) continuam abrindo como antes.
+
 ## Agente de admissibilidade (especificação v2.0, 30/11/2026)
 
 O exame segue `server/agente/especificacao.md`, que é a fonte única dos prompts do **analista** e do **verificador** e do

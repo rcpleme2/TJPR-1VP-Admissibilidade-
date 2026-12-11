@@ -50,6 +50,9 @@ import { configurarFontesConfirmadas } from './fontesConfirmadas';
 import { buscarTemas, temaPorNumero } from '../shared/temasStj';
 import { especificacao } from './agente/especificacao';
 import { redigirSegredos } from './sanitize';
+import { examinarRequisitos, iniciarExame, PedidoAssistenteSchema } from './assistente';
+import { PROMPTS_PADRAO } from '../shared/assistente';
+import { exemploAssistente } from './exemploAssistente';
 
 dotenv.config();
 
@@ -146,8 +149,11 @@ export function createApp(store: Store) {
     res.json({ ok: true, em });
   });
 
-  // Caso de exemplo no formato do agente v2: as etapas 2 (código) e 4 (consolidação) rodam de verdade sobre ele.
-  app.get('/api/sample-case', autenticar, async (_req, res) => {
+  // Caso de exemplo do assistente (formato atual).
+  app.get('/api/sample-case', autenticar, (_req, res) => res.json({ data: exemploAssistente() }));
+
+  // Caso de exemplo no formato anterior (agente v2): as etapas 2 (código) e 4 (consolidação) rodam de verdade sobre ele.
+  app.get('/api/sample-case-v2', autenticar, async (_req, res) => {
     const caso = JSON.parse(readFileSync(path.resolve(__dirname, IS_PROD ? '../server/fixtures/caso-exemplo-v2.json' : 'fixtures/caso-exemplo-v2.json'), 'utf8'));
     const analise = AnaliseSchema.parse(caso.analise);
     const verificacao = VerificacaoSchema.parse(caso.verificacao);
@@ -337,6 +343,32 @@ export function createApp(store: Store) {
     if (r.ok) return res.json({ ok: true, dados: r.dados });
     res.json({ ok: false, erro: r.erro, correcao: p.data.pedidoOriginal ? pedidoCorrecao(p.data.etapa, p.data.id, p.data.tentativa, p.data.texto, r.erro, p.data.pedidoOriginal) : undefined });
   });
+
+  // --- Assistente (fluxo atual): pedidos 1 e 2 ao mesmo tempo; pedido 3 depois da prejudicial ---------------
+  app.post('/api/assistente/inicio', autenticar, limiter, async (req: Request, res: Response) => {
+    const p = PedidoAssistenteSchema.safeParse(req.body);
+    if (!p.success) return invalido(res, p.error);
+    const k = chaveDe(req, 'x-llm-api-key', p.data.provider);
+    if ('erro' in k) return res.status(400).json({ error: k.erro });
+    await emFluxo(req, res, { evento: 'assistente_inicio', provedor: p.data.provider, arquivos: p.data.files.length, chaveDoUsuario: k.doUsuario }, async (etapa, signal) => {
+      const r = await iniciarExame(p.data, k.chave, etapa, signal);
+      return { ...r };
+    });
+  });
+
+  app.post('/api/assistente/requisitos', autenticar, limiter, async (req: Request, res: Response) => {
+    const p = PedidoAssistenteSchema.safeParse(req.body);
+    if (!p.success) return invalido(res, p.error);
+    const k = chaveDe(req, 'x-llm-api-key', p.data.provider);
+    if ('erro' in k) return res.status(400).json({ error: k.erro });
+    await emFluxo(req, res, { evento: 'assistente_requisitos', provedor: p.data.provider, questoes: p.data.questoes?.length ?? 0, chaveDoUsuario: k.doUsuario }, async (etapa, signal) => {
+      const r = await examinarRequisitos(p.data, k.chave, etapa, signal);
+      return { ...r };
+    });
+  });
+
+  /** Prompts padrão do assistente (a tela permite ver e editar). */
+  app.get('/api/assistente/prompts', autenticar, (_req, res) => res.json({ prompts: PROMPTS_PADRAO }));
 
   /** Analista pela API (quando o verificador é o Copilot). */
   app.post('/api/agente/analista', autenticar, limiter, async (req: Request, res: Response) => {

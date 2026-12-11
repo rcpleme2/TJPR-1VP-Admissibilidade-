@@ -1,3 +1,4 @@
+import { MAX_INSTRUCOES_ASSISTENTE } from '../../shared/assistente';
 import React, { useEffect, useRef, useState } from 'react';
 import { Loader2, Plus, Search, Trash2 } from 'lucide-react';
 import { UploadedFileItem } from '../types/admissibility';
@@ -35,15 +36,17 @@ interface DocumentUploadSectionProps {
   onDeleteCaso: (c: CasoResumo) => void;
   podeExcluir: (c: CasoResumo) => boolean;
   onCancel: () => void;
+  /** Abre o modal de prompts do assistente. */
+  onPrompts?: () => void;
+  promptsAlterados?: number;
 }
 
 const PAPEIS = [
   { v: 'acordao' as const, r: 'Acórdão recorrido' },
   { v: 'acordao_embargos' as const, r: 'Acórdão (ED)' },
   { v: 'recurso_especial' as const, r: 'Recurso especial' },
-  { v: 'recurso_extraordinario' as const, r: 'Recurso extraord.' },
   { v: 'contrarrazoes' as const, r: 'Contrarrazões' },
-  { v: 'outro' as const, r: 'Outro documento' },
+  { v: 'outro' as const, r: 'Outros' },
 ];
 
 export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
@@ -70,6 +73,8 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
   onDeleteCaso,
   podeExcluir,
   onCancel,
+  onPrompts,
+  promptsAlterados = 0,
 }) => {
   const [dragActive, setDragActive] = useState(false);
 
@@ -226,8 +231,8 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
   const PECAS: Array<{ papel: UploadedFileItem['role']; titulo: string; dica: string; exigencia: 'obrigatória' | 'se houver' | 'opcional'; arquivos: UploadedFileItem[]; multiplo: boolean }> = [
     { papel: 'acordao', titulo: 'Acórdão recorrido', dica: 'O acórdão que julgou a apelação ou o agravo.', exigencia: 'obrigatória', arquivos: lista('acordao'), multiplo: false },
     { papel: 'acordao_embargos', titulo: 'Acórdão dos embargos de declaração', dica: 'Se houve embargos. Acórdão que acolhe ou rejeita embargos é reconhecido pelo texto.', exigencia: 'se houver', arquivos: lista('acordao_embargos'), multiplo: false },
-    { papel: 'recurso_especial', titulo: 'Recursos', dica: 'Especial e extraordinário, juntos ou separados; o tipo vem do nome do arquivo.', exigencia: 'obrigatória', arquivos: lista('recurso_especial', 'recurso_extraordinario'), multiplo: true },
-    { papel: 'contrarrazoes', titulo: 'Contrarrazões', dica: 'As preliminares de inadmissibilidade do recorrido são respondidas uma a uma.', exigencia: 'se houver', arquivos: lista('contrarrazoes'), multiplo: true },
+    { papel: 'recurso_especial', titulo: 'Recurso especial', dica: 'As razões do recurso especial.', exigencia: 'obrigatória', arquivos: lista('recurso_especial', 'recurso_extraordinario'), multiplo: true },
+    { papel: 'contrarrazoes', titulo: 'Contrarrazões', dica: 'Se houver.', exigencia: 'se houver', arquivos: lista('contrarrazoes'), multiplo: true },
     { papel: 'outro', titulo: 'Outros documentos', dica: 'Peça útil ao exame (ex.: decisão monocrática recorrida, acórdão paradigma).', exigencia: 'opcional', arquivos: lista('outro', 'guia_preparo'), multiplo: true },
   ];
 
@@ -318,17 +323,23 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
 
           <div className="mt-10 space-y-8">
             <div>
-              <Rotulo htmlFor="notas" dica="opcional">
-                Observações para a análise
+              <Rotulo htmlFor="notas" dica={`opcional, ${notes.length} de ${MAX_INSTRUCOES_ASSISTENTE} caracteres`}>
+                Instruções específicas para esta análise
               </Rotulo>
               <textarea
                 id="notas"
                 value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Ex.: o capítulo sobre juros está nas p. 20 a 24 do recurso; há REsp adesivo do autor"
+                maxLength={MAX_INSTRUCOES_ASSISTENTE}
+                onChange={(e) => setNotes(e.target.value.slice(0, MAX_INSTRUCOES_ASSISTENTE))}
+                placeholder="Ex.: o capítulo sobre juros está nas p. 20 a 24 do recurso"
                 rows={3}
                 className={`${campoArea} resize-y`}
               />
+              {onPrompts && (
+                <button type="button" onClick={onPrompts} className="mt-2 text-[13px] font-medium text-toga underline-offset-2 hover:underline">
+                  Ver e editar os prompts{promptsAlterados ? ` (${promptsAlterados} ${promptsAlterados === 1 ? 'alterado' : 'alterados'})` : ''}
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -336,8 +347,8 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
         <aside className="lg:pt-[5.5rem]">
           <Folha as="div" className="space-y-5 p-5 lg:sticky lg:top-6">
             <p className="text-[13px] leading-snug text-tinta-2">
-              O agente examina cabimento, precedentes qualificados e os requisitos de cada capítulo, e um verificador independente confere cada fonte.
-              <span className="mt-1.5 block text-tinta-3">Fora do exame: tempestividade, preparo, gratuidade e representação (outra equipe).</span>
+              A IA lê os arquivos e sugere as conclusões; você só valida. Primeiro saem dois pedidos ao mesmo tempo (dados do processo e triagem das questões); se não houver questão prejudicial, a IA examina os demais requisitos. No fim, o sistema redige a minuta.
+              <span className="mt-1.5 block text-tinta-3">Escopo: admitir, inadmitir, negar seguimento, sobrestar ou retratar (art. 1.030 do CPC). Fora do exame: prazo, preparo, representação e relevância.</span>
             </p>
 
             <div className="flex items-baseline justify-between gap-3 border-t border-linha pt-4 text-[13px]">

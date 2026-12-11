@@ -2,6 +2,7 @@ import type { Nivel } from '../../shared/modelos';
 import type { AlertaInjecao } from '../../shared/injecao';
 import type { EntradasPrazo, Provedor, UploadedFileItem } from '../types/admissibility';
 import type { RegistroDados } from '../../shared/registro';
+import type { Dados, LogEtapa, Prompts, Questao, Requisitos } from '../../shared/assistente';
 
 function arquivoParaBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -178,4 +179,43 @@ export const etapasAgente = {
     fluxo('/api/agente/verificador', { pedido, analise }, { 'x-llm-api-key': apiKey }, signal, onStage) as Promise<{ verificacao: unknown; custos: unknown[]; motor: { provedor: string; modelo: string } }>,
   consolidar: (corpo: { pedido: unknown; analise: unknown; verificacao: unknown; custos: unknown[]; motores: unknown; inicio: number; semVerificador?: boolean }) =>
     postJson<{ data: RegistroDados; securityWarnings: AlertaInjecao[] }>('/api/agente/consolidar', corpo),
+};
+
+// --- assistente (fluxo atual) ----------------------------------------------------------------------
+
+export interface ParametrosAssistente {
+  provider: Provedor;
+  model?: string;
+  apiKey?: string;
+  files: UploadedFileItem[];
+  instrucoes: string;
+  prompts?: Partial<Prompts>;
+  questoes?: Questao[];
+  signal?: AbortSignal;
+  onStage: (m: string) => void;
+}
+
+async function corpoAssistente(p: ParametrosAssistente) {
+  const base = await montarPedido({ provider: p.provider, model: p.model, files: p.files, appealType: 'resp', notes: '', prazo: undefined as never });
+  return { provider: base.provider, model: base.model, files: base.files, instrucoes: p.instrucoes, prompts: p.prompts, ...(p.questoes ? { questoes: p.questoes } : {}) };
+}
+
+export const assistente = {
+  /** Pedidos 1 (dados) e 2 (triagem), ao mesmo tempo. */
+  inicio: async (p: ParametrosAssistente) =>
+    (await fluxo('/api/assistente/inicio', await corpoAssistente(p), { 'x-llm-api-key': p.apiKey }, p.signal, p.onStage)) as {
+      dados: Dados;
+      questoes: Questao[];
+      arquivosNaoLidos: string[];
+      log: LogEtapa[];
+      motor: { provedor: string; modelo: string };
+      avisosSeguranca?: AlertaInjecao[];
+    },
+  /** Pedido 3, só para as questões indicadas. */
+  requisitos: async (p: ParametrosAssistente) =>
+    (await fluxo('/api/assistente/requisitos', await corpoAssistente(p), { 'x-llm-api-key': p.apiKey }, p.signal, p.onStage)) as {
+      requisitos: Requisitos[];
+      log: LogEtapa[];
+      motor: { provedor: string; modelo: string };
+    },
 };

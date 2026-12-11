@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { AdmissibilityAnalysisResultSchema, type AdmissibilityAnalysisResult } from './schema';
 import { ResultadoAgenteSchema, ROTULO_PROVIDENCIA, ROTULO_TIPO_RECURSO, type ResultadoAgente } from './agente';
 import { ROTULO_CONCLUSAO } from './sobrestamento';
+import { ehAssistente, ResultadoAssistenteSchema, resultadoProposto, type ResultadoAssistente } from './assistente';
 
 /**
  * Registro (caso) gravado na nuvem: SOMENTE dados extraídos, calculados e cadastrados.
@@ -17,22 +18,26 @@ export type StatusCaso = (typeof STATUS_CASO)[number];
 export const MAX_BYTES_REGISTRO = 900_000;
 
 /** Dois formatos: o do agente v2 (especificação de 30/11/2026) e o anterior, mantido para os registros antigos. */
-export const RegistroDadosSchema = z.union([ResultadoAgenteSchema, AdmissibilityAnalysisResultSchema]);
-export type RegistroDados = ResultadoAgente | AdmissibilityAnalysisResult;
+export const RegistroDadosSchema = z.union([ResultadoAssistenteSchema, ResultadoAgenteSchema, AdmissibilityAnalysisResultSchema]);
+export type RegistroDados = ResultadoAssistente | ResultadoAgente | AdmissibilityAnalysisResult;
+export { ehAssistente };
 
 export const ehAgente = (d: RegistroDados | null | undefined): d is ResultadoAgente => (d as ResultadoAgente | null)?.versao === 2;
 
 /** Número do processo e matéria (para a lista de registros), nos dois formatos. */
 export function numeroDe(d: RegistroDados): string {
+  if (ehAssistente(d)) return d.dados.autos;
   return ehAgente(d) ? (d.analise.ficha?.numero_processo ?? '') : d.processo.numero;
 }
 
 export function comNumero(d: RegistroDados, numero: string): RegistroDados {
+  if (ehAssistente(d)) return { ...d, dados: { ...d.dados, autos: numero } };
   if (ehAgente(d)) return { ...d, analise: { ...d.analise, ficha: { ...(d.analise.ficha ?? {}), numero_processo: numero } } };
   return { ...d, processo: { ...d.processo, numero } };
 }
 
 export function materiaDe(d: RegistroDados): string {
+  if (ehAssistente(d)) return `Recurso especial: ${resultadoProposto(d).toLowerCase()}${d.questoes.length ? ` (${d.questoes.map((q) => q.titulo).slice(0, 3).join('; ')})` : ''}`.slice(0, 300);
   if (!ehAgente(d)) return d.processo.materia;
   const prov = d.consolidacao.recursos.map((r) => {
     const rec = d.analise.recursos.find((x) => x.id === r.recurso_id);
@@ -97,6 +102,18 @@ const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b
 
 export function resumirAlteracoes(antigo: RegistroDados | null, novo: RegistroDados): string[] {
   if (!antigo) return ['Registro criado'];
+  if (ehAssistente(novo) || ehAssistente(antigo)) {
+    if (!ehAssistente(novo) || !ehAssistente(antigo)) return ['Nova análise (assistente)'];
+    const r: string[] = [];
+    if (!igual(novo.dados, antigo.dados)) r.push('Dados do processo');
+    if (!igual(novo.questoes, antigo.questoes)) r.push('Questões (triagem)');
+    if (!igual(novo.requisitos ?? null, antigo.requisitos ?? null)) r.push(antigo.requisitos ? 'Requisitos corrigidos' : 'Demais requisitos examinados');
+    if (novo.decisaoPrejudicial !== antigo.decisaoPrejudicial) r.push(novo.decisaoPrejudicial === 'concordo' ? 'Concordou com a questão prejudicial' : 'Discordou da questão prejudicial');
+    const n = Object.keys(novo.conferidos).length;
+    if (n !== Object.keys(antigo.conferidos).length) r.push(`Conferência: ${n} conclusão(ões) conferida(s)`);
+    if ((novo.minutaEditada ?? '') !== (antigo.minutaEditada ?? '')) r.push('Minuta editada');
+    return r;
+  }
   if (ehAgente(novo) || ehAgente(antigo)) {
     if (!ehAgente(novo) || !ehAgente(antigo)) return ['Nova análise (formato do agente)'];
     const r: string[] = [];

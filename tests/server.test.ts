@@ -156,8 +156,15 @@ describe('API HTTP', () => {
     expect((await post(reqBase, { cookie: '' })).status).toBe(401);
   });
 
-  it('serve o caso de exemplo no formato do agente, com checagens e consolidação reais', async () => {
+  it('serve o caso de exemplo do assistente (versão 3)', async () => {
     const r = await (await fetch(`${base}/api/sample-case`, { headers: { cookie } })).json();
+    expect(r.data.versao).toBe(3);
+    expect(r.data.questoes.length).toBeGreaterThan(0);
+    expect((await fetch(`${base}/api/assistente/prompts`, { headers: { cookie } })).status).toBe(200);
+  });
+
+  it('serve o caso de exemplo no formato do agente, com checagens e consolidação reais', async () => {
+    const r = await (await fetch(`${base}/api/sample-case-v2`, { headers: { cookie } })).json();
     expect(r.data.versao).toBe(2);
     expect(r.data.consolidacao.recursos.map((x: { providencia: string }) => x.providencia)).toEqual(['ADMITIR_COM_NEGATIVA_PARCIAL', 'NEGAR_SEGUIMENTO']);
     expect(r.data.checagens.afirmacoes.A003.literal).toBeUndefined(); // sem conferência literal por código
@@ -192,6 +199,37 @@ describe('API HTTP', () => {
     expect(final.data.meta.provedor).toBe('gemini');
     expect(final.data.pesquisaWeb).toBe(false);
     expect(n).toBe(2);
+  });
+  it('assistente: dados e triagem em paralelo, alerta de arquivo não lido e pedido 3', async () => {
+    const real = globalThis.fetch;
+    const sistemas: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (String(url).startsWith('http://127.0.0.1')) return real(url, init);
+      if (/\/models\?/.test(String(url))) return new Response(JSON.stringify({ models: [] }), { status: 200 });
+      const corpo = String(init?.body ?? '');
+      sistemas.push(corpo);
+      const itens = /Campos do formato: documentosLidos/.test(corpo)
+        ? [{ documentosLidos: 'acordao.pdf', autos: '0000001-00.2024.8.16.0001', decisao: 'colegiada', orgao: '1ª Câmara Cível' }]
+        : /Campos do formato: numero, omissao/.test(corpo)
+          ? [{ numero: '1', fatos: 'provas', fatosJustificativa: 'reexame' }]
+          : [{ titulo: 'Danos morais', argumento: 'o valor é excessivo', dispositivos: 'art. 944 do CC', tema: 'nao' }];
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ itens }) }] } }] }), { status: 200 });
+    }));
+    const pj = (url: string, body: unknown) =>
+      fetch(`${base}${url}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-requested-with': 'fetch', 'x-llm-api-key': 'chave-de-teste-123', cookie }, body: JSON.stringify(body) });
+    const files = [...reqBase.files, { name: 'resp.txt', role: 'recurso_especial', mimeType: 'text/plain', textPreview: 'Recurso especial.' }];
+    const linhas = async (r: Response) => (await r.text()).trim().split('\n').map((l) => JSON.parse(l));
+    const ini = (await linhas(await pj('/api/assistente/inicio', { provider: 'gemini', instrucoes: 'Cuidado com o valor.', files }))).at(-1);
+    expect(ini.type).toBe('result');
+    expect(ini.questoes[0]).toMatchObject({ numero: '1', titulo: 'Danos morais' });
+    expect(ini.arquivosNaoLidos).toEqual(['resp.txt']);
+    expect(ini.log).toHaveLength(2);
+    expect(sistemas.every((s) => s.includes('Cuidado com o valor.'))).toBe(true);
+    const req = (await linhas(await pj('/api/assistente/requisitos', { provider: 'gemini', instrucoes: '', files, questoes: ini.questoes }))).at(-1);
+    vi.unstubAllGlobals();
+    expect(req.type).toBe('result');
+    expect(req.requisitos[0]).toMatchObject({ numero: '1', fatos: 'provas' });
+    expect((await pj('/api/assistente/inicio', { provider: 'gemini', instrucoes: 'x'.repeat(1501), files })).status).toBe(400);
   });
   it('Copilot: pacotes em Markdown, validação com pedido de correção, verificador pela API e consolidação', async () => {
     const caso = JSON.parse(readFileSync('server/fixtures/caso-exemplo-v2.json', 'utf8'));

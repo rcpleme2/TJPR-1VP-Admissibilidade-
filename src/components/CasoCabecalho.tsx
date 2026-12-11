@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { History, Loader2 } from 'lucide-react';
-import { ehAgente, numeroDe, STATUS_CASO, validarCNJ, type RegistroDados, type StatusCaso } from '../../shared/registro';
+import { ehAgente, ehAssistente, numeroDe, STATUS_CASO, validarCNJ, type RegistroDados, type StatusCaso } from '../../shared/registro';
 import { ROTULO_TIPO_RECURSO } from '../../shared/agente';
 import { Botao, dataHora } from './ui';
 
@@ -26,8 +26,9 @@ interface Props {
 }
 
 export const CasoCabecalho: React.FC<Props> = (p) => {
+  const assist = ehAssistente(p.dados) ? p.dados : null;
   const agente = ehAgente(p.dados) ? p.dados : null;
-  const v1 = ehAgente(p.dados) ? null : p.dados;
+  const v1 = ehAgente(p.dados) || ehAssistente(p.dados) ? null : p.dados;
   const meta = p.dados.meta;
   const numeroGravado = numeroDe(p.dados);
   const [numero, setNumero] = useState(numeroGravado);
@@ -64,7 +65,14 @@ export const CasoCabecalho: React.FC<Props> = (p) => {
 
   const ficha = agente?.analise.ficha;
   const recorrentes = agente ? [...new Set(agente.analise.recursos.map((r) => r.recorrente).filter(Boolean))].join('; ') : '';
-  const dados: Array<[string, string]> = agente
+  const dados: Array<[string, string]> = assist
+    ? [
+        ['Órgão julgador', assist.dados.orgao || 'Não identificado'],
+        ['Data do acórdão', assist.dados.dataAcordao || 'Não identificada'],
+        ['Embargos de declaração', assist.dados.embargos || 'Não identificado'],
+        ['Recorrente', assist.dados.recorrente || 'Não identificado'],
+      ]
+    : agente
     ? [
         ['Órgão julgador', ficha?.orgao_julgador || 'Não identificado'],
         ['Publicação do acórdão', ficha?.data_publicacao_acordao || 'Não identificada'],
@@ -77,10 +85,12 @@ export const CasoCabecalho: React.FC<Props> = (p) => {
         ['Embargos de declaração', v1!.processo.houveEmbargosDeclaracao ? `Opostos${v1!.processo.dataPublicacaoEmbargos ? `, publicados em ${v1!.processo.dataPublicacaoEmbargos}` : ''}` : 'Não opostos'],
         ['Valor da causa', v1!.processo.valorCausa || 'Não informado'],
       ];
-  const titulo = agente
+  const titulo = assist
+    ? 'Recurso especial'
+    : agente
     ? agente.analise.recursos.map((r, i) => (i ? ROTULO_TIPO_RECURSO[r.tipo].toLowerCase() : ROTULO_TIPO_RECURSO[r.tipo])).join(' e ') || 'Recurso aos tribunais superiores'
     : v1!.processo.materia || 'Matéria não identificada';
-  const classe = agente ? 'Juízo de admissibilidade' : v1!.processo.classe || 'Recurso aos tribunais superiores';
+ const classe = assist || agente ? 'Juízo de admissibilidade' : v1!.processo.classe || 'Recurso aos tribunais superiores';
 
   const nomeProv = (p: string) => (p === 'gpt' ? 'GPT' : p[0]!.toUpperCase() + p.slice(1));
   const motores = agente?.meta.motores;

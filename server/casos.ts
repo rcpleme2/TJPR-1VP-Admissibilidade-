@@ -15,6 +15,7 @@ import {
   type Caso,
   type RegistroDados,
   ehAgente,
+  ehAssistente,
   numeroDe,
   materiaDe,
 } from '../shared/registro';
@@ -30,6 +31,7 @@ import type { Store } from './store/types';
 export function canonizar(dados: RegistroDados, baseCompartilhada: EntradaBase[]): RegistroDados {
   // formato do agente: a consolidação é recalculada a partir da análise, da verificação e das checagens gravadas
   // (as regras estruturais são refeitas)
+  if (ehAssistente(dados)) return dados;
   if (ehAgente(dados)) {
     // a conferência literal foi retirada: resultados dela gravados em registros antigos são descartados
     const afirmacoes = Object.fromEntries(Object.entries(dados.checagens.afirmacoes).map(([id, { literal: _l, localizacaoEncontrada: _e, ...resto }]) => [id, resto]));

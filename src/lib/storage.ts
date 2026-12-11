@@ -1,3 +1,4 @@
+import type { Prompts } from '../../shared/assistente';
 import type { Provedor } from '../types/admissibility';
 import { PROVEDORES } from '../../shared/schema';
 import { nivelDoValor, valorNivel, type Nivel } from '../../shared/modelos';
@@ -120,3 +121,12 @@ export function apagarDadosLocais() {
 }
 
 export const PROVEDORES_UI = PROVEDORES;
+
+// Prompts do assistente: só o que a pessoa alterou (o resto vem do padrão do sistema).
+const K_PROMPTS = 'tjpr1vp-prompts-assistente';
+export const lerPrompts = (): Partial<Prompts> =>
+  seguro(() => {
+    const p = JSON.parse(localStorage.getItem(K_PROMPTS) ?? '{}');
+    return p && typeof p === 'object' ? (p as Partial<Prompts>) : {};
+  }, {});
+export const salvarPrompts = (p: Partial<Prompts>) => seguro(() => localStorage.setItem(K_PROMPTS, JSON.stringify(p)), undefined);

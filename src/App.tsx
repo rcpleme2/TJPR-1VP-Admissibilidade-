@@ -13,6 +13,9 @@ import { ENTRADAS_VAZIAS } from './components/PrazoForm';
 import { TechnicalGuideModal } from './components/TechnicalGuideModal';
 import { PDFExportModal } from './components/PDFExportModal';
 import { ResultadoAgenteView } from './components/ResultadoAgenteView';
+import { AssistenteView } from './components/AssistenteView';
+import { PromptsModal } from './components/PromptsModal';
+import { passoAtual, prejudicial, questoesParaRequisitos, type ResultadoAssistente } from '../shared/assistente';
 import {
   AdmissibilityAnalysisResult,
   ChecklistStatus,
@@ -26,16 +29,16 @@ import { verificarResultado } from '../shared/precedentes';
 import { verificarPrazos } from '../shared/prazos';
 import { LIMITES } from '../shared/schema';
 import type { EntradaBase } from '../shared/precedentesBase';
-import { analisar, buscarConfig, buscarInstrucoesPadrao, carregarExemplo, montarPedido, type ConfigServidor } from './lib/api';
+import { assistente as apiAssistente, buscarConfig, buscarInstrucoesPadrao, carregarExemplo, montarPedido, type ConfigServidor } from './lib/api';
 import { PapeisMotor, NOME_MOTOR_PAPEL } from './components/PapeisMotor';
 import { FilaCopilotView } from './components/FilaCopilotView';
 import { copilotDisponivel, listarExames, novoId, pastaSalva, removerExame, salvarExame, type ExameCopilot, type PastaCopilot } from './lib/filaCopilot';
 import { avancarTudo, SemAcessoPasta } from './lib/exameCopilot';
 import { baixarMinutaWord, baixarTextoWord } from './lib/exportWord';
-import { apagarDadosLocais, comPreferencias, lerChaves, lerConfig, lerInstrucoes, preferenciasDe, salvarChaves, salvarConfig, salvarInstrucoes, type ConfigMotor } from './lib/storage';
+import { apagarDadosLocais, comPreferencias, lerChaves, lerConfig, lerInstrucoes, lerPrompts, preferenciasDe, salvarPrompts, salvarChaves, salvarConfig, salvarInstrucoes, type ConfigMotor } from './lib/storage';
 import { chavesDaExtensao, guardarChavesNaExtensao } from './lib/extensao';
 import { ErroApi, nuvem, type UsuarioNuvem } from './lib/nuvem';
-import { comNumero, ehAgente, numeroDe, type Caso, type CasoResumo, type RegistroDados, type StatusCaso } from '../shared/registro';
+import { comNumero, ehAgente, ehAssistente, numeroDe, type Caso, type CasoResumo, type RegistroDados, type StatusCaso } from '../shared/registro';
 import { semMarcadores, type ResultadoAgente } from '../shared/agente';
 import { consolidar } from '../shared/agenteChecagens';
 import { estimarCusto, formatarUsd, tokensDeTexto, TOKENS_POR_PAGINA_PDF } from '../shared/custos';
@@ -71,6 +74,10 @@ export default function App() {
   const [chaves, setChaves] = useState<Partial<Record<Provedor, string>>>(lerChaves);
   const [configAberta, setConfigAberta] = useState(false);
   const [instrucoes, setInstrucoes] = useState(lerInstrucoes);
+  const [prompts, setPrompts] = useState(lerPrompts);
+  const [promptsAberto, setPromptsAberto] = useState(false);
+  const [reqEstado, setReqEstado] = useState<{ andamento?: string; erro?: string }>({});
+  const reqAbortRef = useRef<AbortController | null>(null);
   const [instrucoesPadrao, setInstrucoesPadrao] = useState<string>();
   const [baseCustom, setBaseCustom] = useState<EntradaBase[]>([]);
   const abortRef = useRef<AbortController | null>(null);
@@ -307,7 +314,8 @@ export default function App() {
   }, []);
 
   // Análises no formato anterior (antes do agente): telas e cálculos próprios.
-  const v1 = analysisResult && !ehAgente(analysisResult) ? analysisResult : null;
+  const v1 = analysisResult && !ehAgente(analysisResult) && !ehAssistente(analysisResult) ? analysisResult : null;
+  const assist = analysisResult && ehAssistente(analysisResult) ? analysisResult : null;
   const agente = analysisResult && ehAgente(analysisResult) ? analysisResult : null;
 
   // Reverificação automática dos precedentes quando a minuta/checklist/base mudam (formato anterior).
@@ -316,7 +324,7 @@ export default function App() {
   precedentesRef.current = v1?.precedentes;
   const reverificar = useCallback(() => {
     setAnalysisResult((prev) =>
-      prev && !ehAgente(prev) ? { ...prev, precedentes: verificarResultado(prev, { baseCustom, anteriores: precedentesRef.current }) } : prev,
+      prev && !ehAgente(prev) && !ehAssistente(prev) ? { ...prev, precedentes: verificarResultado(prev, { baseCustom, anteriores: precedentesRef.current }) } : prev,
     );
   }, [baseCustom]);
   useEffect(() => {
@@ -341,13 +349,15 @@ export default function App() {
   const bytesPdf = files.filter((f) => f.modo === 'pdf').reduce((t, f) => t + f.size, 0);
   const extraindo = files.some((f) => f.extraindo);
   const temAcordao = files.some((f) => f.role === 'acordao' || f.role === 'acordao_embargos');
-  const temRecurso = files.some((f) => f.role === 'recurso_especial' || f.role === 'recurso_extraordinario');
+  const temRecurso = files.some((f) => f.role === 'recurso_especial');
+  // o assistente usa só o motor do analista, pela API
+  const analistaCopilot = papeis.analista === 'copilot';
+  const semChaveAnalista = !analistaCopilot && !usaServidor(provider) && !chaves[provider];
   const pendencias = [
     !temAcordao && 'Anexar o acórdão recorrido',
-    !temRecurso && 'Anexar ao menos um recurso',
-    !temChave && `Configurar a chave de API do ${semChave.map((p) => nomeMotor(p).nome).join(' e do ')}`,
-    usaCopilot && !copilotDisponivel() && 'Abrir o sistema numa aba comum do Chrome ou pela extensão para usar o Copilot',
-    usaCopilot && copilotDisponivel() && !pastaCopilot && 'Escolher a pasta do OneDrive do Copilot nas configurações',
+    !temRecurso && 'Anexar o recurso especial',
+    analistaCopilot && 'Escolher Claude, Gemini ou GPT como motor do analista nas configurações (o assistente usa a API)',
+    semChaveAnalista && `Configurar a chave de API do ${nomeMotor(provider).nome}`,
     extraindo && 'Aguardar a leitura dos PDFs',
     bytesPdf > LIMITES.maxBytesTotal &&
       `Reduzir os PDFs enviados como arquivo: somam ${(bytesPdf / 1048576).toFixed(0)} MB (limite de ${(LIMITES.maxBytesTotal / 1048576).toFixed(0)} MB). Envie como texto os que têm camada de texto.`,
@@ -378,6 +388,8 @@ export default function App() {
           : undefined;
 
   const handleAddFile = (fileItem: UploadedFileItem) => {
+    // o assistente examina só o recurso especial: outros tipos entram como "Outros" (a pessoa pode mudar)
+    if (fileItem.role === 'recurso_extraordinario' || fileItem.role === 'guia_preparo') fileItem = { ...fileItem, role: 'outro' };
     setFiles((prev) => [...prev, fileItem]);
     setErrorMessage(null);
   };
@@ -414,39 +426,78 @@ export default function App() {
     semVerificador ? `só o analista (${rotuloPapel(papeis.analista)})` : papeis.analista === papeis.verificador ? rotuloPapel(papeis.analista) : `analista ${rotuloPapel(papeis.analista)}; verificador ${rotuloPapel(papeis.verificador)}`;
   const nivelDe = (p: Provedor) => config.model[p] || undefined;
 
+  /** Pedido 3 (demais requisitos), para as questões sem tema "conforme" (ou todas, se a pessoa discordou da prejudicial). */
+  const rodarRequisitos = async (r: ResultadoAssistente) => {
+    const qs = questoesParaRequisitos(r.questoes, r.decisaoPrejudicial === 'discordo');
+    if (!qs.length) return;
+    if (!files.length) return setReqEstado({});
+    const controller = new AbortController();
+    reqAbortRef.current = controller;
+    setReqEstado({ andamento: 'Pedido 3: examinando os demais requisitos…' });
+    try {
+      const resp = await apiAssistente.requisitos({
+        provider,
+        model: nivelDe(provider),
+        apiKey: chaveDe(provider),
+        files,
+        instrucoes: notes,
+        prompts,
+        questoes: qs,
+        signal: controller.signal,
+        onStage: (m) => setReqEstado({ andamento: m }),
+      });
+      setAnalysisResult((prev) =>
+        prev && ehAssistente(prev) ? { ...prev, requisitos: resp.requisitos, ia: { ...prev.ia, requisitos: resp.requisitos }, log: [...prev.log, ...resp.log].slice(-40) } : prev,
+      );
+      setReqEstado({});
+    } catch (err) {
+      const e = err as Error;
+      setReqEstado({ erro: e.name === 'AbortError' ? 'Exame cancelado.' : e.message });
+    } finally {
+      reqAbortRef.current = null;
+    }
+  };
+
+  const decidirPrejudicial = (d: 'concordo' | 'discordo') => {
+    if (!assist) return;
+    const novo: ResultadoAssistente = { ...assist, decisaoPrejudicial: d, minutaEditada: undefined };
+    setAnalysisResult(novo);
+    if (d === 'discordo') rodarRequisitos(novo);
+  };
+
   const handleAnalyze = async () => {
     if (faltando) return setErrorMessage(faltando);
-    if (usaCopilot) return enfileirarCopilot();
     const controller = new AbortController();
     abortRef.current = controller;
     const timeoutId = setTimeout(() => controller.abort(new DOMException('timeout', 'TimeoutError')), TIMEOUT_CLIENTE_MS);
-    const vProv = papeis.verificador as Provedor;
     try {
       setIsAnalyzing(true);
       setErrorMessage(null);
       setSecurityWarnings([]);
-      setStage('Enviando documentos…');
-      const r = await analisar({
-        provider,
-        model: nivelDe(provider),
-        apiKey: chaveDe(provider),
-        ...(semVerificador ? { semVerificador: true } : vProv !== provider || nivelDe(vProv) !== nivelDe(provider) ? { verificador: { provider: vProv, model: nivelDe(vProv), apiKey: chaveDe(vProv) } } : {}),
-        files,
-        appealType: 'auto',
-        notes,
-        instrucoes,
-        prazo: ENTRADAS_VAZIAS,
-        signal: controller.signal,
-        onStage: setStage,
-      });
-      setSecurityWarnings(r.securityWarnings);
-      abrirResultado(r.data);
-      criarRegistro(r.data);
+      setReqEstado({});
+      setStage('Enviando os documentos…');
+      const r = await apiAssistente.inicio({ provider, model: nivelDe(provider), apiKey: chaveDe(provider), files, instrucoes: notes, prompts, signal: controller.signal, onStage: setStage });
+      const data: ResultadoAssistente = {
+        versao: 3,
+        documentos: files.map((f) => ({ nome: f.name.slice(0, 300), tipo: f.role, ...(f.paginas ? { paginas: f.paginas } : {}) })),
+        ...(notes.trim() ? { instrucoes: notes.trim() } : {}),
+        dados: r.dados,
+        questoes: r.questoes,
+        ia: { dados: r.dados, questoes: r.questoes },
+        prejudicial: prejudicial(r.dados, r.questoes),
+        conferidos: {},
+        arquivosNaoLidos: r.arquivosNaoLidos,
+        log: r.log,
+        meta: { provedor: r.motor.provedor, modelo: r.motor.modelo.slice(0, 80), geradoEm: new Date().toISOString() },
+      };
+      setSecurityWarnings(r.avisosSeguranca ?? []);
+      abrirResultado(data);
+      criarRegistro(data);
+      if (passoAtual(data) === 'requisitos') rodarRequisitos(data);
     } catch (err) {
       const e = err as Error;
       if (e.name === 'AbortError' && !controller.signal.reason) setErrorMessage('Análise cancelada.');
-      else if (e.name === 'TimeoutError' || controller.signal.reason?.name === 'TimeoutError')
-        setErrorMessage('A análise excedeu 45 minutos. Envie menos peças ou arquivos menores.');
+      else if (e.name === 'TimeoutError' || controller.signal.reason?.name === 'TimeoutError') setErrorMessage('A análise excedeu o tempo limite. Envie menos peças ou arquivos menores.');
       else setErrorMessage('Falha no processamento: ' + e.message);
     } finally {
       clearTimeout(timeoutId);
@@ -565,7 +616,7 @@ export default function App() {
   };
 
   const updateResult = (fn: (r: AdmissibilityAnalysisResult) => AdmissibilityAnalysisResult) =>
-    setAnalysisResult((prev) => (prev && !ehAgente(prev) ? fn(prev) : prev));
+    setAnalysisResult((prev) => (prev && !ehAgente(prev) && !ehAssistente(prev) ? fn(prev) : prev));
   const updateAgente = (fn: (r: ResultadoAgente) => ResultadoAgente) => setAnalysisResult((prev) => (prev && ehAgente(prev) ? fn(prev) : prev));
 
   const atualizarPrazo = (e: EntradasPrazo) =>
@@ -580,6 +631,8 @@ export default function App() {
     }));
 
   const handleReset = () => {
+    reqAbortRef.current?.abort();
+    setReqEstado({});
     setAnalysisResult(null);
     setFiles([]);
     setNotes('');
@@ -718,6 +771,8 @@ export default function App() {
             podeExcluir={(c) => usuario?.papel === 'admin' || c.criadoPor.id === usuario?.id}
             motor={{ nome: descreverPapeis(), pronto: temChave && (!usaCopilot || Boolean(pastaCopilot)), pesquisa: papeis.analista === 'claude' || papeis.analista === 'copilot', estimativa: textoEstimativa }}
             onConfigurar={() => setConfigAberta(true)}
+            onPrompts={() => setPromptsAberto(true)}
+            promptsAlterados={Object.keys(prompts).length}
           />
           </>
         ) : (
@@ -739,7 +794,20 @@ export default function App() {
               onSobrescrever={() => gravar(salvamento.conflito?.versao)}
             />
 
-            {agente ? (
+            {assist ? (
+              <AssistenteView
+                dados={assist}
+                usuarioNome={usuario?.nome}
+                onChange={(n) => setAnalysisResult(n)}
+                onPrejudicial={decidirPrejudicial}
+                requisitos={reqEstado}
+                onRepetirRequisitos={() => rodarRequisitos(assist)}
+                onCancelarRequisitos={() => reqAbortRef.current?.abort()}
+                semArquivos={!files.length && !reqEstado.andamento}
+                onWord={(t) => baixarTextoWord(t, numeroDe(assist))}
+                onNovoExame={handleReset}
+              />
+            ) : agente ? (
               <ResultadoAgenteView
                 dados={agente}
                 usuarioNome={usuario?.nome}
@@ -836,6 +904,16 @@ export default function App() {
         />
       )}
 
+      {promptsAberto && (
+        <PromptsModal
+          valor={prompts}
+          onClose={() => setPromptsAberto(false)}
+          onSalvar={(p) => {
+            setPrompts(p);
+            salvarPrompts(p);
+          }}
+        />
+      )}
       {contaAberta && <ContaModal usuario={usuario} onClose={() => setContaAberta(false)} />}
       {histAberto && registro && <HistoricoModal casoId={registro.id} versaoAtual={registro.versao} onClose={() => setHistAberto(false)} onRestaurar={restaurarVersao} />}
 

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Download } from 'lucide-react';
 import { downloadAdmissibilityPDF } from '../utils/pdfGenerator';
 import { baixarPdfAgente } from '../utils/pdfAgente';
-import { ehAgente, numeroDe, type RegistroDados } from '../../shared/registro';
+import { ehAgente, ehAssistente, numeroDe, type RegistroDados } from '../../shared/registro';
 import { Botao, campo, Modal, Rotulo } from './ui';
 
 interface PDFExportModalProps {
@@ -18,7 +18,7 @@ export const PDFExportModal: React.FC<PDFExportModalProps> = ({ isOpen, onClose,
   const [assessorName, setAssessorName] = useState(responsavel || '');
   const [isGenerating, setIsGenerating] = useState(false);
 
-  if (!isOpen) return null;
+  if (!isOpen || ehAssistente(data)) return null;
 
   const handleDownload = () => {
     setIsGenerating(true);
