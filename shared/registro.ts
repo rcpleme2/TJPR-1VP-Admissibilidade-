@@ -1,3 +1,4 @@
+import type { Alteracao } from './trilha';
 import { z } from 'zod';
 import { AdmissibilityAnalysisResultSchema, type AdmissibilityAnalysisResult } from './schema';
 import { ResultadoAgenteSchema, ROTULO_PROVIDENCIA, ROTULO_TIPO_RECURSO, type ResultadoAgente } from './agente';
@@ -80,6 +81,8 @@ export interface EntradaHistorico {
   por: Autor;
   em: string;
   resumo: string[];
+  /** Trilha campo a campo (registros do assistente). */
+  alteracoes?: Alteracao[];
 }
 
 // --- Número único do processo (CNJ, Res. 65/2008) -----------------------------------------------------

@@ -22,6 +22,8 @@ import {
 import { consolidar, regrasEstruturais } from '../shared/agenteChecagens';
 import { EntradasPrazoSchema } from '../shared/schema';
 import { relatorioDivergencias, type RegistroParaRelatorio } from '../shared/divergencias';
+import { aplicarEdicao, EdicaoDecisaoSchema, filtrarDecisoes, FiltroDecisoesSchema, indiceDecisoes, montarDecisao, type Decisao } from '../shared/decisoes';
+import { alteracoesDetalhadas } from '../shared/trilha';
 import type { Store } from './store/types';
 
 /**
@@ -51,6 +53,8 @@ export function canonizar(dados: RegistroDados, baseCompartilhada: EntradaBase[]
 const autorDe = (req: Request): Autor => ({ id: req.usuario!.id, nome: req.usuario!.nome });
 const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+const ROTULO_STATUS: Record<string, string> = { em_analise: 'Em análise', revisado: 'Revisado', concluido: 'Concluído' };
+
 export function criarRotasCasos(store: Store) {
   let cacheBase: { itens: EntradaBase[]; ate: number } | null = null;
   const baseCompartilhada = async () => {
@@ -60,6 +64,21 @@ export function criarRotasCasos(store: Store) {
     return itens;
   };
   const invalidarBase = () => (cacheBase = null);
+
+  // banco de decisões: lido inteiro e filtrado em memória (cache curto; invalidado a cada gravação)
+  let cacheDecisoes: { itens: Decisao[]; ate: number } | null = null;
+  const decisoes = async () => {
+    if (cacheDecisoes && cacheDecisoes.ate > Date.now()) return cacheDecisoes.itens;
+    const itens = await store.decisoes.listar();
+    cacheDecisoes = { itens, ate: Date.now() + 15_000 };
+    return itens;
+  };
+  /** Ao concluir um registro do assistente, a decisão entra (ou é regerada) no banco, sem o nome das partes. */
+  const incluirNoBanco = async (caso: Caso, autor: Autor) => {
+    if (caso.status !== 'concluido' || !ehAssistente(caso.dados)) return;
+    await store.decisoes.salvar(montarDecisao(caso.id, caso.numeroProcesso, caso.dados, autor, new Date().toISOString()));
+    cacheDecisoes = null;
+  };
 
   const validar = <S extends typeof RegistroNovoSchema | typeof RegistroAtualizacaoSchema>(corpo: unknown, esquema: S, res: Response): z.infer<S> | null => {
     if (JSON.stringify(corpo ?? {}).length > MAX_BYTES_REGISTRO * 1.2) {
@@ -117,6 +136,7 @@ export function criarRotasCasos(store: Store) {
     if (!r.ok) {
       return res.status(409).json({ error: 'Já existe um registro para este número de processo.', codigo: 'numero_duplicado', existente: r.existente });
     }
+    await incluirNoBanco(r.caso, autor);
     res.status(201).json({ caso: r.caso });
   });
 
@@ -134,17 +154,26 @@ export function criarRotasCasos(store: Store) {
     if (JSON.stringify(dados).length > MAX_BYTES_REGISTRO) return res.status(413).json({ error: 'Registro grande demais.' });
     const autor = autorDe(req);
 
+    let concluiu = false;
     const r = await store.casos.atualizar(req.params.id, corpo.baseVersao, (atual) => {
       const status = corpo.status ?? atual.status;
+      concluiu = false;
       if (igual(dados, atual.dados) && status === atual.status) return null; // nada mudou: não gera versão
       const resumo = resumirAlteracoes(atual.dados, dados);
       if (status !== atual.status) resumo.push(`Status: ${atual.status} → ${status}`);
+      concluiu = status === 'concluido' && atual.status !== 'concluido';
+      const alteracoes = ehAssistente(atual.dados) && ehAssistente(dados) ? alteracoesDetalhadas(atual.dados, dados) : [];
+      if (status !== atual.status) alteracoes.push({ campo: 'Situação', de: ROTULO_STATUS[atual.status], para: ROTULO_STATUS[status] });
       return {
         resumo: resumo.length ? resumo : ['Dados recalculados'],
+        alteracoes,
         caso: { ...atual, numeroProcesso: numeroDe(dados), materia: materiaDe(dados), status, versao: atual.versao + 1, atualizadoPor: autor, atualizadoEm: new Date().toISOString(), dados },
       };
     });
-    if (r.ok) return res.json({ caso: r.caso });
+    if (r.ok) {
+      if (concluiu) await incluirNoBanco(r.caso, autor);
+      return res.json({ caso: r.caso });
+    }
     if (r.motivo === 'nao_encontrado') return res.status(404).json({ error: 'Registro não encontrado.' });
     if (r.motivo === 'numero_duplicado') return res.status(409).json({ error: 'Já existe outro registro com este número de processo.', codigo: 'numero_duplicado', existente: r.existente });
     return res.status(409).json({ error: 'Outro usuário alterou este registro.', codigo: 'conflito', atual: r.atual });
@@ -221,5 +250,38 @@ export function criarRotasCasos(store: Store) {
     res.json({ relatorio: relatorioDivergencias(registros), geradoEm: new Date().toISOString() });
   });
 
-  return { casos, base, relatorios };
+  // --- banco de decisões aprovadas -----------------------------------------------------------------------
+  const banco = Router();
+  banco.get('/', async (req, res) => {
+    const f = FiltroDecisoesSchema.safeParse(req.query);
+    if (!f.success) return res.status(400).json({ error: 'Filtro inválido.' });
+    const achadas = filtrarDecisoes(await decisoes(), f.data);
+    res.json({ total: achadas.length, decisoes: achadas.slice(0, 100) });
+  });
+  banco.get('/indice', async (_req, res) => res.json({ indice: indiceDecisoes(await decisoes()) }));
+  banco.get('/:id', async (req, res) => {
+    const d = await store.decisoes.obter(req.params.id);
+    if (!d) return res.status(404).json({ error: 'Decisão não encontrada.' });
+    res.json({ decisao: d });
+  });
+  /** Quem aprovou edita a própria decisão; o administrador edita todas. */
+  banco.put('/:id', async (req, res) => {
+    const e = EdicaoDecisaoSchema.safeParse(req.body);
+    if (!e.success) return res.status(400).json({ error: `Dados inválidos: ${e.error.issues[0]?.path.join('.')}: ${e.error.issues[0]?.message}` });
+    const d = await store.decisoes.obter(req.params.id);
+    if (!d) return res.status(404).json({ error: 'Decisão não encontrada.' });
+    if (req.usuario!.papel !== 'admin' && d.aprovadoPor.id !== req.usuario!.id) return res.status(403).json({ error: 'Só quem aprovou a decisão ou um administrador pode editá-la.' });
+    const nova = aplicarEdicao(d, e.data, autorDe(req), new Date().toISOString());
+    await store.decisoes.salvar(nova);
+    cacheDecisoes = null;
+    res.json({ decisao: nova });
+  });
+  banco.delete('/:id', async (req, res) => {
+    if (req.usuario!.papel !== 'admin') return res.status(403).json({ error: 'Apenas administradores removem decisões do banco.' });
+    if (!(await store.decisoes.excluir(req.params.id))) return res.status(404).json({ error: 'Decisão não encontrada.' });
+    cacheDecisoes = null;
+    res.json({ ok: true });
+  });
+
+  return { casos, base, relatorios, banco };
 }

@@ -1,6 +1,7 @@
 import type { TemaEncontrado } from '../../shared/temasStj';
 import type { EntradaBase } from '../../shared/precedentesBase';
 import type { RelatorioDivergencias } from '../../shared/divergencias';
+import type { Decisao, EdicaoDecisao, FiltroDecisoes, IndiceDecisoes } from '../../shared/decisoes';
 import type { Caso, CasoResumo, EntradaHistorico, RegistroDados, StatusCaso } from '../../shared/registro';
 
 export interface UsuarioNuvem {
@@ -72,6 +73,16 @@ export const nuvem = {
     excluir: (id: string) => req<{ ok: true }>('DELETE', `/api/casos/${id}`),
     historico: (id: string) => req<{ historico: EntradaHistorico[] }>('GET', `/api/casos/${id}/historico`).then((r) => r.historico),
     versao: (id: string, v: number) => req<{ dados: RegistroDados }>('GET', `/api/casos/${id}/historico/${v}`).then((r) => r.dados),
+  },
+
+  decisoes: {
+    buscar: (f: Partial<FiltroDecisoes>) => {
+      const q = new URLSearchParams(Object.entries(f).filter(([, v]) => v) as Array<[string, string]>);
+      return req<{ total: number; decisoes: Decisao[] }>('GET', `/api/decisoes?${q}`);
+    },
+    indice: () => req<{ indice: IndiceDecisoes }>('GET', '/api/decisoes/indice').then((r) => r.indice),
+    atualizar: (id: string, e: EdicaoDecisao) => req<{ decisao: Decisao }>('PUT', `/api/decisoes/${id}`, e).then((r) => r.decisao),
+    excluir: (id: string) => req<{ ok: true }>('DELETE', `/api/decisoes/${id}`),
   },
 
   relatorios: {

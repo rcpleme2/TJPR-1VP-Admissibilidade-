@@ -1,4 +1,6 @@
 import type { EntradaBase } from '../../shared/precedentesBase';
+import type { Decisao } from '../../shared/decisoes';
+import type { Alteracao } from '../../shared/trilha';
 import type { Autor, Caso, CasoResumo, EntradaHistorico, RegistroDados } from '../../shared/registro';
 
 export type Papel = 'admin' | 'assessor';
@@ -32,6 +34,7 @@ export interface Montagem {
   caso: Caso;
   /** Resumo gravado no histórico; a versão anterior (snapshot) também é preservada. */
   resumo: string[];
+  alteracoes?: Alteracao[];
 }
 
 export interface Store {
@@ -61,6 +64,13 @@ export interface Store {
   arquivos: {
     ler(nome: string): Promise<{ dados: Buffer; em: string } | null>;
     gravar(nome: string, dados: Buffer, em: string): Promise<void>;
+  };
+  /** Banco de decisões aprovadas (id = id do registro de origem). */
+  decisoes: {
+    listar(): Promise<Decisao[]>;
+    obter(id: string): Promise<Decisao | null>;
+    salvar(d: Decisao): Promise<void>;
+    excluir(id: string): Promise<boolean>;
   };
   base: {
     listar(): Promise<EntradaBaseNuvem[]>;

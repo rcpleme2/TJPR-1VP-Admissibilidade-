@@ -159,6 +159,11 @@ export const CasoCabecalho: React.FC<Props> = (p) => {
           <p role="status" aria-live="polite" className="text-[13px] text-tinta-3">
             {salvamento}
           </p>
+          {assist && !exemplo && (
+            <p className="max-w-xs text-[12px] text-tinta-3 lg:text-right">
+              {p.status === 'concluido' ? 'Decisão incluída no banco de decisões, sem o nome das partes.' : 'Ao marcar “Concluído”, a decisão entra no banco de decisões, sem o nome das partes.'}
+            </p>
+          )}
         </div>
       </div>
 

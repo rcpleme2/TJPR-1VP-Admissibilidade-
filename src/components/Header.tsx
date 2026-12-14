@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookOpen, ExternalLink, LogOut, PanelRight, Scale, Search, Settings } from 'lucide-react';
+import { BookOpen, ExternalLink, LogOut, PanelRight, Scale, Search, Settings, Library } from 'lucide-react';
 import { abrirEmJanela, origemDaExtensao, URL_EXTENSAO, useModoExtensao, VERSAO_EXTENSAO } from '../lib/extensao';
 
 /** Dentro do painel da extensão, o link para baixá-la não faz sentido. */
@@ -8,6 +8,7 @@ const dentroDaExtensao = typeof window !== 'undefined' && Boolean(origemDaExtens
 interface HeaderProps {
   onOpenGuide: () => void;
   onOpenConsulta: () => void;
+  onOpenBanco?: () => void;
   onOpenConfig: () => void;
   onHome: () => void;
   usuarioNome?: string;
@@ -33,7 +34,7 @@ const BotaoJanela: React.FC = () =>
     </button>
   ) : null;
 
-export const Header: React.FC<HeaderProps> = ({ onOpenGuide, onOpenConsulta, onOpenConfig, onHome, usuarioNome, onConta, onLogout }) => (
+export const Header: React.FC<HeaderProps> = ({ onOpenGuide, onOpenConsulta, onOpenBanco, onOpenConfig, onHome, usuarioNome, onConta, onLogout }) => (
   <header className="border-b-[3px] border-ouro bg-gradient-to-b from-toga to-toga-escuro text-white">
     <div className="mx-auto flex h-[72px] max-w-6xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-8">
       <button type="button" onClick={onHome} className="flex min-w-0 items-center gap-3 text-left focus-visible:outline-white" title="Voltar ao início">
@@ -57,6 +58,12 @@ export const Header: React.FC<HeaderProps> = ({ onOpenGuide, onOpenConsulta, onO
           <Search className="size-4" />
           <span className="hidden sm:inline">Súmulas</span>
         </button>
+        {onOpenBanco && (
+          <button type="button" onClick={onOpenBanco} className={link} aria-label="Banco de decisões">
+            <Library className="size-4" />
+            <span className="hidden sm:inline">Decisões</span>
+          </button>
+        )}
         {!dentroDaExtensao && (
         <a href={URL_EXTENSAO} download className={link} aria-label="Baixar a extensão do Chrome" title={`Baixar a extensão do Chrome${VERSAO_EXTENSAO ? `, versão ${VERSAO_EXTENSAO}` : ''}`}>
           <PanelRight className="size-4" />

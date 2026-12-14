@@ -16,6 +16,7 @@ import { ResultadoAgenteView } from './components/ResultadoAgenteView';
 import { AssistenteView } from './components/AssistenteView';
 import { PromptsModal } from './components/PromptsModal';
 import { RelatorioDivergenciasModal } from './components/RelatorioDivergenciasModal';
+import { BancoDecisoesView } from './components/BancoDecisoesView';
 import { passoAtual, prejudicial, questoesParaRequisitos, type ResultadoAssistente } from '../shared/assistente';
 import {
   AdmissibilityAnalysisResult,
@@ -67,6 +68,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<Aba>('dashboard');
   const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [consultaAberta, setConsultaAberta] = useState(false);
+  const [bancoAberto, setBancoAberto] = useState(false);
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -217,6 +219,7 @@ export default function App() {
 
   const adotarCaso = (c: Caso, trocarAba = true) => {
     setConsultaAberta(false);
+    setBancoAberto(false);
     setAnalysisResult(c.dados);
     baselineRef.current = JSON.stringify(c.dados);
     statusGravadoRef.current = c.status;
@@ -403,6 +406,7 @@ export default function App() {
 
   const abrirResultado = (data: RegistroDados) => {
     setConsultaAberta(false);
+    setBancoAberto(false);
     setAnalysisResult(data);
     setRegistro(null);
     setSalvamento({ estado: data.meta?.provedor === 'exemplo' ? 'exemplo' : 'novo' });
@@ -724,9 +728,24 @@ export default function App() {
     <div className="flex min-h-screen flex-col">
       <Header
         onOpenGuide={() => setIsGuideOpen(true)}
-        onOpenConsulta={() => setConsultaAberta(true)}
+        onOpenConsulta={() => {
+          setBancoAberto(false);
+          setConsultaAberta(true);
+        }}
+        onOpenBanco={
+          usuario
+            ? () => {
+                setConsultaAberta(false);
+                setBancoAberto(true);
+                window.scrollTo({ top: 0 });
+              }
+            : undefined
+        }
         onOpenConfig={() => setConfigAberta(true)}
-        onHome={() => setConsultaAberta(false)}
+        onHome={() => {
+          setConsultaAberta(false);
+          setBancoAberto(false);
+        }}
         usuarioNome={usuario?.nome}
         onConta={() => setContaAberta(true)}
         onLogout={sair}
@@ -742,9 +761,11 @@ export default function App() {
           </div>
         )}
 
-        {!consultaAberta && analysisResult && <AlertasSeguranca doSistema={securityWarnings} daIA={v1?.alertasManipulacao} />}
+        {!consultaAberta && !bancoAberto && analysisResult && <AlertasSeguranca doSistema={securityWarnings} daIA={v1?.alertasManipulacao} />}
 
-        {consultaAberta ? (
+        {bancoAberto ? (
+          <BancoDecisoesView usuario={usuario ? { id: usuario.id, papel: usuario.papel } : null} onAbrirCaso={abrirCasoDaLista} onClose={() => setBancoAberto(false)} />
+        ) : consultaAberta ? (
           <ConsultaPrecedentes baseCustom={baseCustom} onBaseChange={handleBaseChange} onClose={() => setConsultaAberta(false)} />
         ) : !analysisResult ? (
           <>

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Caso, EntradaHistorico, RegistroDados } from '../../shared/registro';
+import type { Decisao } from '../../shared/decisoes';
 import { chaveBase } from '../../shared/precedentes';
 import { MAX_HISTORICO, resumoDe, type EntradaBaseNuvem, type Store, type Usuario } from './types';
 
@@ -10,6 +11,7 @@ interface Dump {
   casos: Caso[];
   historicos: Record<string, Array<EntradaHistorico & { dados: RegistroDados }>>;
   base: EntradaBaseNuvem[];
+  decisoes?: Decisao[];
 }
 
 const clone = <T>(v: T): T => structuredClone(v);
@@ -23,6 +25,7 @@ export function criarStoreMemoria(arquivo?: string): Store {
   const casos = new Map<string, Caso>();
   const historicos = new Map<string, Array<EntradaHistorico & { dados: RegistroDados }>>();
   const base = new Map<string, EntradaBaseNuvem>();
+  const decisoes = new Map<string, Decisao>();
   const arquivos = new Map<string, { dados: Buffer; em: string }>();
   // com persistência em arquivo, os arquivos do sistema ficam numa pasta ao lado do JSON
   const pastaArquivos = arquivo ? path.join(path.dirname(arquivo), 'arquivos') : null;
@@ -34,12 +37,13 @@ export function criarStoreMemoria(arquivo?: string): Store {
     d.casos.forEach((c) => casos.set(c.id, c));
     Object.entries(d.historicos).forEach(([k, v]) => historicos.set(k, v));
     d.base.forEach((e) => base.set(chaveBase(e), e));
+    (d.decisoes ?? []).forEach((x) => decisoes.set(x.id, x));
   }
 
   let fila: Promise<void> = Promise.resolve();
   const persistir = () => {
     if (!arquivo) return;
-    const dump: Dump = { usuarios: [...usuarios.values()], casos: [...casos.values()], historicos: Object.fromEntries(historicos), base: [...base.values()] };
+    const dump: Dump = { usuarios: [...usuarios.values()], casos: [...casos.values()], historicos: Object.fromEntries(historicos), base: [...base.values()], decisoes: [...decisoes.values()] };
     const json = JSON.stringify(dump);
     fila = fila.then(async () => {
       await fs.promises.mkdir(path.dirname(arquivo), { recursive: true });
@@ -108,7 +112,7 @@ export function criarStoreMemoria(arquivo?: string): Store {
         const dup = porNumero(soDigitos(m.caso.numeroProcesso), id);
         if (dup) return { ok: false, motivo: 'numero_duplicado', existente: clone(resumoDe(dup)) };
         const h = historicos.get(id) ?? [];
-        h.push({ versao: m.caso.versao, por: m.caso.atualizadoPor, em: m.caso.atualizadoEm, resumo: m.resumo, dados: clone(m.caso.dados) });
+        h.push({ versao: m.caso.versao, por: m.caso.atualizadoPor, em: m.caso.atualizadoEm, resumo: m.resumo, ...(m.alteracoes?.length ? { alteracoes: m.alteracoes } : {}), dados: clone(m.caso.dados) });
         historicos.set(id, h.slice(-MAX_HISTORICO));
         casos.set(id, clone(m.caso));
         persistir();
@@ -148,6 +152,23 @@ export function criarStoreMemoria(arquivo?: string): Store {
         await fs.promises.mkdir(pastaArquivos, { recursive: true });
         await fs.promises.writeFile(path.join(pastaArquivos, nomeSeguro(nome)), dados, { mode: 0o600 });
         await fs.promises.writeFile(path.join(pastaArquivos, `${nomeSeguro(nome)}.em`), em, { mode: 0o600 });
+      },
+    },
+    decisoes: {
+      async listar() {
+        return clone([...decisoes.values()]);
+      },
+      async obter(id) {
+        return clone(decisoes.get(id) ?? null);
+      },
+      async salvar(d) {
+        decisoes.set(d.id, clone(d));
+        persistir();
+      },
+      async excluir(id) {
+        const ok = decisoes.delete(id);
+        if (ok) persistir();
+        return ok;
       },
     },
     base: {

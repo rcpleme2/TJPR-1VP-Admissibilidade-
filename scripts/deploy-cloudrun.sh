@@ -19,6 +19,7 @@ fi
 # Os dados extraídos ficam em campos de texto grandes: sem índice (o Firestore limita entradas de índice).
 gcloud firestore indexes fields update dadosJson --collection-group=casos --disable-indexes --database='(default)' || true
 gcloud firestore indexes fields update dadosJson --collection-group=historico --disable-indexes --database='(default)' || true
+gcloud firestore indexes fields update dadosJson --collection-group=decisoes --disable-indexes --database='(default)' || true
 
 PROJECT_NUMBER="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
 SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"

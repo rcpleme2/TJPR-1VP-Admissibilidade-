@@ -2,6 +2,8 @@ import crypto from 'node:crypto';
 import type { Firestore } from '@google-cloud/firestore';
 import { chaveBase } from '../../shared/precedentes';
 import type { Caso, CasoResumo, EntradaHistorico, RegistroDados } from '../../shared/registro';
+import type { Decisao } from '../../shared/decisoes';
+import type { Alteracao } from '../../shared/trilha';
 import { MAX_HISTORICO, resumoDe, type EntradaBaseNuvem, type Store, type Usuario } from './types';
 
 const soDigitos = (s: string) => s.replace(/\D/g, '');
@@ -14,6 +16,7 @@ const pad = (n: number) => String(n).padStart(6, '0');
  *  usuarios/{id}            emails/{email}      (trava de unicidade)
  *  casos/{id}               numeros/{digitos}   (trava: um registro por processo)
  *  casos/{id}/historico/{versão com 6 dígitos}  base/{hash da chave}
+ *  decisoes/{id do registro}  (banco de decisões aprovadas; conteúdo em `dadosJson`, sem índice)
  *  arquivos/{nome} e arquivos/{nome}/partes/{6 dígitos}  (cópia da base de temas do STJ)
  */
 export async function criarStoreFirestore(projectId?: string): Promise<Store> {
@@ -29,7 +32,7 @@ export async function criarStoreFirestore(projectId?: string): Promise<Store> {
     return resto as CasoResumo;
   };
   const gravavel = (c: Caso) => ({ ...resumoDe(c), numeroNormalizado: soDigitos(c.numeroProcesso), dadosJson: JSON.stringify(c.dados) });
-  const histDoc = (c: Caso, resumo: string[]) => ({ versao: c.versao, por: c.atualizadoPor, em: c.atualizadoEm, resumo, dadosJson: JSON.stringify(c.dados) });
+  const histDoc = (c: Caso, resumo: string[], alteracoes?: Alteracao[]) => ({ versao: c.versao, por: c.atualizadoPor, em: c.atualizadoEm, resumo, ...(alteracoes?.length ? { alteracoes } : {}), dadosJson: JSON.stringify(c.dados) });
 
   return {
     usuarios: {
@@ -115,7 +118,7 @@ export async function criarStoreFirestore(projectId?: string): Promise<Store> {
             tx.delete(db.collection('numeros').doc(velho));
           }
           tx.set(ref, gravavel(m.caso));
-          tx.set(ref.collection('historico').doc(pad(m.caso.versao)), histDoc(m.caso, m.resumo));
+          tx.set(ref.collection('historico').doc(pad(m.caso.versao)), histDoc(m.caso, m.resumo, m.alteracoes));
           if (m.caso.versao > MAX_HISTORICO) tx.delete(ref.collection('historico').doc(pad(m.caso.versao - MAX_HISTORICO)));
           return { ok: true as const, caso: m.caso };
         });
@@ -169,6 +172,25 @@ export async function criarStoreFirestore(projectId?: string): Promise<Store> {
         existentes.docs.filter((d) => Number(d.id) >= n).forEach((d) => lote.delete(d.ref));
         lote.set(ref, { em, partes: n, tamanho: dados.length });
         await lote.commit();
+      },
+    },
+    decisoes: {
+      async listar() {
+        const q = await db.collection('decisoes').get();
+        return q.docs.map((d) => JSON.parse(d.data().dadosJson) as Decisao);
+      },
+      async obter(id) {
+        const d = await db.collection('decisoes').doc(id).get();
+        return d.exists ? (JSON.parse(d.data()!.dadosJson) as Decisao) : null;
+      },
+      async salvar(d) {
+        await db.collection('decisoes').doc(d.id).set({ id: d.id, aprovadoEm: d.aprovadoEm, dadosJson: JSON.stringify(d) });
+      },
+      async excluir(id) {
+        const ref = db.collection('decisoes').doc(id);
+        if (!(await ref.get()).exists) return false;
+        await ref.delete();
+        return true;
       },
     },
     base: {

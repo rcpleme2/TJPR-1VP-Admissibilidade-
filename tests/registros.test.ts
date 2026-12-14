@@ -228,6 +228,60 @@ describe('API de registros (multiusuário)', () => {
     expect((await api('beto', 'DELETE', '/api/base-precedentes?tipo=tema&tribunal=STJ&numero=466')).status).toBe(403);
   });
 
+  it('assistente: trilha campo a campo e banco de decisões ao concluir (sem partes; autor ou admin editam)', async () => {
+    const { exemploAssistente } = await import('../server/exemploAssistente');
+    const ex = exemploAssistente();
+    ex.dados.autos = '0004521-56.2022.8.16.0014';
+    const criado = await json(await api('beto', 'POST', '/api/casos', { dados: ex }));
+    expect(criado.status).toBe(201);
+    const id = criado.caso.id;
+    // correção de uma conclusão: fica na trilha
+    const v2 = structuredClone(ex);
+    v2.requisitos![1].fatos = 'nao';
+    const a1 = await json(await api('beto', 'PUT', `/api/casos/${id}`, { baseVersao: 1, dados: v2 }));
+    expect(a1.status).toBe(200);
+    const hist = (await json(await api('ana', 'GET', `/api/casos/${id}/historico`))).historico;
+    expect(hist[0].alteracoes).toEqual([{ campo: 'Questão 2: Fatos, provas e contrato', de: 'Reexame de provas (Súmula 7/STJ)', para: 'Só de direito' }]);
+    expect(hist[0].por.nome).toBe('Beto');
+    // ainda não concluído: fora do banco
+    expect((await json(await api('beto', 'GET', '/api/decisoes'))).total).toBe(0);
+    // concluir inclui no banco
+    const a2 = await json(await api('beto', 'PUT', `/api/casos/${id}`, { baseVersao: 2, dados: v2, status: 'concluido' }));
+    expect(a2.status).toBe(200);
+    expect((await json(await api('ana', 'GET', `/api/casos/${id}/historico`))).historico[0].alteracoes).toEqual([{ campo: 'Situação', de: 'Em análise', para: 'Concluído' }]);
+    const busca = await json(await api('ana', 'GET', `/api/decisoes?${new URLSearchParams({ dispositivo: 'art. 1.022, II, do CPC' })}`));
+    expect(busca.total).toBe(1);
+    const d = busca.decisoes[0];
+    expect(d.id).toBe(id);
+    expect(d.aprovadoPor.nome).toBe('Beto');
+    expect(JSON.stringify(d)).not.toMatch(/Transportadora Horizonte|Marina Albuquerque/);
+    expect((await json(await api('ana', 'GET', `/api/decisoes?${new URLSearchParams({ lei: 'CC', artigo: '186' })}`))).total).toBe(1);
+    expect((await json(await api('ana', 'GET', `/api/decisoes?${new URLSearchParams({ lei: 'CDC' })}`))).total).toBe(0);
+    expect((await api('ana', 'GET', '/api/decisoes?desfecho=XYZ')).status).toBe(400);
+    const ind = (await json(await api('beto', 'GET', '/api/decisoes/indice'))).indice;
+    expect(ind.total).toBe(1);
+    expect(ind.leis.map((l: { diploma: string }) => l.diploma)).toEqual(expect.arrayContaining(['CPC', 'CC']));
+    // edição: autor e administrador podem; terceiro não; exclusão só admin
+    expect((await api('beto', 'PUT', `/api/decisoes/${id}`, { palavrasChave: ['acidente de trânsito'] })).status).toBe(200);
+    const edAdmin = await json(await api('ana', 'PUT', `/api/decisoes/${id}`, { observacao: 'Paradigma da Câmara' }));
+    expect(edAdmin.decisao).toMatchObject({ observacao: 'Paradigma da Câmara', palavrasChave: ['acidente de trânsito'], editadoPor: { nome: 'Ana' } });
+    const davi = await fetch(`${base}/api/auth/login`, { method: 'POST', headers: h(''), body: JSON.stringify({ email: 'd@tjpr.test', senha: 'senha-bem-longa-1' }) });
+    cookies.davi = (davi.headers.get('set-cookie') ?? '').split(';')[0];
+    expect((await api('davi', 'PUT', `/api/decisoes/${id}`, { observacao: 'x' })).status).toBe(403);
+    expect((await api('beto', 'DELETE', `/api/decisoes/${id}`)).status).toBe(403);
+    expect((await json(await api('ana', 'GET', `/api/decisoes?q=${encodeURIComponent('paradigma')}`))).total).toBe(1);
+    expect((await api('ana', 'DELETE', `/api/decisoes/${id}`)).status).toBe(200);
+    expect((await json(await api('ana', 'GET', '/api/decisoes'))).total).toBe(0);
+    await api('ana', 'DELETE', `/api/casos/${id}`);
+  });
+
+  it('registros antigos concluídos não entram no banco', async () => {
+    const c = await json(await api('ana', 'POST', '/api/casos', { dados: { ...dadosBase(), processo: { ...dadosBase().processo, numero: '0010045-96.2026.8.16.0045' } }, status: 'concluido' }));
+    expect(c.status).toBe(201);
+    expect((await json(await api('ana', 'GET', '/api/decisoes'))).total).toBe(0);
+    await api('ana', 'DELETE', `/api/casos/${c.caso.id}`);
+  });
+
   it('exclusão: só o autor ou administrador', async () => {
     expect((await api('beto', 'DELETE', `/api/casos/${id}`)).status).toBe(403);
     const lista = (await json(await api('beto', 'GET', '/api/casos?busca=0014298'))).casos;
