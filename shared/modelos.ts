@@ -96,3 +96,9 @@ export function escolherNivel(provedor: Provedor, nivel: Nivel, disponiveis: str
   }
   return candidatos.sort(maisNovo)[0] ?? null;
 }
+
+/** Nível a que pertence um modelo indicado pelo nome (null se não for de nenhuma família conhecida). */
+export function nivelDoModelo(provedor: Provedor, id: string): Nivel | null {
+  if (provedor === 'gemini' && /^gemini-[\d.]+-pro-preview(-[\d-]+)?$/.test(id)) return 'complexo';
+  return NIVEIS.find((n) => REGRAS[provedor][n](id)) ?? null;
+}

@@ -151,7 +151,28 @@ Fica em `sessionStorage` (some ao fechar a aba) ou, se marcado "lembrar", em `lo
 As três integrações usam a API REST oficial (`server/providers/`) e o mesmo JSON Schema, derivado de `shared/schema.ts`;
 no Claude, por saída estruturada (`output_config.format`), já que os modelos atuais recusam o uso forçado de ferramenta.
 
-Chaves do servidor (`GEMINI_API_KEY` etc.) podem ser usadas por qualquer usuário autenticado.
+### Chave geral, limites e níveis permitidos (administrador)
+
+Em **Configurações → Chave geral** (só administradores), o administrador:
+
+- cadastra uma chave de API por fornecedor, usada por quem marcar "Usar a chave geral do sistema". A chave é enviada
+  uma única vez, guardada **cifrada (AES-256-GCM)** no Firestore (`sistema/chave-geral`) e nunca volta ao navegador
+  nem entra em log (o painel mostra só os 4 últimos caracteres). A chave mestra vem de `CHAVE_MESTRA` (segredo
+  `chave-mestra` no Secret Manager, criado pelo script de deploy) ou, sem ela, é derivada de `SESSION_SECRET`;
+  trocá-la invalida as chaves cifradas (o painel avisa e pede novo cadastro). As chaves do ambiente
+  (`GEMINI_API_KEY` etc.) continuam valendo como chave geral quando não há chave no painel;
+- habilita ou desabilita o uso da chave geral para todos;
+- define o **limite mensal geral** (todos os usuários) e o **individual** (cada usuário), em US$; em branco, sem limite;
+- escolhe os **níveis de modelo permitidos** (básico, intermediário, complexo), que valem para todos, com a chave
+  geral ou com a própria; o servidor recusa o pedido em nível desabilitado.
+
+O consumo é medido no servidor, resposta a resposta, pelo uso informado pela API (`server/medidor.ts`; sem preço
+cadastrado, como no GPT, vale um preço de referência alto, para não subestimar). Antes de cada pedido com a chave
+geral, reserva-se US$ 0,50 (`CHAVE_GERAL_RESERVA_USD`) numa transação; ao fim, a reserva vira o custo medido. Se o
+limite já foi atingido, o pedido é recusado (HTTP 429) e o usuário pode seguir com a própria chave, que não consome
+os limites. Todos veem, em Configurações → Motor de IA, o consumo do mês (geral e próprio) e o que resta; o
+administrador vê também o consumo por usuário. Configure ainda um teto de gastos no console do fornecedor, como
+segunda barreira.
 
 ### Um motor por papel e o Copilot
 

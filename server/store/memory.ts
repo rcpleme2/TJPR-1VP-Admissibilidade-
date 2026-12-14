@@ -12,6 +12,7 @@ interface Dump {
   historicos: Record<string, Array<EntradaHistorico & { dados: RegistroDados }>>;
   base: EntradaBaseNuvem[];
   decisoes?: Decisao[];
+  sistema?: Record<string, unknown>;
 }
 
 const clone = <T>(v: T): T => structuredClone(v);
@@ -27,6 +28,7 @@ export function criarStoreMemoria(arquivo?: string): Store {
   const base = new Map<string, EntradaBaseNuvem>();
   const decisoes = new Map<string, Decisao>();
   const arquivos = new Map<string, { dados: Buffer; em: string }>();
+  const sistema = new Map<string, unknown>();
   // com persistência em arquivo, os arquivos do sistema ficam numa pasta ao lado do JSON
   const pastaArquivos = arquivo ? path.join(path.dirname(arquivo), 'arquivos') : null;
   const nomeSeguro = (nome: string) => nome.replace(/[^a-z0-9_.-]/gi, '_');
@@ -38,12 +40,13 @@ export function criarStoreMemoria(arquivo?: string): Store {
     Object.entries(d.historicos).forEach(([k, v]) => historicos.set(k, v));
     d.base.forEach((e) => base.set(chaveBase(e), e));
     (d.decisoes ?? []).forEach((x) => decisoes.set(x.id, x));
+    Object.entries(d.sistema ?? {}).forEach(([k, v]) => sistema.set(k, v));
   }
 
   let fila: Promise<void> = Promise.resolve();
   const persistir = () => {
     if (!arquivo) return;
-    const dump: Dump = { usuarios: [...usuarios.values()], casos: [...casos.values()], historicos: Object.fromEntries(historicos), base: [...base.values()], decisoes: [...decisoes.values()] };
+    const dump: Dump = { usuarios: [...usuarios.values()], casos: [...casos.values()], historicos: Object.fromEntries(historicos), base: [...base.values()], decisoes: [...decisoes.values()], sistema: Object.fromEntries(sistema) };
     const json = JSON.stringify(dump);
     fila = fila.then(async () => {
       await fs.promises.mkdir(path.dirname(arquivo), { recursive: true });
@@ -152,6 +155,20 @@ export function criarStoreMemoria(arquivo?: string): Store {
         await fs.promises.mkdir(pastaArquivos, { recursive: true });
         await fs.promises.writeFile(path.join(pastaArquivos, nomeSeguro(nome)), dados, { mode: 0o600 });
         await fs.promises.writeFile(path.join(pastaArquivos, `${nomeSeguro(nome)}.em`), em, { mode: 0o600 });
+      },
+    },
+    sistema: {
+      async ler(nome) {
+        return clone(sistema.get(nome) ?? null);
+      },
+      // síncrono entre a leitura e a gravação: equivale a uma transação numa instância única
+      async alterar(nome, f) {
+        const r = f(clone(sistema.get(nome) ?? null));
+        if (r.valor !== undefined) {
+          sistema.set(nome, clone(r.valor));
+          persistir();
+        }
+        return r.resultado;
       },
     },
     decisoes: {

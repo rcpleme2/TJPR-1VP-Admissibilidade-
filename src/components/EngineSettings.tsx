@@ -3,7 +3,8 @@ import { Eye, EyeOff, Loader2, RefreshCw } from 'lucide-react';
 import { listarModelos, type ConfigServidor } from '../lib/api';
 import type { ConfigMotor } from '../lib/storage';
 import type { Provedor } from '../types/admissibility';
-import { Ajuda, Botao, campo, campoSelect, Rotulo } from './ui';
+import { Ajuda, Botao, campo, campoSelect, Nota, Rotulo } from './ui';
+import { UsoChaveGeral } from './UsoChaveGeral';
 import { DESCRICAO_NIVEL, ETAPAS_ASSISTENTE, FAMILIA_NIVEL, NIVEIS, nivelDoValor, ROTULO_ETAPA, ROTULO_NIVEL, valorNivel, type Nivel } from '../../shared/modelos';
 
 interface Props {
@@ -31,6 +32,9 @@ export const EngineSettings: React.FC<Props> = ({ config, onConfig, chaves, onCh
   const nivelAtual = nivelDoValor(config.model[p]) ?? 'intermediario';
   const resolvidos = config.niveis?.[p];
   const modeloDo = (n: Nivel) => resolvidos?.[n]?.id ?? servidor?.modelosReserva?.[p]?.[n];
+  const permitidos: readonly Nivel[] = servidor?.niveisPermitidos ?? NIVEIS;
+  const permitido = (n: Nivel) => permitidos.includes(n);
+  const etapasBloqueadas = ETAPAS_ASSISTENTE.filter((e) => config.etapas?.[e] && !permitido(config.etapas[e] as Nivel));
 
   const conferir = async () => {
     setConsulta({ carregando: true });
@@ -70,9 +74,10 @@ export const EngineSettings: React.FC<Props> = ({ config, onConfig, chaves, onCh
       {temChaveNoServidor && (
         <label className="flex cursor-pointer items-center gap-2 text-sm text-tinta-2">
           <input type="checkbox" checked={config.usarChaveDoServidor} onChange={(e) => onConfig({ ...config, usarChaveDoServidor: e.target.checked })} />
-          Usar a chave do servidor
+          Usar a chave geral do sistema
         </label>
       )}
+      {usandoServidor && <UsoChaveGeral />}
 
       {!usandoServidor && (
         <div>
@@ -106,16 +111,29 @@ export const EngineSettings: React.FC<Props> = ({ config, onConfig, chaves, onCh
 
       <fieldset>
         <legend className="mb-1.5 text-[13px] font-medium text-tinta-2">Nível do modelo</legend>
+        {!permitido(nivelAtual) && (
+          <Nota tom="obice" className="mb-2" role="alert">
+            O nível {ROTULO_NIVEL[nivelAtual]} foi desabilitado pelo administrador. Escolha outro para poder analisar.
+          </Nota>
+        )}
         <div className="space-y-1.5">
           {NIVEIS.map((n) => {
             const ativo = nivelAtual === n;
             const id = modeloDo(n);
+            const bloqueado = !permitido(n);
             return (
               <label
                 key={n}
-                className={`flex cursor-pointer gap-3 rounded-md border px-3 py-2.5 transition-colors ${ativo ? 'border-toga bg-toga-claro' : 'border-linha-forte bg-folha hover:border-tinta-3'}`}
+                className={`flex gap-3 rounded-md border px-3 py-2.5 transition-colors ${bloqueado ? 'cursor-not-allowed border-linha bg-sup2 opacity-60' : `cursor-pointer ${ativo ? 'border-toga bg-toga-claro' : 'border-linha-forte bg-folha hover:border-tinta-3'}`}`}
               >
-                <input type="radio" name={`nivel-${p}`} className="mt-1" checked={ativo} onChange={() => onConfig({ ...config, model: { ...config.model, [p]: valorNivel(n) } })} />
+                <input
+                  type="radio"
+                  name={`nivel-${p}`}
+                  className="mt-1"
+                  checked={ativo}
+                  disabled={bloqueado}
+                  onChange={() => onConfig({ ...config, model: { ...config.model, [p]: valorNivel(n) } })}
+                />
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-baseline gap-x-2">
                     <span className={`text-sm font-semibold ${ativo ? 'text-toga' : 'text-tinta'}`}>{ROTULO_NIVEL[n]}</span>
@@ -124,7 +142,7 @@ export const EngineSettings: React.FC<Props> = ({ config, onConfig, chaves, onCh
                     </span>
                     {id && <span className="num truncate text-[12px] text-tinta-3">{id}</span>}
                   </span>
-                  <span className="mt-0.5 block text-[13px] leading-snug text-tinta-3">{DESCRICAO_NIVEL[n]}</span>
+                  <span className="mt-0.5 block text-[13px] leading-snug text-tinta-3">{bloqueado ? 'Desabilitado pelo administrador.' : DESCRICAO_NIVEL[n]}</span>
                 </span>
               </label>
             );
@@ -165,15 +183,21 @@ export const EngineSettings: React.FC<Props> = ({ config, onConfig, chaves, onCh
                 onChange={(ev) => onConfig({ ...config, etapas: { ...config.etapas, [e]: ev.target.value as Nivel | '' } })}
               >
                 <option value="">Nível geral ({ROTULO_NIVEL[nivelAtual].toLowerCase()})</option>
-                {NIVEIS.map((n) => (
-                  <option key={n} value={n}>
+                {NIVEIS.filter((n) => permitido(n) || config.etapas?.[e] === n).map((n) => (
+                  <option key={n} value={n} disabled={!permitido(n)}>
                     {ROTULO_NIVEL[n]}: {info.nome} {FAMILIA_NIVEL[p][n]}
+                    {permitido(n) ? '' : ' (desabilitado)'}
                   </option>
                 ))}
               </select>
             </div>
           ))}
         </div>
+        {etapasBloqueadas.length > 0 && (
+          <p className="mt-2 text-[13px] text-obice" role="alert">
+            Nível desabilitado pelo administrador em: {etapasBloqueadas.map((e) => ROTULO_ETAPA[e].titulo).join('; ')}. Escolha outro.
+          </p>
+        )}
         {ETAPAS_ASSISTENTE.some((e) => config.etapas?.[e]) && (
           <button type="button" onClick={() => onConfig({ ...config, etapas: { dados: '', triagem: '', requisitos: '' } })} className="mt-2 text-[12px] text-tinta-3 underline-offset-2 hover:text-tinta hover:underline">
             Usar o nível geral em todas as etapas
@@ -181,7 +205,11 @@ export const EngineSettings: React.FC<Props> = ({ config, onConfig, chaves, onCh
         )}
       </fieldset>
 
-      <p className="text-[13px] leading-snug text-tinta-3">A chave só é repassada à {info.empresa} na análise e na consulta de modelos; não é gravada nem registrada.</p>
+      <p className="text-[13px] leading-snug text-tinta-3">
+        {usandoServidor
+          ? `A chave geral fica cifrada no servidor e nunca é enviada ao navegador; o uso é descontado dos limites definidos pelo administrador.`
+          : `A sua chave só é repassada à ${info.empresa} na análise e na consulta de modelos; não é gravada nem registrada, e o uso não é descontado dos limites da chave geral.`}
+      </p>
     </div>
   );
 };

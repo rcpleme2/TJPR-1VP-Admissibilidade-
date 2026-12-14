@@ -14,6 +14,41 @@ export interface UsuarioNuvem {
 
 export type EntradaBaseNuvem = EntradaBase & { atualizadoPor?: { id: string; nome: string }; atualizadoEm?: string };
 
+export interface SituacaoChaveGeral {
+  habilitada: boolean;
+  provedores: Array<'gemini' | 'claude' | 'gpt'>;
+  niveisPermitidos: Array<'basico' | 'intermediario' | 'complexo'>;
+  mes: string;
+  limiteGeralUsd: number | null;
+  limiteIndividualUsd: number | null;
+  usadoGeralUsd: number;
+  usadoMeuUsd: number;
+  reservadoGeralUsd: number;
+  restanteGeralUsd: number | null;
+  restanteMeuUsd: number | null;
+}
+
+export interface ChaveGeralAdmin {
+  habilitada: boolean;
+  limiteGeralUsd: number | null;
+  limiteIndividualUsd: number | null;
+  niveisPermitidos: Array<'basico' | 'intermediario' | 'complexo'>;
+  reservaUsd: number;
+  atualizadoEm?: string;
+  atualizadoPor?: string;
+  chaves: Record<'gemini' | 'claude' | 'gpt', { origem: 'painel' | 'ambiente'; final: string; em?: string; por?: string; valida: boolean } | null>;
+  uso: { mes: string; totalUsd: number; reservadoUsd: number; porUsuario: Array<{ id: string; nome: string; usd: number; pedidos: number }> };
+}
+
+export type AlteracaoChaveGeral = Partial<{
+  habilitada: boolean;
+  limiteGeralUsd: number | null;
+  limiteIndividualUsd: number | null;
+  niveisPermitidos: Array<'basico' | 'intermediario' | 'complexo'>;
+  /** Texto = cadastrar ou trocar; null = remover. */
+  chaves: Partial<Record<'gemini' | 'claude' | 'gpt', string | null>>;
+}>;
+
 export class ErroApi extends Error {
   constructor(
     message: string,
@@ -84,6 +119,12 @@ export const nuvem = {
     atualizar: (id: string, e: EdicaoDecisao) => req<{ decisao: Decisao }>('PUT', `/api/decisoes/${id}`, e).then((r) => r.decisao),
     excluir: (id: string) => req<{ ok: true }>('DELETE', `/api/decisoes/${id}`),
     existe: (id: string) => req<{ decisao: Decisao }>('GET', `/api/decisoes/${id}`).then(() => true, (e: ErroApi) => (e.status === 404 ? false : Promise.reject(e))),
+  },
+
+  chaveGeral: {
+    situacao: () => req<{ situacao: SituacaoChaveGeral }>('GET', '/api/chave-geral').then((r) => r.situacao),
+    admin: () => req<{ chaveGeral: ChaveGeralAdmin }>('GET', '/api/admin/chave-geral').then((r) => r.chaveGeral),
+    alterar: (a: AlteracaoChaveGeral) => req<{ chaveGeral: ChaveGeralAdmin }>('PUT', '/api/admin/chave-geral', a).then((r) => r.chaveGeral),
   },
 
   relatorios: {

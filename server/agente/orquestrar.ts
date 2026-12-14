@@ -21,7 +21,8 @@ import { linkTema } from '../../shared/sobrestamento';
 import { temaPorNumero, type IndiceTemas } from '../../shared/temasStj';
 import { candidatosStj, ROTULO_PAPEL, validarArquivos } from '../analyze';
 import { MODELO_FIXO } from '../config';
-import { resolverModelo } from '../modelosNivel';
+import { conferirNivelPermitido, resolverModelo } from '../modelosNivel';
+import { registrarConsumo } from '../medidor';
 import { REGRAS_SEGURANCA } from '../prompt';
 import { chamarClaude } from '../providers/claudeAgente';
 import { PROVEDORES_IMPL } from '../providers';
@@ -29,7 +30,7 @@ import { ProviderError, type ParteEntrada } from '../providers/types';
 import { sanitizeUntrustedInput } from '../sanitize';
 import { baseStj } from '../temasStj';
 import { confirmadaAntes, fontesConfirmadas, fontesRelevantes, registrarFontesConfirmadas, type FonteConfirmada } from '../fontesConfirmadas';
-import { custoUsd, estimarCusto, somarUso, tokensDeTexto, TOKENS_POR_PAGINA_PDF, USO_ZERO, type Uso } from '../../shared/custos';
+import { custoParaLimite, custoUsd, estimarCusto, somarUso, tokensDeTexto, TOKENS_POR_PAGINA_PDF, USO_ZERO, type Uso } from '../../shared/custos';
 import { especificacao } from './especificacao';
 
 /** Ordem dos documentos (DOC-1, DOC-2, …), como na especificação (acórdão, recurso, contrarrazões). */
@@ -154,11 +155,17 @@ export type Chamar = (m: Motor, system: string, partes: ParteEntrada[], pesquisa
 export const chamarModelo: Chamar = async (m, system, partes, pesquisa, aviso) => {
   if (m.provider === 'claude') {
     const r = await chamarClaude({ apiKey: m.apiKey, model: m.model, system, partes, buscas: pesquisa.buscas, paginas: pesquisa.paginas, esforco: pesquisa.esforco, signal: m.signal, aoPesquisar: aviso });
+    registrarConsumo(m.apiKey, custoParaLimite(m.model, r.uso, r.maiorPrompt ?? 0));
     return { texto: r.texto, uso: r.uso, maiorPrompt: r.maiorPrompt };
   }
   let uso = USO_ZERO;
-  const texto = await PROVEDORES_IMPL[m.provider].executar({ apiKey: m.apiKey, model: m.model, system, partes, signal: m.signal, aoUsar: (u) => (uso = somarUso(uso, u)) });
-  return { texto, uso };
+  try {
+    const texto = await PROVEDORES_IMPL[m.provider].executar({ apiKey: m.apiKey, model: m.model, system, partes, signal: m.signal, aoUsar: (u) => (uso = somarUso(uso, u)) });
+    return { texto, uso };
+  } finally {
+    // conta também o que foi gasto antes de uma falha (ex.: resposta truncada)
+    registrarConsumo(m.apiKey, custoParaLimite(m.model, uso));
+  }
 };
 
 /** Custos de uma execução, por etapa. */
@@ -283,7 +290,9 @@ export async function prepararContexto(req: AnalyzeRequest): Promise<Contexto> {
 }
 
 export async function resolverMotor(provider: Provedor, model: string | undefined, apiKey: string, signal?: AbortSignal): Promise<Motor> {
-  const r = MODELO_FIXO[provider] ? { id: MODELO_FIXO[provider]! } : await resolverModelo(provider, model, apiKey);
+  if (MODELO_FIXO[provider]) return { provider, model: MODELO_FIXO[provider]!, apiKey, signal };
+  const r = await resolverModelo(provider, model, apiKey);
+  await conferirNivelPermitido(provider, r);
   return { provider, model: r.id, apiKey, signal };
 }
 

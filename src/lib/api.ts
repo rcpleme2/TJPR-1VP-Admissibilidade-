@@ -15,7 +15,10 @@ function arquivoParaBase64(file: File): Promise<string> {
 
 export interface ConfigServidor {
   autenticacao: boolean;
+  /** Fornecedores com chave geral habilitada (cadastrada pelo administrador ou no ambiente do servidor). */
   serverKeys: Provedor[];
+  /** Níveis de modelo permitidos pelo administrador (valem para todos os usuários). */
+  niveisPermitidos?: Nivel[];
   /** Modelo de reserva de cada nível (o servidor prefere o mais recente da família que a chave pode usar). */
   modelosReserva: Record<Provedor, Record<Nivel, string>>;
   limites: { maxArquivos: number; maxBytesTotal: number };

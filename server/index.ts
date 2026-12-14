@@ -9,11 +9,9 @@ import helmet from 'helmet';
 import { AnalyzeRequestSchema, LIMITES, PROVEDORES, type AnalyzeRequest, type ModelOutput } from '../shared/schema';
 import { enriquecer, executarAnalise, RequisicaoInvalida } from './analyze';
 import {
-  chaveDoServidor,
   IS_PROD,
   MODELO_FIXO,
   PORT,
-  provedoresComChaveNoServidor,
   RATE_LIMIT_MAX,
   RATE_LIMIT_WINDOW_MIN,
   EXTENSAO_CHROME_IDS,
@@ -53,6 +51,9 @@ import { redigirSegredos } from './sanitize';
 import { examinarRequisitos, iniciarExame, PedidoAssistenteSchema } from './assistente';
 import { PROMPTS_PADRAO } from '../shared/assistente';
 import { exemploAssistente } from './exemploAssistente';
+import { AlteracaoChaveGeralSchema, criarChaveGeral, type Reserva } from './chaveGeral';
+import { configurarNiveisPermitidos } from './modelosNivel';
+import { medir } from './medidor';
 
 dotenv.config();
 
@@ -98,16 +99,19 @@ export function createApp(store: Store) {
   // Cloud Run limita a requisição a 32 MiB; 30 MB cobre os 22 MB de PDF em base64.
   app.use('/api', express.json({ limit: '30mb' }));
 
-  const { autenticar, exigirAjax, auth, usuarios } = criarAuth(store);
+  const { autenticar, exigirAdmin, exigirAjax, auth, usuarios } = criarAuth(store);
+  const chaveGeral = criarChaveGeral(store);
+  configurarNiveisPermitidos(() => chaveGeral.niveisPermitidos());
   const rotas = criarRotasCasos(store);
   app.use('/api', exigirAjax);
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
-  app.get('/api/config', (_req, res) => {
+  app.get('/api/config', async (_req, res) => {
     res.json({
       autenticacao: true,
-      serverKeys: provedoresComChaveNoServidor(),
+      serverKeys: await chaveGeral.provedores(),
+      niveisPermitidos: await chaveGeral.niveisPermitidos(),
       provedores: PROVEDORES,
       modelosReserva: Object.fromEntries(PROVEDORES.map((p) => [p, Object.fromEntries(NIVEIS.map((n) => [n, MODELO_FIXO[p] ?? reserva(p, n)]))])),
       limites: LIMITES,
@@ -183,7 +187,7 @@ export function createApp(store: Store) {
   app.post('/api/modelos', autenticar, limiteModelos, async (req: Request, res: Response) => {
     const provider = req.body?.provider;
     if (!PROVEDORES.includes(provider)) return res.status(400).json({ error: 'Motor de IA inválido.' });
-    const apiKey = req.header('x-llm-api-key')?.trim() || chaveDoServidor(provider);
+    const apiKey = req.header('x-llm-api-key')?.trim() || (await chaveGeral.chave(provider));
     if (!apiKey) return res.status(400).json({ error: 'Informe a chave de API para consultar os modelos.' });
     if (apiKey.length < 8 || apiKey.length > 400 || /\s/.test(apiKey)) return res.status(400).json({ error: 'Chave de API em formato inválido.' });
     try {
@@ -232,13 +236,50 @@ export function createApp(store: Store) {
     message: { error: `Muitas análises em pouco tempo. Tente novamente em alguns minutos.` },
   });
 
-  /** Chave do usuário (cabeçalho) ou do servidor, validada; null com a mensagem de erro. */
-  const chaveDe = (req: Request, cabecalho: string, provider: (typeof PROVEDORES)[number]): { chave: string; doUsuario: boolean } | { erro: string } => {
+  // --- Chave geral: situação para todos; configuração só para o administrador --------------------------------------
+  app.get('/api/chave-geral', autenticar, async (req: Request, res: Response) => {
+    res.json({ situacao: await chaveGeral.situacao(req.usuario!.id) });
+  });
+  app.get('/api/admin/chave-geral', autenticar, exigirAdmin, async (_req: Request, res: Response) => {
+    const nomes = new Map((await store.usuarios.listar()).map((u) => [u.id, u.nome]));
+    res.json({ chaveGeral: await chaveGeral.paraAdmin(nomes) });
+  });
+  app.put('/api/admin/chave-geral', autenticar, exigirAdmin, async (req: Request, res: Response) => {
+    // o corpo pode conter chaves de API: nunca é registrado em log nem devolvido
+    const p = AlteracaoChaveGeralSchema.safeParse(req.body);
+    if (!p.success) return invalido(res, p.error);
+    await chaveGeral.alterar(p.data, req.usuario!.nome);
+    auditar({
+      evento: 'chave_geral_alterada',
+      usuario: req.usuario!.id,
+      campos: Object.keys(p.data).filter((k) => k !== 'chaves'),
+      chaves: Object.fromEntries(Object.entries(p.data.chaves ?? {}).map(([k, v]) => [k, v === null ? 'removida' : 'cadastrada'])),
+    });
+    const nomes = new Map((await store.usuarios.listar()).map((u) => [u.id, u.nome]));
+    res.json({ chaveGeral: await chaveGeral.paraAdmin(nomes) });
+  });
+
+  type Chave = { chave: string; doUsuario: boolean; geral: boolean };
+  /** Chave do usuário (cabeçalho) ou a geral, validada; ou a mensagem de erro. */
+  const chaveDe = async (req: Request, cabecalho: string, provider: (typeof PROVEDORES)[number]): Promise<Chave | { erro: string }> => {
     const doUsuario = req.header(cabecalho)?.trim();
-    const chave = doUsuario || chaveDoServidor(provider);
+    const chave = doUsuario || (await chaveGeral.chave(provider));
     if (!chave) return { erro: `Informe a chave de API do motor ${provider.toUpperCase()} nas configurações.` };
     if (chave.length < 8 || chave.length > 400 || /\s/.test(chave)) return { erro: 'Chave de API em formato inválido.' };
-    return { chave, doUsuario: Boolean(doUsuario) };
+    return { chave, doUsuario: Boolean(doUsuario), geral: !doUsuario };
+  };
+
+  /** Cota da chave geral para o pedido (reserva antes de começar); null se o pedido só usa chaves do usuário. */
+  type Cota = { reserva: Reserva; chaves: string[] } | null;
+  const abrirCota = async (req: Request, res: Response, ks: Array<Chave | undefined>): Promise<Cota | false> => {
+    const gerais = ks.filter((k): k is Chave => Boolean(k?.geral)).map((k) => k.chave);
+    if (!gerais.length) return null;
+    const r = await chaveGeral.reservar(req.usuario!.id);
+    if (!r.ok) {
+      res.status(429).json({ error: r.erro, codigo: 'limite_chave_geral' });
+      return false;
+    }
+    return { reserva: r.reserva, chaves: gerais };
   };
 
   /** Resposta em NDJSON: etapas reais de progresso + resultado final, com pulso periódico que mantém a conexão viva. */
@@ -247,6 +288,7 @@ export function createApp(store: Store) {
     res: Response,
     meta: Record<string, unknown>,
     trabalho: (etapa: (m: string) => void, signal: AbortSignal) => Promise<Record<string, unknown>>,
+    cota: Cota = null,
   ) {
     const inicio = Date.now();
     res.status(200);
@@ -260,12 +302,14 @@ export function createApp(store: Store) {
     res.on('close', () => {
       if (!res.writableFinished) abort.abort();
     });
-    const base = { ...meta, usuario: req.usuario!.id, ip: hashIp(req.ip) };
+    const base = { ...meta, usuario: req.usuario!.id, ip: hashIp(req.ip), ...(cota ? { chaveGeral: true } : {}) };
     const pulso = setInterval(() => enviar({ type: 'ping' }), 20_000);
     try {
-      const r = await trabalho((mensagem) => enviar({ type: 'stage', mensagem }), abort.signal);
-      enviar({ type: 'result', ...r });
-      auditar({ ...base, ok: true, ms: Date.now() - inicio });
+      const m = await medir(cota?.chaves ?? [], () => trabalho((mensagem) => enviar({ type: 'stage', mensagem }), abort.signal));
+      if (cota) await chaveGeral.liquidar(cota.reserva, m.usd).catch(() => auditar({ evento: 'chave_geral_liquidacao_falhou', usuario: req.usuario!.id }));
+      if (m.erro !== undefined) throw m.erro;
+      enviar({ type: 'result', ...m.resultado! });
+      auditar({ ...base, ok: true, ms: Date.now() - inicio, ...(cota ? { usdChaveGeral: Math.round(m.usd * 10000) / 10000 } : {}) });
     } catch (err) {
       const msg = err instanceof RequisicaoInvalida || err instanceof ProviderError ? err.message : 'Erro interno ao processar a análise.';
       enviar({ type: 'error', error: redigirSegredos(msg) });
@@ -282,14 +326,16 @@ export function createApp(store: Store) {
     const parsed = AnalyzeRequestSchema.safeParse(req.body);
     if (!parsed.success) return invalido(res, parsed.error);
     const dados = parsed.data;
-    const kA = chaveDe(req, 'x-llm-api-key', dados.provider);
+    const kA = await chaveDe(req, 'x-llm-api-key', dados.provider);
     if ('erro' in kA) return res.status(400).json({ error: kA.erro });
-    let kV: { chave: string; doUsuario: boolean } | undefined;
+    let kV: Chave | undefined;
     if (dados.verificador) {
-      const k = chaveDe(req, dados.verificador.provider === dados.provider ? 'x-llm-api-key' : 'x-llm-api-key-verificador', dados.verificador.provider);
+      const k = await chaveDe(req, dados.verificador.provider === dados.provider ? 'x-llm-api-key' : 'x-llm-api-key-verificador', dados.verificador.provider);
       if ('erro' in k) return res.status(400).json({ error: k.erro });
       kV = k;
     }
+    const cota = await abrirCota(req, res, [kA, kV]);
+    if (cota === false) return;
     await emFluxo(
       req,
       res,
@@ -298,6 +344,7 @@ export function createApp(store: Store) {
         const r = await executarAgente(dados, kA.chave, etapa, signal, undefined, dados.verificador && kV ? { ...dados.verificador, apiKey: kV.chave } : undefined);
         return { data: r.data, securityWarnings: r.avisosSeguranca };
       },
+      cota,
     );
   });
 
@@ -351,23 +398,27 @@ export function createApp(store: Store) {
   app.post('/api/assistente/inicio', autenticar, limiter, async (req: Request, res: Response) => {
     const p = PedidoAssistenteSchema.safeParse(req.body);
     if (!p.success) return invalido(res, p.error);
-    const k = chaveDe(req, 'x-llm-api-key', p.data.provider);
+    const k = await chaveDe(req, 'x-llm-api-key', p.data.provider);
     if ('erro' in k) return res.status(400).json({ error: k.erro });
+    const cota = await abrirCota(req, res, [k]);
+    if (cota === false) return;
     await emFluxo(req, res, { evento: 'assistente_inicio', provedor: p.data.provider, arquivos: p.data.files.length, chaveDoUsuario: k.doUsuario }, async (etapa, signal) => {
       const r = await iniciarExame(p.data, k.chave, etapa, signal);
       return { ...r };
-    });
+    }, cota);
   });
 
   app.post('/api/assistente/requisitos', autenticar, limiter, async (req: Request, res: Response) => {
     const p = PedidoAssistenteSchema.safeParse(req.body);
     if (!p.success) return invalido(res, p.error);
-    const k = chaveDe(req, 'x-llm-api-key', p.data.provider);
+    const k = await chaveDe(req, 'x-llm-api-key', p.data.provider);
     if ('erro' in k) return res.status(400).json({ error: k.erro });
+    const cota = await abrirCota(req, res, [k]);
+    if (cota === false) return;
     await emFluxo(req, res, { evento: 'assistente_requisitos', provedor: p.data.provider, questoes: p.data.questoes?.length ?? 0, chaveDoUsuario: k.doUsuario }, async (etapa, signal) => {
       const r = await examinarRequisitos(p.data, k.chave, etapa, signal);
       return { ...r };
-    });
+    }, cota);
   });
 
   /** Prompts padrão do assistente (a tela permite ver e editar). */
@@ -378,15 +429,17 @@ export function createApp(store: Store) {
     const parsed = AnalyzeRequestSchema.safeParse(req.body);
     if (!parsed.success) return invalido(res, parsed.error);
     const dados = parsed.data;
-    const k = chaveDe(req, 'x-llm-api-key', dados.provider);
+    const k = await chaveDe(req, 'x-llm-api-key', dados.provider);
     if ('erro' in k) return res.status(400).json({ error: k.erro });
+    const cota = await abrirCota(req, res, [k]);
+    if (cota === false) return;
     await emFluxo(req, res, { evento: 'analista', provedor: dados.provider, arquivos: dados.files.length, chaveDoUsuario: k.doUsuario }, async (etapa, signal) => {
       const ctx = await prepararContexto(dados);
       const motor = await resolverMotor(dados.provider, dados.model, k.chave, signal);
       const custos: Registro = [];
       const analise = await etapaAnalista(ctx, motor, chamarModelo, etapa, custos);
       return { analise, custos, motor: { provedor: motor.provider, modelo: motor.model }, securityWarnings: ctx.avisos };
-    });
+    }, cota);
   });
 
   /** Verificador pela API (quando o analista é o Copilot): provider/model do pedido são os do verificador. */
@@ -394,15 +447,17 @@ export function createApp(store: Store) {
     const p = z.object({ pedido: AnalyzeRequestSchema, analise: AnaliseSchema }).safeParse(req.body);
     if (!p.success) return invalido(res, p.error);
     const { pedido, analise } = p.data;
-    const k = chaveDe(req, 'x-llm-api-key', pedido.provider);
+    const k = await chaveDe(req, 'x-llm-api-key', pedido.provider);
     if ('erro' in k) return res.status(400).json({ error: k.erro });
+    const cota = await abrirCota(req, res, [k]);
+    if (cota === false) return;
     await emFluxo(req, res, { evento: 'verificador', provedor: pedido.provider, arquivos: pedido.files.length, chaveDoUsuario: k.doUsuario }, async (etapa, signal) => {
       const ctx = await prepararContexto(pedido);
       const motor = await resolverMotor(pedido.provider, pedido.model, k.chave, signal);
       const custos: Registro = [];
       const verificacao = await etapaVerificador(ctx, motor, analise, etapaChecagens(ctx, analise), chamarModelo, etapa, custos);
       return { verificacao, custos, motor: { provedor: motor.provider, modelo: motor.model } };
-    });
+    }, cota);
   });
 
   /** Consolidação final (checagens por código + regras), a partir das respostas das duas etapas. */

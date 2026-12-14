@@ -5,7 +5,8 @@
  */
 import crypto from 'node:crypto';
 import type { Provedor } from '../shared/schema';
-import { escolherNivel, MODELOS_RESERVA, NIVEIS, nivelDoValor, type Nivel } from '../shared/modelos';
+import { escolherNivel, MODELOS_RESERVA, NIVEIS, nivelDoModelo, nivelDoValor, ROTULO_NIVEL, type Nivel } from '../shared/modelos';
+import { ProviderError } from './providers/types';
 import { listarModelos } from './providers/modelos';
 
 const VALIDADE_MS = 6 * 3600_000;
@@ -50,4 +51,27 @@ export async function niveisResolvidos(p: Provedor, apiKey: string): Promise<Rec
     out[n] = e ? { id: e, nivel: n, origem: 'lista' } : { id: reserva(p, n), nivel: n, origem: 'reserva' };
   }
   return out;
+}
+
+// --- Níveis permitidos pelo administrador (valem para todos os usuários, com qualquer chave) ----------------------
+
+let fonteNiveis: () => Promise<readonly Nivel[]> = async () => NIVEIS;
+export function configurarNiveisPermitidos(f: () => Promise<readonly Nivel[]>) {
+  fonteNiveis = f;
+}
+
+/** Recusa o modelo se o nível dele foi desabilitado; com algum nível desabilitado, um modelo de família desconhecida também é recusado. */
+export async function conferirNivelPermitido(p: Provedor, r: ModeloResolvido): Promise<void> {
+  const permitidos = await fonteNiveis();
+  if (NIVEIS.every((n) => permitidos.includes(n))) return;
+  const nivel = r.nivel ?? nivelDoModelo(p, r.id);
+  if (nivel && permitidos.includes(nivel)) return;
+  const quais = permitidos.map((n) => ROTULO_NIVEL[n]).join(', ') || 'nenhum';
+  throw new ProviderError(
+    nivel
+      ? `O nível ${ROTULO_NIVEL[nivel]} foi desabilitado pelo administrador. Escolha outro nas configurações (permitidos: ${quais}).`
+      : `O modelo ${r.id} não pertence a um nível permitido pelo administrador (permitidos: ${quais}).`,
+    403,
+    false,
+  );
 }

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Download } from 'lucide-react';
 import { Abas, Botao, botao, campoArea, Modal } from './ui';
 import { URL_EXTENSAO, VERSAO_EXTENSAO } from '../lib/extensao';
+import { ChaveGeralAdmin } from './ChaveGeralAdmin';
 
 interface Props {
   onClose: () => void;
@@ -10,10 +11,13 @@ interface Props {
   instrucoes: string;
   instrucoesPadrao?: string;
   onInstrucoes: (t: string) => void;
+  /** Administrador: mostra a aba com a chave geral, os limites e os níveis permitidos. */
+  admin?: boolean;
+  onPoliticaAlterada?: () => void;
 }
 
-export const ConfiguracoesModal: React.FC<Props> = ({ onClose, onEsquecerChaves, motor, instrucoes, instrucoesPadrao, onInstrucoes }) => {
-  const [aba, setAba] = useState<'motor' | 'instrucoes' | 'extensao'>('motor');
+export const ConfiguracoesModal: React.FC<Props> = ({ onClose, onEsquecerChaves, motor, instrucoes, instrucoesPadrao, onInstrucoes, admin, onPoliticaAlterada }) => {
+  const [aba, setAba] = useState<'motor' | 'instrucoes' | 'extensao' | 'admin'>('motor');
   const personalizado = Boolean(instrucoes.trim()) && instrucoes.trim() !== (instrucoesPadrao ?? '').trim();
   const texto = instrucoes || instrucoesPadrao || '';
 
@@ -22,7 +26,7 @@ export const ConfiguracoesModal: React.FC<Props> = ({ onClose, onEsquecerChaves,
       titulo="Configurações"
       subtitulo="Valem para as análises feitas neste navegador."
       onClose={onClose}
-      largura={aba === 'instrucoes' ? 'max-w-4xl' : 'max-w-lg'}
+      largura={aba === 'instrucoes' ? 'max-w-4xl' : aba === 'admin' ? 'max-w-2xl' : 'max-w-lg'}
       cabecalhoExtra={
         <Abas
           rotulo="Seções das configurações"
@@ -33,12 +37,13 @@ export const ConfiguracoesModal: React.FC<Props> = ({ onClose, onEsquecerChaves,
             { id: 'motor', rotulo: 'Motor de IA' },
             { id: 'instrucoes', rotulo: personalizado ? 'Instruções (personalizadas)' : 'Instruções' },
             { id: 'extensao', rotulo: 'Extensão do Chrome' },
+            ...(admin ? [{ id: 'admin' as const, rotulo: 'Chave geral' }] : []),
           ]}
         />
       }
       rodape={
         <>
-          {aba === 'extensao' ? null : aba === 'motor' ? (
+          {aba === 'extensao' || aba === 'admin' ? null : aba === 'motor' ? (
             <Botao variante="discreto" onClick={onEsquecerChaves} className="mr-auto">
               Esquecer as chaves salvas
             </Botao>
@@ -53,7 +58,9 @@ export const ConfiguracoesModal: React.FC<Props> = ({ onClose, onEsquecerChaves,
         </>
       }
     >
-      {aba === 'extensao' ? (
+      {aba === 'admin' ? (
+        <ChaveGeralAdmin onAlterado={() => onPoliticaAlterada?.()} />
+      ) : aba === 'extensao' ? (
         <div className="space-y-5 text-sm text-tinta-2">
           <p>Abre este sistema no painel lateral do Chrome (ou numa janela própria), ao lado do Projudi, e permite arrastar os documentos direto do site do processo, sem baixá-los antes, também numa aba comum.</p>
           <a href={URL_EXTENSAO} download className={botao('primario')}>

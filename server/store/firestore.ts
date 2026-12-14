@@ -18,6 +18,7 @@ const pad = (n: number) => String(n).padStart(6, '0');
  *  casos/{id}/historico/{versão com 6 dígitos}  base/{hash da chave}
  *  decisoes/{id do registro}  (banco de decisões aprovadas; conteúdo em `dadosJson`, sem índice)
  *  arquivos/{nome} e arquivos/{nome}/partes/{6 dígitos}  (cópia da base de temas do STJ)
+ *  sistema/{nome}  (configuração pequena, ex.: chave geral cifrada e consumo do mês; conteúdo em `dadosJson`, sem índice)
  */
 export async function criarStoreFirestore(projectId?: string): Promise<Store> {
   const { Firestore } = await import('@google-cloud/firestore');
@@ -172,6 +173,21 @@ export async function criarStoreFirestore(projectId?: string): Promise<Store> {
         existentes.docs.filter((d) => Number(d.id) >= n).forEach((d) => lote.delete(d.ref));
         lote.set(ref, { em, partes: n, tamanho: dados.length });
         await lote.commit();
+      },
+    },
+    sistema: {
+      async ler(nome) {
+        const d = await db.collection('sistema').doc(nome).get();
+        return d.exists ? JSON.parse((d.data() as { dadosJson: string }).dadosJson) : null;
+      },
+      async alterar(nome, f) {
+        const ref = db.collection('sistema').doc(nome);
+        return db.runTransaction(async (tx) => {
+          const d = await tx.get(ref);
+          const r = f(d.exists ? JSON.parse((d.data() as { dadosJson: string }).dadosJson) : null);
+          if (r.valor !== undefined) tx.set(ref, { dadosJson: JSON.stringify(r.valor) });
+          return r.resultado;
+        });
       },
     },
     decisoes: {

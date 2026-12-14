@@ -70,6 +70,17 @@ export function custoUsd(modelo: string, u: Uso, maiorPrompt = 0): number | null
   );
 }
 
+/**
+ * Custo para controle de limites: o preço cadastrado ou, sem ele (ex.: GPT), um preço de referência alto
+ * (US$ 5 / 25 por milhão de tokens), para que o consumo nunca seja subestimado.
+ */
+export function custoParaLimite(modelo: string, u: Uso, maiorPrompt = 0): number {
+  const c = custoUsd(modelo, u, maiorPrompt);
+  if (c !== null) return c;
+  const m = 1_000_000;
+  return ((u.entrada + u.cacheGravado * FATOR_CACHE_GRAVACAO + u.cacheLido * FATOR_CACHE_LEITURA) * 5) / m + (u.saida * 25) / m + u.buscas * PRECO_BUSCA_USD;
+}
+
 /** Tokens aproximados de um texto em português (cerca de 3,5 caracteres por token) e de uma página de PDF enviada como imagem. */
 export const tokensDeTexto = (caracteres: number) => Math.ceil(caracteres / 3.5);
 export const TOKENS_POR_PAGINA_PDF = 1600;

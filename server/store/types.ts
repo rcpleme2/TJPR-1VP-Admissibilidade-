@@ -72,6 +72,12 @@ export interface Store {
     salvar(d: Decisao): Promise<void>;
     excluir(id: string): Promise<boolean>;
   };
+  /** Documentos pequenos de configuração do sistema (ex.: chave geral cifrada e consumo do mês), com alteração atômica. */
+  sistema: {
+    ler(nome: string): Promise<unknown | null>;
+    /** Lê, aplica `f` e grava `valor` (se definido) numa única transação; devolve `resultado`. */
+    alterar<R>(nome: string, f: (atual: unknown | null) => { valor?: unknown; resultado: R }): Promise<R>;
+  };
   base: {
     listar(): Promise<EntradaBaseNuvem[]>;
     salvar(e: EntradaBaseNuvem): Promise<void>;

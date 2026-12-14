@@ -76,6 +76,10 @@ export default function App() {
   const [config, setConfig] = useState<ConfigMotor>(lerConfig);
   const [chaves, setChaves] = useState<Partial<Record<Provedor, string>>>(lerChaves);
   const [configAberta, setConfigAberta] = useState(false);
+  // a chave geral e os níveis permitidos podem mudar a qualquer momento (administrador): relê ao abrir as configurações
+  useEffect(() => {
+    if (configAberta) buscarConfig().then((c) => c && setServidor(c));
+  }, [configAberta]);
   const [instrucoes, setInstrucoes] = useState(lerInstrucoes);
   const [prompts, setPrompts] = useState(lerPrompts);
   const [promptsAberto, setPromptsAberto] = useState(false);
@@ -929,6 +933,8 @@ export default function App() {
           instrucoes={instrucoes}
           instrucoesPadrao={instrucoesPadrao}
           onInstrucoes={setInstrucoes}
+          admin={usuario?.papel === 'admin'}
+          onPoliticaAlterada={() => buscarConfig().then(setServidor)}
         />
       )}
 
