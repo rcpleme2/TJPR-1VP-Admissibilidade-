@@ -171,7 +171,8 @@ cadastrado, como no GPT, vale um preço de referência alto, para não subestima
 geral, reserva-se US$ 0,50 (`CHAVE_GERAL_RESERVA_USD`) numa transação; ao fim, a reserva vira o custo medido. Se o
 limite já foi atingido, o pedido é recusado (HTTP 429) e o usuário pode seguir com a própria chave, que não consome
 os limites. Todos veem, em Configurações → Motor de IA, o consumo do mês (geral e próprio) e o que resta; o
-administrador vê também o consumo por usuário. Configure ainda um teto de gastos no console do fornecedor, como
+administrador vê também o consumo por usuário. Em telas largas (a partir de 1280 px), o cabeçalho mostra o mesmo
+consumo de forma compacta ("Você" e "Todos", com barra e limite), ao lado das configurações. Configure ainda um teto de gastos no console do fornecedor, como
 segunda barreira.
 
 ### Um motor por papel e o Copilot

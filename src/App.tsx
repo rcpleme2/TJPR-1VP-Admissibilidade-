@@ -39,7 +39,7 @@ import { avancarTudo, SemAcessoPasta } from './lib/exameCopilot';
 import { baixarMinutaWord, baixarTextoWord } from './lib/exportWord';
 import { apagarDadosLocais, comPreferencias, lerChaves, lerConfig, lerInstrucoes, lerPrompts, preferenciasDe, salvarPrompts, salvarChaves, salvarConfig, salvarInstrucoes, type ConfigMotor } from './lib/storage';
 import { chavesDaExtensao, guardarChavesNaExtensao } from './lib/extensao';
-import { ErroApi, nuvem, type UsuarioNuvem } from './lib/nuvem';
+import { ErroApi, nuvem, type SituacaoChaveGeral, type UsuarioNuvem } from './lib/nuvem';
 import { comNumero, ehAgente, ehAssistente, numeroDe, type Caso, type CasoResumo, type RegistroDados, type StatusCaso } from '../shared/registro';
 import { semMarcadores, type ResultadoAgente } from '../shared/agente';
 import { consolidar } from '../shared/agenteChecagens';
@@ -93,6 +93,14 @@ export default function App() {
 
   // --- sessão e registros na nuvem ---------------------------------------------------------------
   const [usuario, setUsuario] = useState<UsuarioNuvem | null>(null);
+  // consumo da chave geral no cabeçalho: relido ao entrar, ao fim de cada análise e ao fechar as configurações
+  const [usoGeral, setUsoGeral] = useState<SituacaoChaveGeral | null>(null);
+  const temChaveGeral = Boolean(servidor?.serverKeys.length);
+  useEffect(() => {
+    if (!usuario || !temChaveGeral) return setUsoGeral(null);
+    if (isAnalyzing || configAberta) return;
+    nuvem.chaveGeral.situacao().then(setUsoGeral, () => setUsoGeral(null));
+  }, [usuario, temChaveGeral, isAnalyzing, configAberta]);
   const [autenticando, setAutenticando] = useState(true);
   const [contaAberta, setContaAberta] = useState(false);
   const [histAberto, setHistAberto] = useState(false);
@@ -749,6 +757,7 @@ export default function App() {
             : undefined
         }
         onOpenConfig={() => setConfigAberta(true)}
+        usoChaveGeral={usoGeral}
         onHome={() => {
           setConsultaAberta(false);
           setBancoAberto(false);
