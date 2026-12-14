@@ -126,7 +126,7 @@ const cabecalhos = (chaves: Record<string, string | undefined> = {}) => ({
 });
 
 /** POST com resposta NDJSON: repassa as etapas e devolve a mensagem final ("result"). */
-async function fluxo(url: string, corpo: unknown, chaves: Record<string, string | undefined>, signal: AbortSignal | undefined, onStage: (m: string) => void): Promise<any> {
+async function fluxo(url: string, corpo: unknown, chaves: Record<string, string | undefined>, signal: AbortSignal | undefined, onStage: (m: string) => void, onLote?: (id: string) => void): Promise<any> {
   const res = await fetch(url, { method: 'POST', headers: cabecalhos(chaves), body: JSON.stringify(corpo), signal });
   if (!res.ok || !res.body) throw new Error(await erroDaResposta(res));
   const leitor = res.body.getReader();
@@ -137,7 +137,8 @@ async function fluxo(url: string, corpo: unknown, chaves: Record<string, string 
     if (!linha.trim()) return;
     const msg = JSON.parse(linha);
     if (msg.type === 'stage') onStage(msg.mensagem);
-    else if (msg.type === 'error') throw new Error(msg.error);
+    else if (msg.type === 'lote') onLote?.(String(msg.id));
+    else if (msg.type === 'error') throw Object.assign(new Error(msg.error), { name: 'ErroServidor' });
     else if (msg.type === 'result') final = msg;
   };
   for (;;) {
@@ -194,7 +195,24 @@ export interface ParametrosAssistente {
   lote?: boolean;
   signal?: AbortSignal;
   onStage: (m: string) => void;
+  /** Claude em lote: número do lote, assim que criado (para retomar se a página fechar). */
+  onLote?: (id: string) => void;
 }
+
+/** Erro na consulta de um lote; `definitivo` = o lote não vai trazer resposta (não adianta consultar de novo). */
+export class ErroLote extends Error {
+  constructor(
+    message: string,
+    readonly definitivo: boolean,
+  ) {
+    super(message);
+  }
+}
+
+export type ResultadoLote =
+  | { pronto: false; etapa: 'requisitos' | 'verificacao'; desde: string }
+  | { pronto: true; etapa: 'requisitos'; requisitos: Requisitos[]; log: LogEtapa[]; motor: { provedor: string; modelo: string } }
+  | { pronto: true; etapa: 'verificacao'; itens: ItemVerificacao[]; log: LogEtapa[]; motor: { provedor: string; modelo: string } };
 
 async function corpoAssistente(p: ParametrosAssistente) {
   const base = await montarPedido({ provider: p.provider, model: p.model, files: p.files, appealType: 'resp', notes: '', prazo: undefined as never });
@@ -214,16 +232,35 @@ export const assistente = {
     },
   /** Pedido 3, só para as questões indicadas. */
   requisitos: async (p: ParametrosAssistente) =>
-    (await fluxo('/api/assistente/requisitos', await corpoAssistente(p), { 'x-llm-api-key': p.apiKey }, p.signal, p.onStage)) as {
+    (await fluxo('/api/assistente/requisitos', await corpoAssistente(p), { 'x-llm-api-key': p.apiKey }, p.signal, p.onStage, p.onLote)) as {
       requisitos: Requisitos[];
       log: LogEtapa[];
       motor: { provedor: string; modelo: string };
     },
   /** Verificação do pedido 3 pelo motor do verificador. */
   verificacao: async (p: ParametrosAssistente) =>
-    (await fluxo('/api/assistente/verificacao', await corpoAssistente(p), { 'x-llm-api-key': p.apiKey }, p.signal, p.onStage)) as {
+    (await fluxo('/api/assistente/verificacao', await corpoAssistente(p), { 'x-llm-api-key': p.apiKey }, p.signal, p.onStage, p.onLote)) as {
       itens: ItemVerificacao[];
       log: LogEtapa[];
       motor: { provedor: string; modelo: string };
     },
+  /** Consulta um lote do pedido 3 ou da verificação (mesmo depois de a página ter sido fechada). */
+  lote: async (lote: string, numeros: string[], apiKey?: string): Promise<ResultadoLote> => {
+    const res = await fetch('/api/assistente/lote', { method: 'POST', headers: cabecalhos({ 'x-llm-api-key': apiKey }), body: JSON.stringify({ lote, numeros }) });
+    if (res.ok) return res.json();
+    let definitivo = res.status === 404;
+    let msg = '';
+    try {
+      const j = await res.clone().json();
+      definitivo = definitivo || Boolean(j?.definitivo);
+      msg = j?.error ?? '';
+    } catch {
+      /* corpo não JSON */
+    }
+    throw new ErroLote(msg || (await erroDaResposta(res)), definitivo);
+  },
+  /** Cancela o lote no fornecedor (a pessoa cancelou o pedido na tela). */
+  cancelarLote: async (lote: string, apiKey?: string) => {
+    await fetch('/api/assistente/lote/cancelar', { method: 'POST', headers: cabecalhos({ 'x-llm-api-key': apiKey }), body: JSON.stringify({ lote }) }).catch(() => undefined);
+  },
 };

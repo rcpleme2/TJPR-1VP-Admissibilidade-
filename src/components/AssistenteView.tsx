@@ -44,11 +44,12 @@ const TOM_DESFECHO: Record<string, Tom> = { ADMITIR: 'ok', INADMITIR: 'obice', N
 const hora = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 /** Quando a etapa foi enviada e o que esperar (envio em lote: a resposta leva alguns minutos). */
-const Aguardando: React.FC<{ desde?: string; lote?: boolean }> = ({ desde, lote }) =>
+const Aguardando: React.FC<{ desde?: string; lote?: boolean; retomavel?: boolean }> = ({ desde, lote, retomavel }) =>
   desde ? (
-    <p className="mt-2 text-[13px] text-tinta-3">
+    <p className="mt-2 max-w-[75ch] text-[13px] text-tinta-3">
       Enviado em {hora(desde)}
       {lote ? ' pelo envio em lote (metade do preço): o retorno costuma levar alguns minutos.' : '.'} Enquanto aguarda, você pode conferir o que já chegou.
+      {retomavel && ' Pode fechar a página: o lote continua no fornecedor e o resultado é buscado quando este registro for aberto de novo.'}
     </p>
   ) : null;
 
@@ -328,7 +329,7 @@ export const AssistenteView: React.FC<Props> = ({
               <p className="mt-2 flex items-center gap-1.5 text-[13px] text-ok">
                 <Check aria-hidden className="size-3.5" /> Dados do processo e triagem das questões concluídos.
               </p>
-              <Aguardando desde={r.aguardando?.etapa === 'requisitos' ? r.aguardando.desde : undefined} lote={r.aguardando?.lote} />
+              <Aguardando desde={r.aguardando?.etapa === 'requisitos' ? r.aguardando.desde : undefined} lote={r.aguardando?.lote} retomavel={Boolean(r.aguardando?.loteId)} />
             </>
           )}
         </Folha>
@@ -371,7 +372,7 @@ export const AssistenteView: React.FC<Props> = ({
                       Cancelar
                     </Botao>
                   </div>
-                  <Aguardando desde={r.aguardando?.etapa === 'verificacao' ? r.aguardando.desde : undefined} lote={r.aguardando?.lote} />
+                  <Aguardando desde={r.aguardando?.etapa === 'verificacao' ? r.aguardando.desde : undefined} lote={r.aguardando?.lote} retomavel={Boolean(r.aguardando?.loteId)} />
                 </>
               ) : verificacao.erro ? (
                 <>

@@ -527,8 +527,19 @@ export const ResultadoAssistenteSchema = z.object({
   arquivosNaoLidos: z.array(z.string().max(300)).max(40).default([]),
   /** Verificação independente do pedido 3 (outro motor ou o mesmo, conforme as configurações). */
   verificacao: VerificacaoAssistenteSchema.optional(),
-  /** Etapa enviada e ainda sem resposta (fica gravada; se a página fechar, o exame mostra que o retorno não chegou). */
-  aguardando: z.object({ etapa: z.enum(['requisitos', 'verificacao']), desde: z.string().max(40), lote: z.boolean().optional() }).optional(),
+  /**
+   * Etapa enviada e ainda sem resposta (fica gravada). No envio em lote do Claude, guarda o número do lote e as questões:
+   * mesmo com a página fechada, o resultado é buscado depois (POST /api/assistente/lote).
+   */
+  aguardando: z
+    .object({
+      etapa: z.enum(['requisitos', 'verificacao']),
+      desde: z.string().max(40),
+      lote: z.boolean().optional(),
+      loteId: z.string().regex(/^msgbatch_[A-Za-z0-9]{10,80}$/).optional(),
+      numeros: z.array(z.string().max(10)).max(60).optional(),
+    })
+    .optional(),
   log: z.array(LogEtapaSchema).max(40).default([]),
   meta: z.object({ provedor: z.string().max(20), modelo: z.string().max(80), geradoEm: z.string().max(40) }),
 });

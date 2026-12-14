@@ -45,10 +45,11 @@ import { configurarFontesConfirmadas } from './fontesConfirmadas';
 import { buscarTemas, temaPorNumero } from '../shared/temasStj';
 import { especificacao } from './agente/especificacao';
 import { redigirSegredos } from './sanitize';
-import { examinarRequisitos, iniciarExame, PedidoAssistenteSchema, verificarRequisitos } from './assistente';
+import { examinarRequisitos, iniciarExame, PedidoAssistenteSchema, resultadoRetomado, verificarRequisitos } from './assistente';
+import { cancelarLote, ID_LOTE, resultadoDoLote } from './providers/claudeAgente';
 import { PROMPTS_PADRAO } from '../shared/assistente';
 import { exemploAssistente } from './exemploAssistente';
-import { AlteracaoChaveGeralSchema, criarChaveGeral, type Reserva } from './chaveGeral';
+import { AlteracaoChaveGeralSchema, criarChaveGeral, mesAtual, RESERVA_USD, type Reserva } from './chaveGeral';
 import { configurarNiveisPermitidos } from './modelosNivel';
 import { medir } from './medidor';
 
@@ -264,8 +265,9 @@ export function createApp(store: Store) {
     req: Request,
     res: Response,
     meta: Record<string, unknown>,
-    trabalho: (etapa: (m: string) => void, signal: AbortSignal) => Promise<Record<string, unknown>>,
+    trabalho: (etapa: (m: string) => void, signal: AbortSignal, aoCriarLote: (id: string, modelo: string) => void) => Promise<Record<string, unknown>>,
     cota: Cota = null,
+    etapaLote?: 'requisitos' | 'verificacao',
   ) {
     const inicio = Date.now();
     res.status(200);
@@ -281,9 +283,30 @@ export function createApp(store: Store) {
     });
     const base = { ...meta, usuario: req.usuario!.id, ip: hashIp(req.ip), ...(cota ? { chaveGeral: true } : {}) };
     const pulso = setInterval(() => enviar({ type: 'ping' }), 20_000);
+    // lote retomável (assistente): o número vai para a tela e fica registrado; as rodadas são sequenciais, então só o
+    // último lote criado pode estar pendente quando a conexão cai
+    let ultimoLote: string | null = null;
+    const registros: Promise<unknown>[] = [];
+    const aoCriarLote = (id: string, modelo: string) => {
+      if (!etapaLote || !ID_LOTE.test(id)) return;
+      ultimoLote = id;
+      enviar({ type: 'lote', id });
+      const doc: RegistroLote = { usuario: req.usuario!.id, geral: Boolean(cota), modelo, etapa: etapaLote, em: new Date().toISOString(), mes: mesAtual() };
+      registros.push(store.sistema.alterar(docLote(id), () => ({ valor: doc, resultado: undefined })).catch(() => undefined));
+    };
     try {
-      const m = await medir(cota?.chaves ?? [], () => trabalho((mensagem) => enviar({ type: 'stage', mensagem }), abort.signal));
-      if (cota) await chaveGeral.liquidar(cota.reserva, m.usd).catch(() => auditar({ evento: 'chave_geral_liquidacao_falhou', usuario: req.usuario!.id }));
+      const m = await medir(cota?.chaves ?? [], () => trabalho((mensagem) => enviar({ type: 'stage', mensagem }), abort.signal, aoCriarLote));
+      // a página fechou com um lote em curso: com a chave geral, lança um valor provisório, acertado quando o lote for retomado
+      let provisorio = 0;
+      if (cota && abort.signal.aborted && ultimoLote) {
+        await Promise.all(registros);
+        provisorio = await store.sistema.alterar(docLote(ultimoLote), (atual) => {
+          const r = atual as RegistroLote | null;
+          if (!r || r.cancelado || r.provisorio !== undefined) return { resultado: 0 };
+          return { valor: { ...r, provisorio: RESERVA_USD }, resultado: RESERVA_USD };
+        });
+      }
+      if (cota) await chaveGeral.liquidar(cota.reserva, m.usd + provisorio).catch(() => auditar({ evento: 'chave_geral_liquidacao_falhou', usuario: req.usuario!.id }));
       if (m.erro !== undefined) throw m.erro;
       enviar({ type: 'result', ...m.resultado! });
       auditar({ ...base, ok: true, ms: Date.now() - inicio, ...(cota ? { usdChaveGeral: Math.round(m.usd * 10000) / 10000 } : {}) });
@@ -296,6 +319,32 @@ export function createApp(store: Store) {
       res.end();
     }
   }
+
+  /** Registro de um lote retomável do assistente (sistema/lote-assistente-{id}); não guarda peças nem chaves. */
+  interface RegistroLote {
+    usuario: string;
+    geral: boolean;
+    modelo: string;
+    etapa: 'requisitos' | 'verificacao';
+    em: string;
+    mes: string;
+    /** Valor lançado no consumo da chave geral quando a página fechou com o lote em curso. */
+    provisorio?: number;
+    /** O provisório já foi trocado pelo custo real. */
+    acertado?: boolean;
+    cancelado?: boolean;
+  }
+  const docLote = (id: string) => `lote-assistente-${id}`;
+
+  /** Troca o valor provisório pelo custo real (uma única vez, mesmo com consultas simultâneas). */
+  const acertarLote = async (id: string, usdReal: number) => {
+    const r = await store.sistema.alterar(docLote(id), (atual) => {
+      const x = atual as RegistroLote | null;
+      if (!x || x.provisorio === undefined || x.acertado) return { resultado: null };
+      return { valor: { ...x, acertado: true }, resultado: x };
+    });
+    if (r?.geral) await chaveGeral.ajustar(r.usuario, r.mes, usdReal - (r.provisorio ?? 0));
+  };
 
   const invalido = (res: Response, e: z.ZodError) => res.status(400).json({ error: e.issues[0]?.message ?? 'Requisição inválida.' });
 
@@ -366,10 +415,10 @@ export function createApp(store: Store) {
     if ('erro' in k) return res.status(400).json({ error: k.erro });
     const cota = await abrirCota(req, res, [k]);
     if (cota === false) return;
-    await emFluxo(req, res, { evento: 'assistente_requisitos', provedor: p.data.provider, questoes: p.data.questoes?.length ?? 0, chaveDoUsuario: k.doUsuario }, async (etapa, signal) => {
-      const r = await examinarRequisitos(p.data, k.chave, etapa, signal);
+    await emFluxo(req, res, { evento: 'assistente_requisitos', provedor: p.data.provider, questoes: p.data.questoes?.length ?? 0, chaveDoUsuario: k.doUsuario }, async (etapa, signal, aoCriarLote) => {
+      const r = await examinarRequisitos(p.data, k.chave, etapa, signal, undefined, aoCriarLote);
       return { ...r };
-    }, cota);
+    }, cota, 'requisitos');
   });
 
   /** Verificação do pedido 3 pelo motor do verificador (provider/model do pedido são os do verificador). */
@@ -380,10 +429,56 @@ export function createApp(store: Store) {
     if ('erro' in k) return res.status(400).json({ error: k.erro });
     const cota = await abrirCota(req, res, [k]);
     if (cota === false) return;
-    await emFluxo(req, res, { evento: 'assistente_verificacao', provedor: p.data.provider, questoes: p.data.questoes?.length ?? 0, chaveDoUsuario: k.doUsuario }, async (etapa, signal) => {
-      const r = await verificarRequisitos(p.data, k.chave, etapa, signal);
+    await emFluxo(req, res, { evento: 'assistente_verificacao', provedor: p.data.provider, questoes: p.data.questoes?.length ?? 0, chaveDoUsuario: k.doUsuario }, async (etapa, signal, aoCriarLote) => {
+      const r = await verificarRequisitos(p.data, k.chave, etapa, signal, undefined, aoCriarLote);
       return { ...r };
-    }, cota);
+    }, cota, 'verificacao');
+  });
+
+  /** Chave para consultar ou cancelar um lote: a geral, se foi enviado com ela; senão, a do usuário (mesma conta do fornecedor). */
+  const chaveDoLote = async (req: Request, r: RegistroLote): Promise<string | null> => (r.geral ? ((await chaveGeral.chave('claude')) ?? null) : req.header('x-llm-api-key')?.trim() || null);
+  const LoteSchema = z.object({ lote: z.string().regex(ID_LOTE, 'Número de lote inválido.'), numeros: z.array(z.string().max(10)).max(60).optional().default([]) });
+
+  /**
+   * Retomada de um lote do assistente (a página foi fechada ou a conexão caiu enquanto o pedido 3 ou a verificação
+   * esperava). Devolve { pronto: false } enquanto processa, ou o resultado no formato da rota original.
+   */
+  app.post('/api/assistente/lote', autenticar, limiter, async (req: Request, res: Response) => {
+    const p = LoteSchema.safeParse(req.body);
+    if (!p.success) return invalido(res, p.error);
+    const r = (await store.sistema.ler(docLote(p.data.lote))) as RegistroLote | null;
+    if (!r) return res.status(404).json({ error: 'Lote não encontrado neste sistema.' });
+    const chave = await chaveDoLote(req, r);
+    if (!chave) return res.status(400).json({ error: 'Informe a mesma chave de API do Claude usada no envio para buscar o resultado.' });
+    try {
+      const s = await resultadoDoLote(chave, p.data.lote, r.modelo);
+      if (s.situacao === 'processando') return res.json({ pronto: false, etapa: r.etapa, desde: r.em });
+      if (s.situacao === 'falhou') {
+        if (r.geral) await acertarLote(p.data.lote, 0);
+        return res.status(502).json({ error: `O lote não trouxe resposta: ${s.motivo}.`, definitivo: true });
+      }
+      if (r.geral) await acertarLote(p.data.lote, s.resposta.usd ?? 0);
+      const resultado = resultadoRetomado(r.etapa, p.data.numeros, s.resposta.texto, { modelo: r.modelo, inicio: r.em, uso: s.resposta.uso, usd: s.resposta.usd });
+      auditar({ evento: 'assistente_lote_retomado', usuario: req.usuario!.id, etapa: r.etapa, chaveGeral: r.geral });
+      res.json({ pronto: true, etapa: r.etapa, ...resultado });
+    } catch (e) {
+      const definitivo = e instanceof ProviderError && e.status === 502;
+      res.status(e instanceof ProviderError ? (e.status >= 400 && e.status < 600 ? e.status : 502) : 500).json({ error: redigirSegredos(e instanceof ProviderError ? e.message : 'Erro ao consultar o lote.'), definitivo });
+    }
+  });
+
+  /** A pessoa cancelou o pedido na tela: cancela o lote no fornecedor (antes de a conexão ser fechada). */
+  app.post('/api/assistente/lote/cancelar', autenticar, limiter, async (req: Request, res: Response) => {
+    const p = LoteSchema.safeParse(req.body);
+    if (!p.success) return invalido(res, p.error);
+    const r = await store.sistema.alterar(docLote(p.data.lote), (atual) => {
+      const x = atual as RegistroLote | null;
+      return x ? { valor: { ...x, cancelado: true }, resultado: x } : { resultado: null };
+    });
+    if (!r) return res.status(404).json({ error: 'Lote não encontrado neste sistema.' });
+    const chave = await chaveDoLote(req, r);
+    if (chave) await cancelarLote(chave, p.data.lote);
+    res.json({ ok: true });
   });
 
   /** Prompts padrão do assistente (a tela permite ver e editar). */

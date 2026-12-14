@@ -136,6 +136,8 @@ export interface Motor {
   signal?: AbortSignal;
   /** Claude: envio em lote (metade do preço dos tokens; a resposta pode demorar). */
   lote?: boolean;
+  /** Claude, lote retomável: recebe o número do lote assim que é criado (ver ChamadaClaude.aoCriarLote). */
+  aoCriarLote?: (id: string) => void;
 }
 
 export interface Pesquisa {
@@ -161,7 +163,7 @@ export type Chamar = (m: Motor, system: string, partes: ParteEntrada[], pesquisa
 
 export const chamarModelo: Chamar = async (m, system, partes, pesquisa, aviso) => {
   if (m.provider === 'claude') {
-    const r = await chamarClaude({ apiKey: m.apiKey, model: m.model, system, partes, buscas: pesquisa.buscas, paginas: pesquisa.paginas, esforco: pesquisa.esforco, signal: m.signal, aoPesquisar: aviso, lote: m.lote });
+    const r = await chamarClaude({ apiKey: m.apiKey, model: m.model, system, partes, buscas: pesquisa.buscas, paginas: pesquisa.paginas, esforco: pesquisa.esforco, signal: m.signal, aoPesquisar: aviso, lote: m.lote, aoCriarLote: m.aoCriarLote });
     registrarConsumo(m.apiKey, r.usd ?? custoParaLimite(m.model, r.uso, r.maiorPrompt));
     return { texto: r.texto, uso: r.uso, maiorPrompt: r.maiorPrompt, usd: r.usd };
   }

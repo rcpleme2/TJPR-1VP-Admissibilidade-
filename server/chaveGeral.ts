@@ -191,6 +191,21 @@ export function criarChaveGeral(store: Store) {
     });
   }
 
+  /**
+   * Acerta o consumo de um mês por uma diferença (positiva ou negativa), sem contar novo pedido: usado quando um lote
+   * retomado traz o custo real no lugar do valor provisório lançado quando a página fechou.
+   */
+  async function ajustar(usuario: string, mes: string, delta: number): Promise<void> {
+    if (!Number.isFinite(delta) || delta === 0) return;
+    await store.sistema.alterar(docUso(mes), (atual) => {
+      const u = lerUso(atual);
+      u.total = arred(Math.max(0, u.total + delta));
+      const p = u.porUsuario[usuario] ?? { usd: 0, pedidos: 0 };
+      u.porUsuario[usuario] = { usd: arred(Math.max(0, p.usd + delta)), pedidos: p.pedidos };
+      return { valor: u, resultado: undefined };
+    });
+  }
+
   /** Troca a reserva pelo custo medido. */
   async function liquidar(r: Reserva, usd: number): Promise<void> {
     await store.sistema.alterar(docUso(r.mes), (atual) => {
@@ -278,7 +293,7 @@ export function criarChaveGeral(store: Store) {
     cache = null;
   }
 
-  return { config, chave, provedores, niveisPermitidos, reservar, liquidar, situacao, paraAdmin, alterar };
+  return { config, chave, provedores, niveisPermitidos, reservar, liquidar, ajustar, situacao, paraAdmin, alterar };
 }
 
 export type ChaveGeral = ReturnType<typeof criarChaveGeral>;

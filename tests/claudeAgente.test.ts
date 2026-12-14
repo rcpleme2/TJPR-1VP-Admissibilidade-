@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ajustarTempoLote, chamarClaude } from '../server/providers/claudeAgente';
+import { ajustarTempoLote, chamarClaude, resultadoDoLote } from '../server/providers/claudeAgente';
 import { DOMINIOS_PESQUISA } from '../shared/agente';
 
 /** Resposta SSE mínima da API de mensagens com um bloco de texto. */
@@ -126,6 +126,46 @@ describe('Claude no agente (SDK)', () => {
       expect(chamadas.at(-1)).toBe('POST /v1/messages');
       expect(avisos.some((a) => /enviando direto/.test(a))).toBe(true);
       ajustarTempoLote({ esperaMs: 600_000 });
+    });
+
+    it('lote retomável: avisa o número, não envia direto após a espera e não cancela se a conexão cai', async () => {
+      ajustarTempoLote({ consultaMs: 1, esperaMs: 0 });
+      const chamadas: string[] = [];
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+        const u = String(url).replace('https://api.anthropic.com', '');
+        chamadas.push(`${init.method ?? 'GET'} ${u.split('?')[0]}`);
+        if (u === '/v1/messages/batches' && init.method === 'POST') return json(lote('in_progress'));
+        if (u.startsWith('/v1/messages/batches/msgbatch_1')) return json(lote('in_progress'));
+        throw new Error(`inesperado: ${u}`);
+      }));
+      const ids: string[] = [];
+      const ctrl = new AbortController();
+      const p = chamarClaude({ apiKey: 'sk-teste', model: 'claude-opus-5-5', system: 'S', partes: [{ kind: 'text', text: 'x' }], buscas: 0, paginas: 0, lote: true, signal: ctrl.signal, aoCriarLote: (id) => ids.push(id) });
+      await new Promise((ok) => setTimeout(ok, 30));
+      ctrl.abort();
+      await expect(p).rejects.toThrow(/cancelada/);
+      expect(ids).toEqual(['msgbatch_1']);
+      expect(chamadas.some((c) => c.endsWith('/cancel'))).toBe(false);
+      expect(chamadas.some((c) => c === 'POST /v1/messages')).toBe(false);
+      ajustarTempoLote({ esperaMs: 600_000 });
+    });
+
+    it('consulta de lote retomado: processando, depois pronto com o custo do lote', async () => {
+      let pronto = false;
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+        const u = String(url);
+        if (u.endsWith('/results')) return new Response(JSON.stringify({ custom_id: 'pedido', result: { type: 'succeeded', message: mensagem } }) + '\n', { status: 200 });
+        if (u.includes('/v1/messages/batches/msgbatch_1')) return json(lote(pronto ? 'ended' : 'in_progress'));
+        throw new Error(`inesperado: ${u}`);
+      }));
+      expect(await resultadoDoLote('sk-teste', 'msgbatch_1', 'claude-sonnet-5-5')).toEqual({ situacao: 'processando' });
+      pronto = true;
+      const r = await resultadoDoLote('sk-teste', 'msgbatch_1', 'claude-sonnet-5-5');
+      expect(r.situacao).toBe('pronto');
+      if (r.situacao === 'pronto') {
+        expect(r.resposta.texto).toBe('{"ok":true}');
+        expect(r.resposta.usd).toBeCloseTo(1);
+      }
     });
   });
 });

@@ -131,6 +131,23 @@ const NOME: Record<Pedido, string> = {
   verificacao: 'Verificação do pedido 3',
 };
 
+/** Valida a resposta do modelo: os itens no formato do pedido, ou a descrição dos erros (para a correção). */
+function validarItens<T>(texto: string, schema: z.ZodType<T>): { ok: true; itens: T[] } | { ok: false; erro: string } {
+  try {
+    const r = respostaItens(extrairJson(texto), schema);
+    if (r.success) return { ok: true, itens: r.data };
+    return {
+      ok: false,
+      erro: r.error.issues
+        .slice(0, 8)
+        .map((i) => `${i.path.join('.') || 'itens'}: ${i.message}`)
+        .join('; '),
+    };
+  } catch (e) {
+    return { ok: false, erro: (e as Error).message };
+  }
+}
+
 /** Um pedido: chama, valida e, se o formato vier errado, devolve o erro ao modelo (até 2 correções). Registra cada tentativa. */
 async function pedir<T>(
   pedido: Pedido,
@@ -168,20 +185,12 @@ async function pedir<T>(
   etapa(`${NOME[pedido]}: enviado (${motor.model})…`);
   let texto = await uma(partes, pesquisa, NOME[pedido]);
   for (let tentativa = 0; ; tentativa++) {
-    let erro: string;
-    try {
-      const r = respostaItens(extrairJson(texto), schema);
-      if (r.success) {
-        etapa(`${NOME[pedido]}: concluído.`);
-        return r.data;
-      }
-      erro = r.error.issues
-        .slice(0, 8)
-        .map((i) => `${i.path.join('.') || 'itens'}: ${i.message}`)
-        .join('; ');
-    } catch (e) {
-      erro = (e as Error).message;
+    const v = validarItens(texto, schema);
+    if (v.ok) {
+      etapa(`${NOME[pedido]}: concluído.`);
+      return v.itens;
     }
+    const erro = v.erro;
     log[log.length - 1]!.detalhe = `Resposta fora do formato: ${erro}`.slice(0, 600);
     if (tentativa >= 2) throw new ProviderError(`${NOME[pedido]}: a resposta não veio no formato pedido depois de 2 correções.`, 502, false);
     etapa(`${NOME[pedido]}: corrigindo o formato da resposta (${tentativa + 1}/2)…`);
@@ -240,6 +249,15 @@ export async function iniciarExame(p: PedidoAssistente, apiKey: string, etapa: (
   };
 }
 
+/** Um item por questão, pelo número; a que faltar fica vazia (a pessoa completa na conferência). */
+function porQuestao(itens: Requisitos[], numeros: string[]): Requisitos[] {
+  const porNumero = new Map(itens.map((x) => [x.numero.trim().replace(/^quest[ãa]o\s*/i, ''), x]));
+  return numeros.map((n, i) => ({ ...(porNumero.get(n) ?? itens[i] ?? RequisitosSchema.parse({})), numero: n }));
+}
+
+/** No Claude em lote, o lote passa a ser retomável: o número vai para a tela e o lote sobrevive ao fechamento da página. */
+const retomavel = (m: Motor, aoCriarLote?: (id: string, modelo: string) => void): Motor => (m.lote && aoCriarLote ? { ...m, aoCriarLote: (id) => aoCriarLote(id, m.model) } : m);
+
 /** Pedido 3, só para as questões indicadas. Devolve um item por questão, na ordem pedida. */
 export async function examinarRequisitos(
   p: PedidoAssistente,
@@ -247,20 +265,18 @@ export async function examinarRequisitos(
   etapa: (m: string) => void,
   signal?: AbortSignal,
   chamar: Chamar = chamarModelo,
+  aoCriarLote?: (id: string, modelo: string) => void,
 ): Promise<{ requisitos: Requisitos[]; log: LogEtapa[]; motor: { provedor: string; modelo: string } }> {
   validarArquivos(p.files);
   const questoes = p.questoes ?? [];
   if (!questoes.length) throw new ProviderError('Nenhuma questão para examinar.', 400, false);
-  const motor = await resolverMotor(p.provider, p.modelos?.requisitos ?? p.model, apiKey, signal, p.lote ?? LOTE_PADRAO);
+  const motor = retomavel(await resolverMotor(p.provider, p.modelos?.requisitos ?? p.model, apiKey, signal, p.lote ?? LOTE_PADRAO), aoCriarLote);
   const prompts = completarPrompts(p.prompts);
   const marca = marcaDoExame(p.files);
   const partes = [...partesDosArquivos(p.files, []), blocoTarefa(marca, montarTarefa('requisitos', prompts, questoes))];
   const log: LogEtapa[] = [];
   const itens = await pedir('requisitos', motor, montarSistemaComum(prompts, p.instrucoes, marca), partes, RequisitosSchema, log, etapa, chamar);
-  // um item por questão, pelo número; a que faltar fica vazia (a pessoa completa na conferência)
-  const porNumero = new Map(itens.map((x) => [x.numero.trim().replace(/^quest[ãa]o\s*/i, ''), x]));
-  const requisitos = questoes.map((q, i) => ({ ...(porNumero.get(q.numero) ?? itens[i] ?? RequisitosSchema.parse({})), numero: q.numero }));
-  return { requisitos, log, motor: { provedor: motor.provider, modelo: motor.model } };
+  return { requisitos: porQuestao(itens, questoes.map((q) => q.numero)), log, motor: { provedor: motor.provider, modelo: motor.model } };
 }
 
 /**
@@ -273,12 +289,13 @@ export async function verificarRequisitos(
   etapa: (m: string) => void,
   signal?: AbortSignal,
   chamar: Chamar = chamarModelo,
+  aoCriarLote?: (id: string, modelo: string) => void,
 ): Promise<{ itens: ItemVerificacao[]; log: LogEtapa[]; motor: { provedor: string; modelo: string } }> {
   validarArquivos(p.files);
   const questoes = p.questoes ?? [];
   const respostas = p.requisitos ?? [];
   if (!questoes.length || !respostas.length) throw new ProviderError('Nada a verificar: faltam as questões ou as respostas do pedido 3.', 400, false);
-  const motor = await resolverMotor(p.provider, p.modelos?.requisitos ?? p.model, apiKey, signal, p.lote ?? LOTE_PADRAO);
+  const motor = retomavel(await resolverMotor(p.provider, p.modelos?.requisitos ?? p.model, apiKey, signal, p.lote ?? LOTE_PADRAO), aoCriarLote);
   const prompts = completarPrompts(p.prompts);
   const marca = marcaDoExame(p.files);
   const partes = [...partesDosArquivos(p.files, []), blocoTarefa(marca, montarTarefa('verificacao', prompts, questoes, respostas))];
@@ -286,4 +303,38 @@ export async function verificarRequisitos(
   const brutos = await pedir('verificacao', motor, montarSistemaComum(prompts, p.instrucoes, marca), partes, ItemVerificacaoIaSchema, log, etapa, chamar);
   const itens = normalizarVerificacao(brutos as Array<Record<string, string>>, questoes.map((q) => q.numero));
   return { itens, log, motor: { provedor: motor.provider, modelo: motor.model } };
+}
+
+/**
+ * Resultado de um lote retomado (a página foi fechada enquanto o pedido 3 ou a verificação esperava): valida e devolve
+ * no mesmo formato da rota original. Sem as peças não há correção de formato; se vier fora do formato, é preciso reenviar.
+ */
+export function resultadoRetomado(
+  etapa: 'requisitos' | 'verificacao',
+  numeros: string[],
+  texto: string,
+  registro: { modelo: string; inicio: string; uso: RespostaModelo['uso']; usd: number | null },
+): { requisitos: Requisitos[]; log: LogEtapa[]; motor: { provedor: string; modelo: string } } | { itens: ItemVerificacao[]; log: LogEtapa[]; motor: { provedor: string; modelo: string } } {
+  const motor = { provedor: 'claude', modelo: registro.modelo };
+  const log: LogEtapa[] = [
+    {
+      etapa: `${NOME[etapa]} (lote retomado)`,
+      inicio: registro.inicio,
+      segundos: Math.max(0, Math.round((Date.now() - Date.parse(registro.inicio)) / 1000)),
+      modelo: registro.modelo,
+      ok: true,
+      detalhe: '',
+      entrada: registro.uso.entrada + registro.uso.cacheGravado + registro.uso.cacheLido,
+      saida: registro.uso.saida,
+      usd: registro.usd,
+    },
+  ];
+  if (etapa === 'requisitos') {
+    const v = validarItens(texto, RequisitosSchema);
+    if (!v.ok) throw new ProviderError(`${NOME[etapa]}: a resposta do lote veio fora do formato (${v.erro.slice(0, 200)}). Comece um novo exame com os arquivos.`, 502, false);
+    return { requisitos: porQuestao(v.itens, numeros), log, motor };
+  }
+  const v = validarItens(texto, ItemVerificacaoIaSchema);
+  if (!v.ok) throw new ProviderError(`${NOME[etapa]}: a resposta do lote veio fora do formato (${v.erro.slice(0, 200)}). Peça a verificação de novo com os arquivos.`, 502, false);
+  return { itens: normalizarVerificacao(v.itens as Array<Record<string, string>>, numeros), log, motor };
 }

@@ -36,6 +36,11 @@ export interface ChamadaClaude {
    * demorar alguns minutos. Se o lote não terminar em LOTE_ESPERA_MS, é cancelado e o pedido segue pelo envio direto.
    */
   lote?: boolean;
+  /**
+   * Lote retomável (assistente): avisa o número do lote assim que é criado e, se a conexão cair, NÃO o cancela; o resultado
+   * é buscado depois pelo número (resultadoDoLote). Também não há o envio direto após a espera: o lote espera o que for preciso.
+   */
+  aoCriarLote?: (id: string) => void;
 }
 
 /** Resultado da chamada: texto, uso somado e custo (já com o desconto do lote, se usado; null se o modelo não tem preço). */
@@ -94,8 +99,11 @@ async function rodadaEmLote(
   params: Anthropic.Messages.MessageCreateParamsNonStreaming,
   signal: AbortSignal | undefined,
   avisar: (s: string) => void,
+  aoCriarLote?: (id: string) => void,
 ): Promise<Anthropic.Messages.Message | null> {
   const lote = await client.messages.batches.create({ requests: [{ custom_id: 'pedido', params }] }, { signal });
+  const retomavel = Boolean(aoCriarLote);
+  aoCriarLote?.(lote.id);
   const inicio = Date.now();
   let ultimoAviso = 0;
   let cancelado = false;
@@ -104,7 +112,7 @@ async function rodadaEmLote(
       const b = await client.messages.batches.retrieve(lote.id, undefined, { signal });
       if (b.processing_status === 'ended') break;
       const decorrido = Date.now() - inicio;
-      if (!cancelado && decorrido > tempoLote.esperaMs) {
+      if (!retomavel && !cancelado && decorrido > tempoLote.esperaMs) {
         // demorou demais: cancela; se já tiver sido processado, o resultado ainda vem
         await client.messages.batches.cancel(lote.id).catch(() => undefined);
         cancelado = true;
@@ -116,7 +124,8 @@ async function rodadaEmLote(
       await esperar(tempoLote.consultaMs, signal);
     }
   } catch (e) {
-    if (e instanceof Anthropic.APIUserAbortError) await client.messages.batches.cancel(lote.id).catch(() => undefined);
+    // retomável: a página fechou, mas o lote segue e o resultado é buscado depois
+    if (e instanceof Anthropic.APIUserAbortError && !retomavel) await client.messages.batches.cancel(lote.id).catch(() => undefined);
     throw e;
   }
   for await (const r of await client.messages.batches.results(lote.id)) {
@@ -127,6 +136,8 @@ async function rodadaEmLote(
       if (tipo === 'authentication_error' || tipo === 'permission_error') throw new ProviderError('Claude: chave de API inválida ou sem acesso ao modelo escolhido.', 401, false);
     }
   }
+  // retomável: o lote só termina sem resposta se foi cancelado pela pessoa (ou expirou); não reenvia direto
+  if (retomavel) throw new ProviderError('Claude: o envio em lote foi cancelado ou expirou sem resposta.', 499, false);
   return null;
 }
 
@@ -158,7 +169,7 @@ export async function chamarClaude(c: ChamadaClaude): Promise<RespostaClaude> {
     try {
       if (lote) {
         c.aoPesquisar?.('enviado em lote (metade do preço; pode levar alguns minutos)');
-        msg = await rodadaEmLote(client, params, c.signal, (s) => c.aoPesquisar?.(s));
+        msg = await rodadaEmLote(client, params, c.signal, (s) => c.aoPesquisar?.(s), c.aoCriarLote);
         estaEmLote = Boolean(msg);
         // se o lote falhou uma vez, as rodadas seguintes vão direto
         if (!msg) lote = false;
@@ -210,4 +221,55 @@ export async function chamarClaude(c: ChamadaClaude): Promise<RespostaClaude> {
     return { texto, pesquisas, uso, maiorPrompt, usd, rodadasEmLote };
   }
   throw new ProviderError('Claude: a pesquisa não terminou (pausas demais).', 504, false);
+}
+
+/** Número de lote da API de lotes (o navegador o devolve para retomar). */
+export const ID_LOTE = /^msgbatch_[A-Za-z0-9]{10,80}$/;
+
+/** Situação de um lote retomável: ainda processando, pronto (texto, uso e custo com o desconto) ou sem resultado. */
+export type SituacaoLote =
+  | { situacao: 'processando' }
+  | { situacao: 'pronto'; resposta: RespostaClaude }
+  | { situacao: 'falhou'; motivo: string };
+
+/** Busca o resultado de um lote retomável (pedido sem pesquisa na web: uma só rodada). */
+export async function resultadoDoLote(apiKey: string, id: string, model: string): Promise<SituacaoLote> {
+  const client = new Anthropic({ apiKey, timeout: PROVIDER_TIMEOUT_MS, maxRetries: 2 });
+  try {
+    const b = await client.messages.batches.retrieve(id);
+    if (b.processing_status !== 'ended') return { situacao: 'processando' };
+    for await (const r of await client.messages.batches.results(id)) {
+      if (r.result.type === 'errored') return { situacao: 'falhou', motivo: `o fornecedor recusou o pedido (${redigirSegredos(r.result.error.error.message).slice(0, 200)})` };
+      if (r.result.type === 'expired') return { situacao: 'falhou', motivo: 'o lote expirou sem ser processado (24 horas)' };
+      if (r.result.type === 'canceled') return { situacao: 'falhou', motivo: 'o lote foi cancelado' };
+      const msg = r.result.message;
+      if (msg.stop_reason === 'refusal') return { situacao: 'falhou', motivo: 'o modelo recusou a solicitação' };
+      if (msg.stop_reason === 'max_tokens') return { situacao: 'falhou', motivo: 'a resposta foi truncada por limite de tokens' };
+      const texto = msg.content
+        .filter((x): x is Anthropic.Messages.TextBlock => x.type === 'text')
+        .map((x) => x.text)
+        .join('');
+      if (!texto.trim()) return { situacao: 'falhou', motivo: 'a resposta veio vazia' };
+      const u = msg.usage;
+      const prompt = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
+      const uso: Uso = {
+        entrada: u.input_tokens ?? 0,
+        saida: u.output_tokens ?? 0,
+        cacheGravado: u.cache_creation_input_tokens ?? 0,
+        cacheLido: u.cache_read_input_tokens ?? 0,
+        buscas: u.server_tool_use?.web_search_requests ?? 0,
+        paginas: u.server_tool_use?.web_fetch_requests ?? 0,
+      };
+      return { situacao: 'pronto', resposta: { texto, pesquisas: 0, uso, maiorPrompt: prompt, usd: custoUsd(model, uso, prompt, true), rodadasEmLote: 1 } };
+    }
+    return { situacao: 'falhou', motivo: 'o lote terminou sem resultado' };
+  } catch (e) {
+    throw erroAmigavel(e);
+  }
+}
+
+/** Cancela um lote retomável (a pessoa cancelou o pedido na tela). */
+export async function cancelarLote(apiKey: string, id: string): Promise<void> {
+  const client = new Anthropic({ apiKey, timeout: PROVIDER_TIMEOUT_MS, maxRetries: 2 });
+  await client.messages.batches.cancel(id).catch(() => undefined);
 }

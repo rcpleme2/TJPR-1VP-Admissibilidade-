@@ -6,7 +6,7 @@ import { EngineSettings, nomeMotor } from './components/EngineSettings';
 import { ConfiguracoesModal } from './components/ConfiguracoesModal';
 import { ENTRADAS_VAZIAS } from './components/PrazoForm';
 import { AssistenteView } from './components/AssistenteView';
-import { passoAtual, prejudicial, questoesParaRequisitos, type Requisitos, type ResultadoAssistente } from '../shared/assistente';
+import { passoAtual, prejudicial, questoesParaRequisitos, type ItemVerificacao, type LogEtapa, type Requisitos, type ResultadoAssistente } from '../shared/assistente';
 import {
   AdmissibilityAnalysisResult,
   ChecklistStatus,
@@ -20,7 +20,7 @@ import { verificarResultado } from '../shared/precedentes';
 import { verificarPrazos } from '../shared/prazos';
 import { LIMITES } from '../shared/schema';
 import type { EntradaBase } from '../shared/precedentesBase';
-import { assistente as apiAssistente, type ParametrosAssistente, buscarConfig, buscarInstrucoesPadrao, carregarExemplo, montarPedido, type ConfigServidor } from './lib/api';
+import { assistente as apiAssistente, ErroLote, type ResultadoLote, type ParametrosAssistente, buscarConfig, buscarInstrucoesPadrao, carregarExemplo, montarPedido, type ConfigServidor } from './lib/api';
 import { PapeisMotor, NOME_MOTOR_PAPEL } from './components/PapeisMotor';
 import { FilaCopilotView } from './components/FilaCopilotView';
 import { copilotDisponivel, listarExames, novoId, pastaSalva, removerExame, salvarExame, type ExameCopilot, type PastaCopilot } from './lib/filaCopilot';
@@ -98,6 +98,8 @@ export default function App() {
   /** Verificação do pedido 3 (motor do verificador). */
   const [verEstado, setVerEstado] = useState<{ andamento?: string; erro?: string }>({});
   const verAbortRef = useRef<AbortController | null>(null);
+  /** Pedido do assistente em curso nesta tela (enquanto houver, não se consulta o lote gravado). */
+  const [pedidoAtivo, setPedidoAtivo] = useState<'requisitos' | 'verificacao' | null>(null);
   /** Andamento dos pedidos 1 e 2, um por linha (o que já terminou fica marcado). */
   const [etapasInicio, setEtapasInicio] = useState<string[]>([]);
   const [instrucoesPadrao, setInstrucoesPadrao] = useState<string>();
@@ -469,6 +471,28 @@ export default function App() {
       prev && ehAssistente(prev) ? (etapa ? { ...prev, aguardando: { etapa, desde: new Date().toISOString(), ...(lote ? { lote } : {}) } } : { ...prev, aguardando: undefined }) : prev,
     );
 
+  /** Grava no exame o número do lote (Claude), para buscar o resultado mesmo que a página feche. */
+  const registrarLote = (etapa: 'requisitos' | 'verificacao', id: string, numeros: string[]) =>
+    setAnalysisResult((prev) =>
+      prev && ehAssistente(prev) && prev.aguardando?.etapa === etapa ? { ...prev, aguardando: { ...prev.aguardando, lote: true, loteId: id, numeros } } : prev,
+    );
+  /** Queda de conexão com um lote já criado: o lote segue no fornecedor e o resultado é buscado pela consulta. */
+  const continuaNoLote = (e: Error, lote: string | null) => Boolean(lote) && e.name !== 'AbortError' && e.name !== 'ErroServidor';
+
+  /** Aplica o resultado do pedido 3 (direto ou de um lote retomado). */
+  const aplicarRequisitos = (resp: { requisitos: Requisitos[]; log: LogEtapa[] }) =>
+    setAnalysisResult((prev) =>
+      prev && ehAssistente(prev)
+        ? { ...prev, requisitos: resp.requisitos, ia: { ...prev.ia, requisitos: resp.requisitos }, verificacao: undefined, aguardando: undefined, log: [...prev.log, ...resp.log].slice(-40) }
+        : prev,
+    );
+  const aplicarVerificacao = (resp: { itens: ItemVerificacao[]; log: LogEtapa[]; motor: { provedor: string; modelo: string } }) =>
+    setAnalysisResult((prev) =>
+      prev && ehAssistente(prev)
+        ? { ...prev, verificacao: { motor: resp.motor, em: new Date().toISOString(), itens: resp.itens }, aguardando: undefined, log: [...prev.log, ...resp.log].slice(-40) }
+        : prev,
+    );
+
   /** Verificação independente do pedido 3: o verificador confere as respostas do analista (não as correções da pessoa). */
   const rodarVerificacao = async (r: Pick<ResultadoAssistente, 'questoes'>, reqs: Requisitos[]) => {
     if (!verificadorApi || !reqs.length) return;
@@ -480,6 +504,8 @@ export default function App() {
     verAbortRef.current = controller;
     setVerEstado({ andamento: 'Verificação do pedido 3: enviando…' });
     marcarAguardando('verificacao', emLote(verificadorApi));
+    setPedidoAtivo('verificacao');
+    let lote: string | null = null;
     try {
       const resp = await apiAssistente.verificacao({
         provider: verificadorApi,
@@ -494,19 +520,23 @@ export default function App() {
         lote: config.loteClaude,
         signal: controller.signal,
         onStage: (m) => setVerEstado({ andamento: m }),
+        onLote: (id) => {
+          lote = id;
+          registrarLote('verificacao', id, qs.map((q) => q.numero));
+        },
       });
-      setAnalysisResult((prev) =>
-        prev && ehAssistente(prev)
-          ? { ...prev, verificacao: { motor: resp.motor, em: new Date().toISOString(), itens: resp.itens }, aguardando: undefined, log: [...prev.log, ...resp.log].slice(-40) }
-          : prev,
-      );
+      aplicarVerificacao(resp);
       setVerEstado({});
     } catch (err) {
       const e = err as Error;
-      marcarAguardando(null);
-      setVerEstado({ erro: e.name === 'AbortError' ? 'Verificação cancelada.' : e.message });
+      if (continuaNoLote(e, lote)) setVerEstado({});
+      else {
+        marcarAguardando(null);
+        setVerEstado({ erro: e.name === 'AbortError' ? 'Verificação cancelada.' : e.message });
+      }
     } finally {
       verAbortRef.current = null;
+      setPedidoAtivo(null);
       setUsoVersao((v) => v + 1);
     }
   };
@@ -521,7 +551,9 @@ export default function App() {
     setReqEstado({ andamento: 'Pedido 3: examinando os demais requisitos…' });
     setVerEstado({});
     marcarAguardando('requisitos', emLote(provider));
+    setPedidoAtivo('requisitos');
     let concluido: Requisitos[] | null = null;
+    let lote: string | null = null;
     try {
       const resp = await apiAssistente.requisitos({
         provider,
@@ -535,24 +567,89 @@ export default function App() {
         lote: config.loteClaude,
         signal: controller.signal,
         onStage: (m) => setReqEstado({ andamento: m }),
+        onLote: (id) => {
+          lote = id;
+          registrarLote('requisitos', id, qs.map((q) => q.numero));
+        },
       });
-      setAnalysisResult((prev) =>
-        prev && ehAssistente(prev)
-          ? { ...prev, requisitos: resp.requisitos, ia: { ...prev.ia, requisitos: resp.requisitos }, verificacao: undefined, aguardando: undefined, log: [...prev.log, ...resp.log].slice(-40) }
-          : prev,
-      );
+      aplicarRequisitos(resp);
       setReqEstado({});
       concluido = resp.requisitos;
     } catch (err) {
       const e = err as Error;
-      marcarAguardando(null);
-      setReqEstado({ erro: e.name === 'AbortError' ? 'Exame cancelado.' : e.message });
+      if (continuaNoLote(e, lote)) setReqEstado({});
+      else {
+        marcarAguardando(null);
+        setReqEstado({ erro: e.name === 'AbortError' ? 'Exame cancelado.' : e.message });
+      }
     } finally {
       reqAbortRef.current = null;
+      setPedidoAtivo(null);
       setUsoVersao((v) => v + 1);
     }
     // o resultado do pedido 3 já aparece na conferência; a verificação corre em seguida
     if (concluido) await rodarVerificacao(r, concluido);
+  };
+
+  // Lote gravado no exame e nada em curso nesta tela (a página foi fechada, recarregada ou a conexão caiu): consulta o
+  // lote no fornecedor agora e a cada minuto, até o resultado chegar ou o lote falhar de vez.
+  const loteGravado = assist?.aguardando?.loteId ?? null;
+  useEffect(() => {
+    const ag = assist?.aguardando;
+    if (!ag?.loteId || pedidoAtivo) return;
+    const definir = ag.etapa === 'requisitos' ? setReqEstado : setVerEstado;
+    const nome = ag.etapa === 'requisitos' ? 'Pedido 3' : 'Verificação do pedido 3';
+    let parar = false;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const aplicar = (r: Extract<ResultadoLote, { pronto: true }>) => {
+      if (r.etapa === 'requisitos') {
+        aplicarRequisitos(r);
+        setReqEstado({});
+        // com os arquivos ainda na tela, a verificação segue; sem eles, fica o botão "Verificar agora" desabilitado
+        if (assist && files.length) void rodarVerificacao(assist, r.requisitos);
+      } else {
+        aplicarVerificacao(r);
+        setVerEstado({});
+      }
+      setUsoVersao((v) => v + 1);
+    };
+    const consultar = async () => {
+      try {
+        const r = await apiAssistente.lote(ag.loteId!, ag.numeros ?? [], chaveDe('claude'));
+        if (parar) return;
+        if (r.pronto) return aplicar(r);
+        definir({ andamento: `${nome}: aguardando o envio em lote (última consulta às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}; nova consulta a cada minuto).` });
+      } catch (err) {
+        if (parar) return;
+        if (err instanceof ErroLote && err.definitivo) {
+          marcarAguardando(null);
+          definir({ erro: err.message });
+          return;
+        }
+        definir({ andamento: `${nome}: não foi possível consultar o lote agora (${(err as Error).message}); nova tentativa em 1 minuto.` });
+      }
+      t = setTimeout(consultar, 60_000);
+    };
+    definir({ andamento: `${nome}: consultando o envio em lote…` });
+    void consultar();
+    return () => {
+      parar = true;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loteGravado, pedidoAtivo, registro?.id]);
+
+  /** Cancelar na tela: cancela também o lote no fornecedor (antes de fechar a conexão, para o servidor não o manter). */
+  const cancelarEtapa = async (etapa: 'requisitos' | 'verificacao') => {
+    const ag = assist?.aguardando;
+    if (ag?.etapa === etapa && ag.loteId) await apiAssistente.cancelarLote(ag.loteId, chaveDe('claude'));
+    const ref = etapa === 'requisitos' ? reqAbortRef : verAbortRef;
+    if (ref.current) ref.current.abort();
+    else {
+      // só a consulta do lote estava em curso
+      marcarAguardando(null);
+      (etapa === 'requisitos' ? setReqEstado : setVerEstado)({ erro: etapa === 'requisitos' ? 'Exame cancelado.' : 'Verificação cancelada.' });
+    }
   };
 
   const decidirPrejudicial = (d: 'concordo' | 'discordo') => {
@@ -941,11 +1038,11 @@ export default function App() {
                 onPrejudicial={decidirPrejudicial}
                 requisitos={reqEstado}
                 onRepetirRequisitos={() => rodarRequisitos(assist)}
-                onCancelarRequisitos={() => reqAbortRef.current?.abort()}
+                onCancelarRequisitos={() => void cancelarEtapa('requisitos')}
                 verificacao={verEstado}
                 verificador={verificadorApi ? nomeMotor(verificadorApi).nome : null}
                 onVerificar={() => rodarVerificacao(assist, assist.ia.requisitos ?? assist.requisitos ?? [])}
-                onCancelarVerificacao={() => verAbortRef.current?.abort()}
+                onCancelarVerificacao={() => void cancelarEtapa('verificacao')}
                 semArquivos={!files.length && !reqEstado.andamento && !verEstado.andamento}
                 onWord={(t) => baixarTextoWord(t, numeroDe(assist))}
                 onNovoExame={handleReset}
