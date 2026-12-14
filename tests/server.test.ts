@@ -219,11 +219,13 @@ describe('API HTTP', () => {
   it('assistente: dados e triagem em paralelo, alerta de arquivo não lido e pedido 3', async () => {
     const real = globalThis.fetch;
     const sistemas: string[] = [];
+    const urls: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       if (String(url).startsWith('http://127.0.0.1')) return real(url, init);
       if (/\/models\?/.test(String(url))) return new Response(JSON.stringify({ models: [] }), { status: 200 });
       const corpo = String(init?.body ?? '');
       sistemas.push(corpo);
+      urls.push(`${/Campos do formato: documentosLidos/.test(corpo) ? 'dados' : /Campos do formato: numero, omissao/.test(corpo) ? 'requisitos' : 'triagem'} ${String(url)}`);
       const itens = /Campos do formato: documentosLidos/.test(corpo)
         ? [{ documentosLidos: 'acordao.pdf', autos: '0000001-00.2024.8.16.0001', decisao: 'colegiada', orgao: '1ª Câmara Cível' }]
         : /Campos do formato: numero, omissao/.test(corpo)
@@ -235,13 +237,19 @@ describe('API HTTP', () => {
       fetch(`${base}${url}`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-requested-with': 'fetch', 'x-llm-api-key': 'chave-de-teste-123', cookie }, body: JSON.stringify(body) });
     const files = [...reqBase.files, { name: 'resp.txt', role: 'recurso_especial', mimeType: 'text/plain', textPreview: 'Recurso especial.' }];
     const linhas = async (r: Response) => (await r.text()).trim().split('\n').map((l) => JSON.parse(l));
-    const ini = (await linhas(await pj('/api/assistente/inicio', { provider: 'gemini', instrucoes: 'Cuidado com o valor.', files }))).at(-1);
+    const ini = (await linhas(await pj('/api/assistente/inicio', { provider: 'gemini', model: 'nivel:intermediario', modelos: { dados: 'nivel:basico' }, instrucoes: 'Cuidado com o valor.', files }))).at(-1);
     expect(ini.type).toBe('result');
     expect(ini.questoes[0]).toMatchObject({ numero: '1', titulo: 'Danos morais' });
     expect(ini.arquivosNaoLidos).toEqual(['resp.txt']);
     expect(ini.log).toHaveLength(2);
     expect(sistemas.every((s) => s.includes('Cuidado com o valor.'))).toBe(true);
-    const req = (await linhas(await pj('/api/assistente/requisitos', { provider: 'gemini', instrucoes: '', files, questoes: ini.questoes }))).at(-1);
+    const req = (await linhas(await pj('/api/assistente/requisitos', { provider: 'gemini', model: 'nivel:intermediario', modelos: { requisitos: 'nivel:complexo' }, instrucoes: '', files, questoes: ini.questoes }))).at(-1);
+    // cada pedido vai ao modelo escolhido para a sua etapa
+    const { MODELOS_RESERVA } = await import('../shared/modelos');
+    expect(urls.find((u) => u.startsWith('dados'))).toContain(MODELOS_RESERVA.gemini.basico);
+    expect(urls.find((u) => u.startsWith('triagem'))).toContain(MODELOS_RESERVA.gemini.intermediario);
+    expect(urls.find((u) => u.startsWith('requisitos'))).toContain(MODELOS_RESERVA.gemini.complexo);
+    expect(ini.motor.modelo).toBe(`${MODELOS_RESERVA.gemini.basico} + ${MODELOS_RESERVA.gemini.intermediario}`);
     vi.unstubAllGlobals();
     expect(req.type).toBe('result');
     expect(req.requisitos[0]).toMatchObject({ numero: '1', fatos: 'provas' });

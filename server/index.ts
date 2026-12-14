@@ -128,6 +128,7 @@ export function createApp(store: Store) {
     provider: z.enum(PROVEDORES).optional(),
     papeis: z.object({ analista: MotorPapelSchema, verificador: z.union([MotorPapelSchema, z.literal('nenhum')]) }).optional(),
     model: z.record(z.enum(PROVEDORES), z.string().regex(/^[\w.\-:/]{1,80}$/)).optional(),
+    etapas: z.record(z.enum(['dados', 'triagem', 'requisitos']), z.enum(['', 'basico', 'intermediario', 'complexo'])).optional(),
     usarChaveDoServidor: z.boolean().optional(),
     lembrarChaves: z.boolean().optional(),
     instrucoes: z.string().max(LIMITES.maxInstrucoes).optional(),

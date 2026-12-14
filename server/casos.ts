@@ -73,7 +73,7 @@ export function criarRotasCasos(store: Store) {
     cacheDecisoes = { itens, ate: Date.now() + 15_000 };
     return itens;
   };
-  /** Ao concluir um registro do assistente, a decisão entra (ou é regerada) no banco, sem o nome das partes. */
+  /** Ao concluir um registro do assistente, se a pessoa escolher, a decisão entra (ou é regerada) no banco, sem o nome das partes. */
   const incluirNoBanco = async (caso: Caso, autor: Autor) => {
     if (caso.status !== 'concluido' || !ehAssistente(caso.dados)) return;
     await store.decisoes.salvar(montarDecisao(caso.id, caso.numeroProcesso, caso.dados, autor, new Date().toISOString()));
@@ -136,7 +136,7 @@ export function criarRotasCasos(store: Store) {
     if (!r.ok) {
       return res.status(409).json({ error: 'Já existe um registro para este número de processo.', codigo: 'numero_duplicado', existente: r.existente });
     }
-    await incluirNoBanco(r.caso, autor);
+    if (corpo.incluirNoBanco) await incluirNoBanco(r.caso, autor);
     res.status(201).json({ caso: r.caso });
   });
 
@@ -171,7 +171,7 @@ export function criarRotasCasos(store: Store) {
       };
     });
     if (r.ok) {
-      if (concluiu) await incluirNoBanco(r.caso, autor);
+      if (concluiu && corpo.incluirNoBanco) await incluirNoBanco(r.caso, autor);
       return res.json({ caso: r.caso });
     }
     if (r.motivo === 'nao_encontrado') return res.status(404).json({ error: 'Registro não encontrado.' });

@@ -68,8 +68,8 @@ export const nuvem = {
     listar: (busca = '') => req<{ casos: CasoResumo[] }>('GET', `/api/casos?busca=${encodeURIComponent(busca)}`).then((r) => r.casos),
     obter: (id: string) => req<{ caso: Caso }>('GET', `/api/casos/${id}`).then((r) => r.caso),
     criar: (dados: RegistroDados, status?: StatusCaso) => req<{ caso: Caso }>('POST', '/api/casos', { dados, status }).then((r) => r.caso),
-    atualizar: (id: string, baseVersao: number, dados: RegistroDados, status?: StatusCaso) =>
-      req<{ caso: Caso }>('PUT', `/api/casos/${id}`, { baseVersao, dados, status }).then((r) => r.caso),
+    atualizar: (id: string, baseVersao: number, dados: RegistroDados, status?: StatusCaso, incluirNoBanco?: boolean) =>
+      req<{ caso: Caso }>('PUT', `/api/casos/${id}`, { baseVersao, dados, status, ...(incluirNoBanco ? { incluirNoBanco } : {}) }).then((r) => r.caso),
     excluir: (id: string) => req<{ ok: true }>('DELETE', `/api/casos/${id}`),
     historico: (id: string) => req<{ historico: EntradaHistorico[] }>('GET', `/api/casos/${id}/historico`).then((r) => r.historico),
     versao: (id: string, v: number) => req<{ dados: RegistroDados }>('GET', `/api/casos/${id}/historico/${v}`).then((r) => r.dados),
@@ -83,6 +83,7 @@ export const nuvem = {
     indice: () => req<{ indice: IndiceDecisoes }>('GET', '/api/decisoes/indice').then((r) => r.indice),
     atualizar: (id: string, e: EdicaoDecisao) => req<{ decisao: Decisao }>('PUT', `/api/decisoes/${id}`, e).then((r) => r.decisao),
     excluir: (id: string) => req<{ ok: true }>('DELETE', `/api/decisoes/${id}`),
+    existe: (id: string) => req<{ decisao: Decisao }>('GET', `/api/decisoes/${id}`).then(() => true, (e: ErroApi) => (e.status === 404 ? false : Promise.reject(e))),
   },
 
   relatorios: {

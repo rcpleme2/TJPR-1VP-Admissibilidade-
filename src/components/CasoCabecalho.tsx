@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { History, Loader2 } from 'lucide-react';
 import { ehAgente, ehAssistente, numeroDe, STATUS_CASO, validarCNJ, type RegistroDados, type StatusCaso } from '../../shared/registro';
 import { ROTULO_TIPO_RECURSO } from '../../shared/agente';
+import { nuvem } from '../lib/nuvem';
 import { Botao, dataHora } from './ui';
 
 export type EstadoSalvamento = 'exemplo' | 'novo' | 'salvando' | 'salvo' | 'erro' | 'conflito' | 'numero_invalido';
@@ -16,7 +17,9 @@ interface Props {
   atualizadoPor?: string;
   atualizadoEm?: string;
   status: StatusCaso;
-  onStatus: (s: StatusCaso) => void;
+  /** `incluirNoBanco` só é informado ao concluir um exame do assistente. */
+  onStatus: (s: StatusCaso, incluirNoBanco?: boolean) => void;
+  casoId?: string;
   mensagem?: string;
   onRetry: () => void;
   onHistorico: () => void;
@@ -34,6 +37,31 @@ export const CasoCabecalho: React.FC<Props> = (p) => {
   const [numero, setNumero] = useState(numeroGravado);
   useEffect(() => setNumero(numeroGravado), [numeroGravado]);
   const cnj = validarCNJ(numero);
+  // concluir um exame do assistente: a pessoa escolhe se a decisão entra no banco
+  const [concluindo, setConcluindo] = useState(false);
+  const [incluir, setIncluir] = useState(true);
+  const [noBanco, setNoBanco] = useState<boolean | null>(null);
+  const ehAssist = Boolean(assist);
+  useEffect(() => {
+    if (!ehAssist || !p.casoId) return setNoBanco(null);
+    let vivo = true;
+    nuvem.decisoes.existe(p.casoId).then(
+      (x) => vivo && setNoBanco(x),
+      () => vivo && setNoBanco(null),
+    );
+    return () => {
+      vivo = false;
+    };
+  }, [ehAssist, p.casoId, p.versao]);
+  const mudarStatus = (s: StatusCaso) => {
+    if (s === 'concluido' && assist && p.estado !== 'exemplo') {
+      setIncluir(true);
+      setConcluindo(true);
+      return;
+    }
+    setConcluindo(false);
+    p.onStatus(s);
+  };
   const exemplo = p.estado === 'exemplo';
 
   const salvamento = {
@@ -141,8 +169,8 @@ export const CasoCabecalho: React.FC<Props> = (p) => {
             </label>
             <select
               id="situacao"
-              value={p.status}
-              onChange={(e) => p.onStatus(e.target.value as StatusCaso)}
+              value={concluindo ? 'concluido' : p.status}
+              onChange={(e) => mudarStatus(e.target.value as StatusCaso)}
               disabled={exemplo}
               className="h-8 rounded-md border border-linha-forte bg-folha pl-2.5 pr-7 text-[13px] font-medium text-tinta focus:border-toga focus:outline-none disabled:opacity-50"
             >
@@ -159,13 +187,47 @@ export const CasoCabecalho: React.FC<Props> = (p) => {
           <p role="status" aria-live="polite" className="text-[13px] text-tinta-3">
             {salvamento}
           </p>
-          {assist && !exemplo && (
-            <p className="max-w-xs text-[12px] text-tinta-3 lg:text-right">
-              {p.status === 'concluido' ? 'Decisão incluída no banco de decisões, sem o nome das partes.' : 'Ao marcar “Concluído”, a decisão entra no banco de decisões, sem o nome das partes.'}
-            </p>
+          {assist && !exemplo && !concluindo && p.status === 'concluido' && noBanco !== null && (
+            <p className="max-w-xs text-[12px] text-tinta-3 lg:text-right">{noBanco ? 'Decisão incluída no banco de decisões.' : 'Concluído sem inclusão no banco de decisões.'}</p>
           )}
         </div>
       </div>
+
+      {concluindo && (
+        <div role="dialog" aria-labelledby="concluir-titulo" className="space-y-3 border-l-2 border-acento bg-folha px-4 py-4 sm:px-5">
+          <p id="concluir-titulo" className="text-[15px] font-semibold text-tinta">
+            Concluir o exame
+          </p>
+          <label className="flex cursor-pointer items-start gap-2.5 text-sm text-tinta-2">
+            <input type="checkbox" checked={incluir} onChange={(e) => setIncluir(e.target.checked)} className="mt-0.5 size-4 accent-acento" />
+            <span>
+              {noBanco ? 'Atualizar a decisão no banco de decisões' : 'Incluir a decisão no banco de decisões'}
+              <span className="block text-[13px] text-tinta-3">
+                {noBanco
+                  ? incluir
+                    ? 'A versão incluída antes é substituída por esta, inclusive as edições feitas no banco.'
+                    : 'A decisão incluída antes continua no banco, como está.'
+                  : 'Sem o nome das partes. A decisão fica disponível para consulta por toda a equipe.'}
+              </span>
+            </span>
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <Botao
+              tamanho="sm"
+              variante="primario"
+              onClick={() => {
+                setConcluindo(false);
+                p.onStatus('concluido', incluir);
+              }}
+            >
+              Concluir
+            </Botao>
+            <Botao tamanho="sm" variante="discreto" onClick={() => setConcluindo(false)}>
+              Cancelar
+            </Botao>
+          </div>
+        </div>
+      )}
 
       {p.estado === 'conflito' && p.conflito && (
         <div role="alert" className="space-y-3 border-l-2 border-atencao pl-4">

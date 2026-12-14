@@ -245,8 +245,12 @@ describe('API de registros (multiusuário)', () => {
     expect(hist[0].por.nome).toBe('Beto');
     // ainda não concluído: fora do banco
     expect((await json(await api('beto', 'GET', '/api/decisoes'))).total).toBe(0);
-    // concluir inclui no banco
-    const a2 = await json(await api('beto', 'PUT', `/api/casos/${id}`, { baseVersao: 2, dados: v2, status: 'concluido' }));
+    // concluir sem marcar a inclusão: fica fora do banco
+    expect((await json(await api('beto', 'PUT', `/api/casos/${id}`, { baseVersao: 2, dados: v2, status: 'concluido' }))).status).toBe(200);
+    expect((await json(await api('beto', 'GET', '/api/decisoes'))).total).toBe(0);
+    expect((await json(await api('beto', 'PUT', `/api/casos/${id}`, { baseVersao: 3, dados: v2, status: 'em_analise' }))).status).toBe(200);
+    // concluir marcando a inclusão: entra no banco
+    const a2 = await json(await api('beto', 'PUT', `/api/casos/${id}`, { baseVersao: 4, dados: v2, status: 'concluido', incluirNoBanco: true }));
     expect(a2.status).toBe(200);
     expect((await json(await api('ana', 'GET', `/api/casos/${id}/historico`))).historico[0].alteracoes).toEqual([{ campo: 'Situação', de: 'Em análise', para: 'Concluído' }]);
     const busca = await json(await api('ana', 'GET', `/api/decisoes?${new URLSearchParams({ dispositivo: 'art. 1.022, II, do CPC' })}`));
@@ -276,7 +280,7 @@ describe('API de registros (multiusuário)', () => {
   });
 
   it('registros antigos concluídos não entram no banco', async () => {
-    const c = await json(await api('ana', 'POST', '/api/casos', { dados: { ...dadosBase(), processo: { ...dadosBase().processo, numero: '0010045-96.2026.8.16.0045' } }, status: 'concluido' }));
+    const c = await json(await api('ana', 'POST', '/api/casos', { dados: { ...dadosBase(), processo: { ...dadosBase().processo, numero: '0010045-96.2026.8.16.0045' } }, status: 'concluido', incluirNoBanco: true }));
     expect(c.status).toBe(201);
     expect((await json(await api('ana', 'GET', '/api/decisoes'))).total).toBe(0);
     await api('ana', 'DELETE', `/api/casos/${c.caso.id}`);

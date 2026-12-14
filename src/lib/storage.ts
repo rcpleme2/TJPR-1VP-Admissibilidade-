@@ -1,7 +1,7 @@
 import type { Prompts } from '../../shared/assistente';
 import type { Provedor } from '../types/admissibility';
 import { PROVEDORES } from '../../shared/schema';
-import { nivelDoValor, valorNivel, type Nivel } from '../../shared/modelos';
+import { ETAPAS_ASSISTENTE, NIVEIS, nivelDoValor, valorNivel, type EtapaAssistente, type Nivel } from '../../shared/modelos';
 
 /**
  * Armazenamento local (só preferências e chaves de API). Os registros dos casos ficam na nuvem. Chaves de API ficam em sessionStorage (somem ao fechar a aba)
@@ -25,6 +25,8 @@ export interface ConfigMotor {
   /** Quem faz cada papel do agente: podem ser diferentes (ex.: Copilot como analista e Claude como verificador). */
   papeis: { analista: MotorPapel; verificador: MotorPapel | 'nenhum' };
   model: Record<Provedor, string>;
+  /** Nível por etapa do assistente; vazio = o nível geral do motor. */
+  etapas: Record<EtapaAssistente, Nivel | ''>;
   lembrarChaves: boolean;
   usarChaveDoServidor: boolean;
   /** Última lista de modelos consultada em cada provedor. */
@@ -38,6 +40,7 @@ export const CONFIG_PADRAO: ConfigMotor = {
   provider: 'claude',
   papeis: { analista: 'claude', verificador: 'claude' },
   model: { gemini: valorNivel('intermediario'), claude: valorNivel('complexo'), gpt: valorNivel('intermediario') },
+  etapas: { dados: '', triagem: '', requisitos: '' },
   lembrarChaves: false,
   usarChaveDoServidor: false,
   modelosDisponiveis: { gemini: [], claude: [], gpt: [] },
@@ -51,6 +54,10 @@ function papeisValidos(p: any, padrao: Provedor): ConfigMotor['papeis'] {
   return { analista: ehMotor(p?.analista) ? p.analista : padrao, verificador: ehMotor(p?.verificador) || p?.verificador === 'nenhum' ? p.verificador : padrao };
 }
 
+function etapasValidas(e: any, padrao: ConfigMotor['etapas']): ConfigMotor['etapas'] {
+  return Object.fromEntries(ETAPAS_ASSISTENTE.map((k) => [k, e?.[k] === '' || (NIVEIS as readonly unknown[]).includes(e?.[k]) ? e[k] : padrao[k]])) as ConfigMotor['etapas'];
+}
+
 /** Aplica as preferências guardadas na conta (as mesmas no site e na extensão) sobre a configuração local. */
 export function comPreferencias(c: ConfigMotor, p: Record<string, any>): ConfigMotor {
   const prov = (PROVEDORES as readonly string[]).includes(p.provider) ? (p.provider as Provedor) : c.provider;
@@ -59,6 +66,7 @@ export function comPreferencias(c: ConfigMotor, p: Record<string, any>): ConfigM
     provider: prov,
     papeis: p.papeis ? papeisValidos(p.papeis, prov) : c.papeis,
     model: Object.fromEntries(PROVEDORES.map((x) => [x, nivelDoValor(p.model?.[x]) ? p.model[x] : c.model[x]])) as Record<Provedor, string>,
+    etapas: etapasValidas(p.etapas, c.etapas),
     usarChaveDoServidor: typeof p.usarChaveDoServidor === 'boolean' ? p.usarChaveDoServidor : c.usarChaveDoServidor,
     lembrarChaves: typeof p.lembrarChaves === 'boolean' ? p.lembrarChaves : c.lembrarChaves,
   };
@@ -69,6 +77,7 @@ export const preferenciasDe = (c: ConfigMotor, instrucoes: string) => ({
   provider: c.provider,
   papeis: c.papeis,
   model: c.model,
+  etapas: c.etapas,
   usarChaveDoServidor: c.usarChaveDoServidor,
   lembrarChaves: c.lembrarChaves,
   instrucoes,
@@ -86,6 +95,7 @@ export const lerConfig = (): ConfigMotor =>
         PROVEDORES.map((p) => [p, nivelDoValor(salvo.model?.[p]) ? salvo.model[p] : CONFIG_PADRAO.model[p]]),
       ) as Record<Provedor, string>,
       modelosDisponiveis: { ...CONFIG_PADRAO.modelosDisponiveis, ...salvo.modelosDisponiveis },
+      etapas: etapasValidas(salvo.etapas, CONFIG_PADRAO.etapas),
     };
   }, CONFIG_PADRAO);
 

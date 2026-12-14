@@ -50,6 +50,8 @@ export function materiaDe(d: RegistroDados): string {
 export const RegistroNovoSchema = z.object({
   dados: RegistroDadosSchema,
   status: StatusCasoSchema.optional(),
+  /** Ao concluir: a pessoa escolheu incluir (ou atualizar) a decisão no banco de decisões. */
+  incluirNoBanco: z.boolean().optional(),
 });
 export const RegistroAtualizacaoSchema = RegistroNovoSchema.extend({
   baseVersao: z.number().int().min(1),

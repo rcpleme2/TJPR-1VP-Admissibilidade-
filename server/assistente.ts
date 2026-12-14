@@ -28,6 +28,7 @@ import { custoUsd, USO_ZERO } from '../shared/custos';
 import { candidatosStj, textoCandidatosStj, validarArquivos } from './analyze';
 import { chamarModelo, extrairJson, resolverMotor, type Chamar, type Motor, type Pesquisa, type RespostaModelo } from './agente/orquestrar';
 import { ProviderError, type ParteEntrada } from './providers/types';
+import { ETAPAS_ASSISTENTE, type EtapaAssistente } from '../shared/modelos';
 import { sanitizeUntrustedInput } from './sanitize';
 import { baseStj } from './temasStj';
 
@@ -38,6 +39,10 @@ export const PedidoAssistenteSchema = z.object({
   model: z
     .string()
     .regex(/^[\w.\-:/]{1,80}$/, 'Nome de modelo inválido')
+    .optional(),
+  /** Modelo (ou nível) por etapa; o que faltar usa `model`. */
+  modelos: z
+    .object(Object.fromEntries(ETAPAS_ASSISTENTE.map((e) => [e, z.string().regex(/^[\w.\-:/]{1,80}$/, 'Nome de modelo inválido').optional()])) as Record<EtapaAssistente, z.ZodOptional<z.ZodString>>)
     .optional(),
   instrucoes: z.string().max(MAX_INSTRUCOES_ASSISTENTE, `As instruções específicas têm no máximo ${MAX_INSTRUCOES_ASSISTENTE} caracteres.`).optional().default(''),
   prompts: PromptsSchema.partial().optional(),
@@ -163,15 +168,18 @@ export interface ResultadoInicio {
 export async function iniciarExame(p: PedidoAssistente, apiKey: string, etapa: (m: string) => void, signal?: AbortSignal, chamar: Chamar = chamarModelo): Promise<ResultadoInicio> {
   validarArquivos(p.files);
   const prompts: Prompts = completarPrompts(p.prompts);
-  const motor = await resolverMotor(p.provider, p.model, apiKey, signal);
+  const [motorDados, motorTriagem] = await Promise.all([
+    resolverMotor(p.provider, p.modelos?.dados ?? p.model, apiKey, signal),
+    resolverMotor(p.provider, p.modelos?.triagem ?? p.model, apiKey, signal),
+  ]);
   const avisos: AlertaInjecao[] = [];
   const partes = partesDosArquivos(p.files, avisos);
   const apoio = await temasPreCarregados(p.files);
   const log: LogEtapa[] = [];
   etapa('Enviando os dois pedidos ao mesmo tempo: dados do processo e triagem das questões…');
   const [rDados, rTriagem] = await Promise.allSettled([
-    pedir('dados', motor, montarSistema('dados', prompts, p.instrucoes), partes, DadosSchema, log, etapa, chamar),
-    pedir('triagem', motor, montarSistema('triagem', prompts, p.instrucoes), [...partes, ...apoio], QuestaoIaSchema, log, etapa, chamar),
+    pedir('dados', motorDados, montarSistema('dados', prompts, p.instrucoes), partes, DadosSchema, log, etapa, chamar),
+    pedir('triagem', motorTriagem, montarSistema('triagem', prompts, p.instrucoes), [...partes, ...apoio], QuestaoIaSchema, log, etapa, chamar),
   ]);
   if (signal?.aborted) throw new ProviderError('Análise cancelada pelo usuário.', 499, false);
   if (rDados.status === 'rejected') throw rDados.reason;
@@ -186,7 +194,7 @@ export async function iniciarExame(p: PedidoAssistente, apiKey: string, etapa: (
       dados.documentosLidos,
     ),
     log,
-    motor: { provedor: motor.provider, modelo: motor.model },
+    motor: { provedor: p.provider, modelo: [...new Set([motorDados.model, motorTriagem.model])].join(' + ') },
     avisosSeguranca: avisos,
   };
 }
@@ -202,7 +210,7 @@ export async function examinarRequisitos(
   validarArquivos(p.files);
   const questoes = p.questoes ?? [];
   if (!questoes.length) throw new ProviderError('Nenhuma questão para examinar.', 400, false);
-  const motor = await resolverMotor(p.provider, p.model, apiKey, signal);
+  const motor = await resolverMotor(p.provider, p.modelos?.requisitos ?? p.model, apiKey, signal);
   const partes = partesDosArquivos(p.files, []);
   const log: LogEtapa[] = [];
   const itens = await pedir('requisitos', motor, montarSistema('requisitos', completarPrompts(p.prompts), p.instrucoes, questoes), partes, RequisitosSchema, log, etapa, chamar);

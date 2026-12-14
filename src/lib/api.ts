@@ -186,6 +186,8 @@ export const etapasAgente = {
 export interface ParametrosAssistente {
   provider: Provedor;
   model?: string;
+  /** Nível por etapa (pedidos 1, 2 e 3); o que faltar usa `model`. */
+  modelos?: Partial<Record<'dados' | 'triagem' | 'requisitos', string>>;
   apiKey?: string;
   files: UploadedFileItem[];
   instrucoes: string;
@@ -197,7 +199,7 @@ export interface ParametrosAssistente {
 
 async function corpoAssistente(p: ParametrosAssistente) {
   const base = await montarPedido({ provider: p.provider, model: p.model, files: p.files, appealType: 'resp', notes: '', prazo: undefined as never });
-  return { provider: base.provider, model: base.model, files: base.files, instrucoes: p.instrucoes, prompts: p.prompts, ...(p.questoes ? { questoes: p.questoes } : {}) };
+  return { provider: base.provider, model: base.model, ...(p.modelos && Object.keys(p.modelos).length ? { modelos: p.modelos } : {}), files: base.files, instrucoes: p.instrucoes, prompts: p.prompts, ...(p.questoes ? { questoes: p.questoes } : {}) };
 }
 
 export const assistente = {

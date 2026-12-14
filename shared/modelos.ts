@@ -34,6 +34,15 @@ export const MODELOS_RESERVA: Record<Provedor, Record<Nivel, string>> = {
   gpt: { basico: 'gpt-5.4-nano', intermediario: 'gpt-5.4-mini', complexo: 'gpt-5.5' },
 };
 
+/** Etapas do assistente que podem usar níveis diferentes (ex.: Haiku na leitura inicial, Sonnet nos requisitos). */
+export const ETAPAS_ASSISTENTE = ['dados', 'triagem', 'requisitos'] as const;
+export type EtapaAssistente = (typeof ETAPAS_ASSISTENTE)[number];
+export const ROTULO_ETAPA: Record<EtapaAssistente, { titulo: string; dica: string }> = {
+  dados: { titulo: 'Dados do processo (pedido 1)', dica: 'Extração de número, partes, órgão, datas e ementa. Tarefa simples: o nível básico costuma bastar.' },
+  triagem: { titulo: 'Triagem das questões (pedido 2)', dica: 'Separa as questões e identifica temas repetitivos. Define a questão prejudicial.' },
+  requisitos: { titulo: 'Demais requisitos (pedido 3)', dica: 'Prequestionamento, Súmulas 7, 83, 283, 284 e demais óbices. É a etapa que mais exige do modelo.' },
+};
+
 /** Valor gravado/enviado para um nível ("nivel:complexo"). */
 export const valorNivel = (n: Nivel) => `nivel:${n}`;
 export const nivelDoValor = (v: string | undefined): Nivel | null => {

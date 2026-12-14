@@ -3,8 +3,8 @@ import { Eye, EyeOff, Loader2, RefreshCw } from 'lucide-react';
 import { listarModelos, type ConfigServidor } from '../lib/api';
 import type { ConfigMotor } from '../lib/storage';
 import type { Provedor } from '../types/admissibility';
-import { Ajuda, Botao, campo, Rotulo } from './ui';
-import { DESCRICAO_NIVEL, FAMILIA_NIVEL, NIVEIS, nivelDoValor, ROTULO_NIVEL, valorNivel, type Nivel } from '../../shared/modelos';
+import { Ajuda, Botao, campo, campoSelect, Rotulo } from './ui';
+import { DESCRICAO_NIVEL, ETAPAS_ASSISTENTE, FAMILIA_NIVEL, NIVEIS, nivelDoValor, ROTULO_ETAPA, ROTULO_NIVEL, valorNivel, type Nivel } from '../../shared/modelos';
 
 interface Props {
   config: ConfigMotor;
@@ -142,6 +142,42 @@ export const EngineSettings: React.FC<Props> = ({ config, onConfig, chaves, onCh
           <Ajuda>{consulta.ok}</Ajuda>
         ) : (
           <Ajuda>Na análise, o sistema usa o modelo mais recente da família escolhida que a sua chave permite. A escolha fica salva neste navegador.</Ajuda>
+        )}
+      </fieldset>
+
+      <fieldset>
+        <legend className="mb-1 text-[13px] font-medium text-tinta-2">Nível por etapa do assistente</legend>
+        <Ajuda className="mb-2">
+          Cada pedido à IA pode usar um nível diferente. Por exemplo, {info.nome} {FAMILIA_NIVEL[p].basico} na leitura inicial e {info.nome} {FAMILIA_NIVEL[p].intermediario} nos demais requisitos. Em
+          “Nível geral” vale a escolha acima.
+        </Ajuda>
+        <div className="space-y-2.5">
+          {ETAPAS_ASSISTENTE.map((e) => (
+            <div key={e} className="grid gap-1 sm:grid-cols-[1fr_220px] sm:items-center sm:gap-3">
+              <label htmlFor={`etapa-${e}`} className="min-w-0">
+                <span className="block text-sm text-tinta">{ROTULO_ETAPA[e].titulo}</span>
+                <span className="block text-[12px] leading-snug text-tinta-3">{ROTULO_ETAPA[e].dica}</span>
+              </label>
+              <select
+                id={`etapa-${e}`}
+                className={campoSelect}
+                value={config.etapas?.[e] ?? ''}
+                onChange={(ev) => onConfig({ ...config, etapas: { ...config.etapas, [e]: ev.target.value as Nivel | '' } })}
+              >
+                <option value="">Nível geral ({ROTULO_NIVEL[nivelAtual].toLowerCase()})</option>
+                {NIVEIS.map((n) => (
+                  <option key={n} value={n}>
+                    {ROTULO_NIVEL[n]}: {info.nome} {FAMILIA_NIVEL[p][n]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ))}
+        </div>
+        {ETAPAS_ASSISTENTE.some((e) => config.etapas?.[e]) && (
+          <button type="button" onClick={() => onConfig({ ...config, etapas: { dados: '', triagem: '', requisitos: '' } })} className="mt-2 text-[12px] text-tinta-3 underline-offset-2 hover:text-tinta hover:underline">
+            Usar o nível geral em todas as etapas
+          </button>
         )}
       </fieldset>
 

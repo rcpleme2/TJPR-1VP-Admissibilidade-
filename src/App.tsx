@@ -31,7 +31,7 @@ import { verificarResultado } from '../shared/precedentes';
 import { verificarPrazos } from '../shared/prazos';
 import { LIMITES } from '../shared/schema';
 import type { EntradaBase } from '../shared/precedentesBase';
-import { assistente as apiAssistente, buscarConfig, buscarInstrucoesPadrao, carregarExemplo, montarPedido, type ConfigServidor } from './lib/api';
+import { assistente as apiAssistente, type ParametrosAssistente, buscarConfig, buscarInstrucoesPadrao, carregarExemplo, montarPedido, type ConfigServidor } from './lib/api';
 import { PapeisMotor, NOME_MOTOR_PAPEL } from './components/PapeisMotor';
 import { FilaCopilotView } from './components/FilaCopilotView';
 import { copilotDisponivel, listarExames, novoId, pastaSalva, removerExame, salvarExame, type ExameCopilot, type PastaCopilot } from './lib/filaCopilot';
@@ -94,7 +94,7 @@ export default function App() {
   const [histAberto, setHistAberto] = useState(false);
   const [casos, setCasos] = useState<CasoResumo[]>([]);
   const [buscaCasos, setBuscaCasos] = useState('');
-  const [registro, setRegistro] = useState<{ id: string; versao: number; status: StatusCaso; atualizadoPor: string; atualizadoEm: string } | null>(null);
+  const [registro, setRegistro] = useState<{ id: string; versao: number; status: StatusCaso; atualizadoPor: string; atualizadoEm: string; incluirNoBanco?: boolean } | null>(null);
   const [salvamento, setSalvamento] = useState<{ estado: EstadoSalvamento; mensagem?: string; conflito?: { versao: number; por: string; em: string } }>({ estado: 'novo' });
   const baselineRef = useRef('');
   const statusGravadoRef = useRef<StatusCaso>('em_analise');
@@ -254,7 +254,7 @@ export default function App() {
     setSalvamento((s) => ({ ...s, estado: 'salvando', conflito: undefined }));
     const enviado = JSON.stringify(dados);
     try {
-      const c = await nuvem.casos.atualizar(r.id, versaoBase ?? r.versao, dados, r.status);
+      const c = await nuvem.casos.atualizar(r.id, versaoBase ?? r.versao, dados, r.status, r.status === 'concluido' && statusGravadoRef.current !== 'concluido' ? r.incluirNoBanco : undefined);
       baselineRef.current = enviado;
       statusGravadoRef.current = r.status;
       setRegistro((atual) => (atual ? { ...atual, versao: c.versao, atualizadoPor: c.atualizadoPor.nome, atualizadoEm: c.atualizadoEm } : atual));
@@ -431,6 +431,8 @@ export default function App() {
   const descreverPapeis = () =>
     semVerificador ? `só o analista (${rotuloPapel(papeis.analista)})` : papeis.analista === papeis.verificador ? rotuloPapel(papeis.analista) : `analista ${rotuloPapel(papeis.analista)}; verificador ${rotuloPapel(papeis.verificador)}`;
   const nivelDe = (p: Provedor) => config.model[p] || undefined;
+  /** Nível de cada etapa do assistente, quando diferente do nível geral. */
+  const modelosEtapas = () => Object.fromEntries(Object.entries(config.etapas ?? {}).filter(([, n]) => n).map(([e, n]) => [e, `nivel:${n}`])) as ParametrosAssistente['modelos'];
 
   /** Pedido 3 (demais requisitos), para as questões sem tema "conforme" (ou todas, se a pessoa discordou da prejudicial). */
   const rodarRequisitos = async (r: ResultadoAssistente) => {
@@ -444,6 +446,7 @@ export default function App() {
       const resp = await apiAssistente.requisitos({
         provider,
         model: nivelDe(provider),
+        modelos: modelosEtapas(),
         apiKey: chaveDe(provider),
         files,
         instrucoes: notes,
@@ -482,7 +485,7 @@ export default function App() {
       setSecurityWarnings([]);
       setReqEstado({});
       setStage('Enviando os documentos…');
-      const r = await apiAssistente.inicio({ provider, model: nivelDe(provider), apiKey: chaveDe(provider), files, instrucoes: notes, prompts, signal: controller.signal, onStage: setStage });
+      const r = await apiAssistente.inicio({ provider, model: nivelDe(provider), modelos: modelosEtapas(), apiKey: chaveDe(provider), files, instrucoes: notes, prompts, signal: controller.signal, onStage: setStage });
       const data: ResultadoAssistente = {
         versao: 3,
         documentos: files.map((f) => ({ nome: f.name.slice(0, 300), tipo: f.role, ...(f.paginas ? { paginas: f.paginas } : {}) })),
@@ -809,7 +812,8 @@ export default function App() {
               atualizadoPor={registro?.atualizadoPor}
               atualizadoEm={registro?.atualizadoEm}
               status={registro?.status ?? 'em_analise'}
-              onStatus={(st) => setRegistro((r) => (r ? { ...r, status: st } : r))}
+              onStatus={(st, incluirNoBanco) => setRegistro((r) => (r ? { ...r, status: st, incluirNoBanco } : r))}
+              casoId={registro?.id}
               mensagem={salvamento.mensagem}
               onRetry={() => gravar()}
               onHistorico={() => setHistAberto(true)}
