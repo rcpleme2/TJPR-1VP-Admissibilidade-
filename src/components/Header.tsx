@@ -90,7 +90,7 @@ const UsoNoCabecalho: React.FC<{
       onClick={onClick}
       title={resumo}
       aria-label={resumo}
-      className="mr-1 hidden h-11 flex-col justify-center gap-1.5 rounded px-2.5 transition-colors hover:bg-white/[0.08] xl:flex"
+      className="mr-1 hidden h-11 flex-col justify-center gap-1.5 rounded px-2.5 transition-colors hover:bg-white/[0.08] min-[1150px]:flex"
     >
       <LinhaUso
         rotulo="Você"

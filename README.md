@@ -159,7 +159,7 @@ no Claude, por saída estruturada (`output_config.format`), já que os modelos a
 
 Em **Configurações → Chave geral** (só administradores), o administrador:
 
-- cadastra uma chave de API por fornecedor, usada por quem marcar "Usar a chave geral do sistema". A chave é enviada
+- cadastra uma chave de API por fornecedor, usada por quem marcar "Usar a chave geral do sistema" (marcado por padrão para quem ainda não salvou preferências). A chave é enviada
   uma única vez, guardada **cifrada (AES-256-GCM)** no Firestore (`sistema/chave-geral`) e nunca volta ao navegador
   nem entra em log (o painel mostra só os 4 últimos caracteres). A chave mestra vem de `CHAVE_MESTRA` (segredo
   `chave-mestra` no Secret Manager, criado pelo script de deploy) ou, sem ela, é derivada de `SESSION_SECRET`;
@@ -170,7 +170,9 @@ Em **Configurações → Chave geral** (só administradores), o administrador:
 - escolhe os **níveis de modelo liberados para a chave geral** (básico, intermediário, complexo); o servidor recusa
   o pedido com a chave geral em nível desabilitado.
 
-Quem usa a **própria chave** não se submete a nada disso: escolhe qualquer nível e não consome os limites.
+Quem usa a **própria chave** não se submete a nada disso: escolhe qualquer nível e não consome os limites (a tela avisa isso
+junto aos níveis). Em Configurações → Motor de IA, o motor de cada papel é escolhido uma vez, em "Quem faz cada papel";
+abaixo, a chave e o nível aparecem só para os fornecedores escolhidos (com abas quando analista e verificador são de fornecedores diferentes).
 
 O consumo é medido no servidor, resposta a resposta, a partir do uso (tokens e pesquisas) informado pela API na
 resposta, multiplicado pela tabela de preços (`shared/custos.ts`), com o desconto do envio em lote quando houver; é
@@ -178,8 +180,8 @@ o mesmo valor que aparece no registro do exame (`server/medidor.ts`; sem preço 
 de referência alto, para não subestimar). Antes de cada pedido com a chave
 geral, reserva-se US$ 0,50 (`CHAVE_GERAL_RESERVA_USD`) numa transação; ao fim, a reserva vira o custo medido. Se o
 limite já foi atingido, o pedido é recusado (HTTP 429) e o usuário pode seguir com a própria chave, que não consome
-os limites. Todos veem, em Configurações → Motor de IA, o consumo do mês (geral e próprio) e o que resta; o
-administrador vê também o consumo por usuário. Em telas largas (a partir de 1280 px), o cabeçalho mostra o mesmo
+os limites. Quem usa a chave geral vê, em Configurações → Motor de IA, o consumo do mês (geral e próprio) e o que resta; o
+administrador vê esse quadro sempre (mesmo usando a própria chave) e, na aba Chave geral, o consumo por usuário. Em telas a partir de 1150 px, o cabeçalho mostra o mesmo
 consumo de forma compacta ("Você" e "Todos", com barra e limite), ao lado das configurações. Configure ainda um teto de gastos no console do fornecedor, como
 segunda barreira.
 

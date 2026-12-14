@@ -1136,7 +1136,17 @@ export default function App() {
           motor={
             <>
               <PapeisMotor config={config} onConfig={setConfig} onPasta={setPastaCopilot} />
-              {provedoresApi.length > 0 && <EngineSettings config={config} onConfig={setConfig} chaves={chaves} onChaves={setChaves} servidor={servidor} />}
+              {provedoresApi.length > 0 && (
+                <EngineSettings
+                  config={config}
+                  onConfig={setConfig}
+                  chaves={chaves}
+                  onChaves={setChaves}
+                  servidor={servidor}
+                  admin={usuario?.papel === 'admin'}
+                  papeis={provedoresApi.map((x) => ({ provedor: x, papel: papeis.analista === x && papeis.verificador === x ? 'analista e verificador' : papeis.analista === x ? 'analista' : 'verificador' }))}
+                />
+              )}
             </>
           }
           instrucoes={instrucoes}

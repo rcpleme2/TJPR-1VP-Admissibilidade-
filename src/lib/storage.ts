@@ -44,7 +44,8 @@ export const CONFIG_PADRAO: ConfigMotor = {
   model: { gemini: valorNivel('intermediario'), claude: valorNivel('complexo'), gpt: valorNivel('intermediario') },
   etapas: { dados: '', triagem: '', requisitos: '' },
   lembrarChaves: false,
-  usarChaveDoServidor: false,
+  // havendo chave geral, ela é usada por padrão (a própria chave é opcional)
+  usarChaveDoServidor: true,
   loteClaude: true,
   modelosDisponiveis: { gemini: [], claude: [], gpt: [] },
 };

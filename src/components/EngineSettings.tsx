@@ -13,6 +13,10 @@ interface Props {
   chaves: Partial<Record<Provedor, string>>;
   onChaves: (c: Partial<Record<Provedor, string>>) => void;
   servidor: ConfigServidor | null;
+  /** Fornecedores escolhidos em "Quem faz cada papel" (pela API), com o papel de cada um. */
+  papeis: Array<{ provedor: Provedor; papel: string }>;
+  /** Administrador: vê o consumo da chave geral mesmo usando a própria chave. */
+  admin?: boolean;
 }
 
 const MOTORES: Array<{ id: Provedor; nome: string; empresa: string; onde: string }> = [
@@ -21,9 +25,10 @@ const MOTORES: Array<{ id: Provedor; nome: string; empresa: string; onde: string
   { id: 'gpt', nome: 'GPT', empresa: 'OpenAI', onde: 'platform.openai.com/api-keys' },
 ];
 
-export const EngineSettings: React.FC<Props> = ({ config, onConfig, chaves, onChaves, servidor }) => {
+export const EngineSettings: React.FC<Props> = ({ config, onConfig, chaves, onChaves, servidor, papeis, admin }) => {
   const [mostrar, setMostrar] = useState(false);
-  const p = config.provider;
+  // só os fornecedores escolhidos nos papéis: aqui se configura a chave e o nível de cada um, não se escolhe outro motor
+  const p = papeis.some((x) => x.provedor === config.provider) ? config.provider : (papeis[0]?.provedor ?? config.provider);
   const info = MOTORES.find((m) => m.id === p)!;
   const temChaveNoServidor = Boolean(servidor?.serverKeys.includes(p));
   const usandoServidor = temChaveNoServidor && config.usarChaveDoServidor;
@@ -55,21 +60,26 @@ export const EngineSettings: React.FC<Props> = ({ config, onConfig, chaves, onCh
   return (
     <div className="space-y-5">
       <div>
-        <p className="mb-1.5 text-[13px] font-medium text-tinta-2">Chave e nível do motor</p>
-        <div role="radiogroup" aria-label="Chave e nível do motor" className="grid grid-cols-3 rounded-md border border-linha-forte p-0.5">
-          {MOTORES.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              role="radio"
-              aria-checked={p === m.id}
-              onClick={() => onConfig({ ...config, provider: m.id })}
-              className={`h-8 rounded-[5px] text-sm transition-colors ${p === m.id ? 'bg-toga font-medium text-white' : 'text-tinta-2 hover:text-tinta'}`}
-            >
-              {m.nome}
-            </button>
-          ))}
-        </div>
+        <p className="mb-1.5 text-[13px] font-medium text-tinta-2">
+          Chave e nível {papeis.length > 1 ? 'de cada motor' : `do ${info.nome} (${papeis[0]?.papel ?? 'analista'})`}
+        </p>
+        {papeis.length > 1 && (
+          <div role="tablist" aria-label="Motor a configurar" className="grid grid-cols-2 rounded-md border border-linha-forte p-0.5">
+            {papeis.map(({ provedor, papel }) => (
+              <button
+                key={provedor}
+                type="button"
+                role="tab"
+                aria-selected={p === provedor}
+                onClick={() => onConfig({ ...config, provider: provedor })}
+                className={`h-8 rounded-[5px] text-sm transition-colors ${p === provedor ? 'bg-toga font-medium text-white' : 'text-tinta-2 hover:text-tinta'}`}
+              >
+                {nomeMotor(provedor).nome} <span className={p === provedor ? 'text-white/80' : 'text-tinta-3'}>({papel})</span>
+              </button>
+            ))}
+          </div>
+        )}
+        <Ajuda>O motor de cada papel é escolhido acima, em “Quem faz cada papel”.</Ajuda>
       </div>
 
       {temChaveNoServidor && (
@@ -78,7 +88,7 @@ export const EngineSettings: React.FC<Props> = ({ config, onConfig, chaves, onCh
           Usar a chave geral do sistema
         </label>
       )}
-      {usandoServidor && <UsoChaveGeral />}
+      {(usandoServidor || (admin && temChaveNoServidor)) && <UsoChaveGeral />}
 
       {!usandoServidor && (
         <div>
@@ -112,6 +122,12 @@ export const EngineSettings: React.FC<Props> = ({ config, onConfig, chaves, onCh
 
       <fieldset>
         <legend className="mb-1.5 text-[13px] font-medium text-tinta-2">Nível do modelo</legend>
+        {temChaveNoServidor && !usandoServidor && servidor?.niveisPermitidos && servidor.niveisPermitidos.length < NIVEIS.length && (
+          <Ajuda className="mb-2">
+            Com a sua própria chave, todos os níveis ficam liberados. Os níveis desabilitados pelo administrador valem só para a chave geral (marque “Usar a chave geral do sistema” para
+            usá-la).
+          </Ajuda>
+        )}
         {!permitido(nivelAtual) && (
           <Nota tom="obice" className="mb-2" role="alert">
             O nível {ROTULO_NIVEL[nivelAtual]} não está liberado para a chave geral. Escolha outro ou use a sua própria chave.
@@ -171,7 +187,7 @@ export const EngineSettings: React.FC<Props> = ({ config, onConfig, chaves, onCh
             Enviar a fase complexa em lote
             <span className="block text-[13px] leading-snug text-tinta-3">
               Vale para o pedido 3 (demais requisitos) e a verificação dele; os pedidos 1 e 2 vão sempre direto. Metade do preço dos tokens, com a mesma resposta: o pedido entra numa fila da
-              Anthropic e costuma levar alguns minutos (se passar de 10 minutos, o sistema envia direto). Enquanto isso, o que já chegou fica na tela.
+              Anthropic e costuma levar alguns minutos. Enquanto isso, o que já chegou fica na tela; se a página fechar, o resultado é buscado quando o registro for aberto de novo.
             </span>
           </span>
         </label>
