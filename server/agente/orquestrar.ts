@@ -212,7 +212,8 @@ async function chamarValidado<T>(
       kind: 'text',
       text: `\n\nSUA RESPOSTA ANTERIOR FOI REJEITADA PELA VALIDAÇÃO DO SCHEMA.\nErros: ${erro}\n\nResposta anterior:\n${texto.slice(0, 200_000)}\n\nDevolva o JSON completo e corrigido, sem texto fora do JSON. Não refaça a pesquisa.`,
     };
-    texto = await uma([...partes, correcao], { buscas: 0, paginas: 0, esforco: 'low' });
+    // mesmas ferramentas e esforço do pedido original: o início da mensagem fica idêntico e as peças saem do cache
+    texto = await uma([...partes, correcao], pesquisa);
   }
 }
 

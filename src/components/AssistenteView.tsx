@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Check, CheckCircle2, ChevronRight, Copy, FileDown, Loader2, Plus, RotateCcw, ShieldAlert } from 'lucide-react';
+import { Check, CheckCircle2, ChevronRight, Copy, FileDown, Loader2, Plus, RotateCcw, ShieldAlert, ShieldCheck } from 'lucide-react';
 import {
   chavesConferencia,
   CONCLUSOES,
@@ -11,6 +11,7 @@ import {
   ROTULO_DESTINO,
   type Conclusao,
   type Dados,
+  type ItemVerificacao,
   type Questao,
   type Requisitos,
   type ResultadoAssistente,
@@ -26,6 +27,12 @@ interface Props {
   requisitos: { andamento?: string; erro?: string };
   onRepetirRequisitos: () => void;
   onCancelarRequisitos: () => void;
+  /** Verificação do pedido 3 em andamento (mensagem da etapa) ou com falha. */
+  verificacao: { andamento?: string; erro?: string };
+  /** Nome do motor verificador (null se não há verificador pela API). */
+  verificador: string | null;
+  onVerificar: () => void;
+  onCancelarVerificacao: () => void;
   /** Os arquivos não estão mais na tela (registro aberto da lista): o pedido 3 precisa deles. */
   semArquivos: boolean;
   onWord: (texto: string) => void;
@@ -33,6 +40,48 @@ interface Props {
 }
 
 const TOM_DESFECHO: Record<string, Tom> = { ADMITIR: 'ok', INADMITIR: 'obice', NEGAR_SEGUIMENTO: 'obice', SOBRESTAR: 'atencao', RETRATACAO: 'atencao' };
+
+const hora = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+/** Quando a etapa foi enviada e o que esperar (envio em lote: a resposta leva alguns minutos). */
+const Aguardando: React.FC<{ desde?: string; lote?: boolean }> = ({ desde, lote }) =>
+  desde ? (
+    <p className="mt-2 text-[13px] text-tinta-3">
+      Enviado em {hora(desde)}
+      {lote ? ' pelo envio em lote (metade do preço): o retorno costuma levar alguns minutos.' : '.'} Enquanto aguarda, você pode conferir o que já chegou.
+    </p>
+  ) : null;
+
+/** O que o verificador achou de uma conclusão do analista. */
+const NotaVerificador: React.FC<{ item?: ItemVerificacao; valor: string; rotulos: Record<string, string>; onUsar: (v: string) => void }> = ({ item, valor, rotulos, onUsar }) => {
+  if (!item) return null;
+  if (item.avaliacao === 'confirma')
+    return (
+      <p className="mt-2 flex items-start gap-1.5 text-[13px] text-ok">
+        <ShieldCheck aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+        <span>
+          O verificador confirma.{item.justificativa ? <span className="text-tinta-2"> {item.justificativa}</span> : null}
+        </span>
+      </p>
+    );
+  if (item.avaliacao === 'incerto')
+    return <p className="mt-2 text-[13px] text-tinta-3">O verificador não conseguiu confirmar nem afastar.{item.justificativa ? ` ${item.justificativa}` : ''}</p>;
+  const sugerido = item.valorSugerido;
+  return (
+    <div className="mt-2 border-l-2 border-atencao-barra bg-atencao-fundo px-3.5 py-2.5 text-[13px] text-tinta">
+      <p className="font-medium text-atencao">
+        O verificador diverge{sugerido ? `: entende que é “${rotulos[sugerido] ?? sugerido}”` : ''}.
+      </p>
+      {item.justificativa && <p className="mt-1 text-tinta-2">{item.justificativa}</p>}
+      <Trecho texto={item.trecho} />
+      {sugerido && sugerido !== valor && (
+        <Botao className="mt-2" tamanho="sm" onClick={() => onUsar(sugerido)}>
+          Usar a sugestão do verificador
+        </Botao>
+      )}
+    </div>
+  );
+};
 
 /** Trecho literal da peça, com o rótulo da origem. */
 const Trecho: React.FC<{ texto?: string }> = ({ texto }) =>
@@ -128,7 +177,22 @@ const EXTRAS: Partial<Record<Conclusao, Array<{ k: string; rotulo: string }>>> =
   jurisprudencia: [{ k: 'precedentes', rotulo: 'Precedentes do STJ citados no acórdão' }],
 };
 
-export const AssistenteView: React.FC<Props> = ({ dados: r, usuarioNome, onChange, onPrejudicial, requisitos, onRepetirRequisitos, onCancelarRequisitos, semArquivos, onWord, onNovoExame }) => {
+export const AssistenteView: React.FC<Props> = ({
+  dados: r,
+  usuarioNome,
+  onChange,
+  onPrejudicial,
+  requisitos,
+  onRepetirRequisitos,
+  onCancelarRequisitos,
+  verificacao,
+  verificador,
+  onVerificar,
+  onCancelarVerificacao,
+  semArquivos,
+  onWord,
+  onNovoExame,
+}) => {
   const passo = passoAtual(r);
   const [copiado, setCopiado] = useState(false);
   const minutaGerada = useMemo(() => redigirMinuta(r), [r]);
@@ -138,6 +202,11 @@ export const AssistenteView: React.FC<Props> = ({ dados: r, usuarioNome, onChang
   const reqs = new Map((r.requisitos ?? []).map((x) => [x.numero, x]));
   const iaQ = new Map(r.ia.questoes.map((q) => [q.numero, q]));
   const iaR = new Map((r.ia.requisitos ?? []).map((x) => [x.numero, x]));
+  const ver = new Map((r.verificacao?.itens ?? []).map((x) => [`${x.numero}.${x.conclusao}`, x]));
+  const contagem = (a: ItemVerificacao['avaliacao']) => (r.verificacao?.itens ?? []).filter((x) => x.avaliacao === a).length;
+  // etapa gravada como "aguardando", mas nada em andamento nesta tela: a página foi fechada antes do retorno
+  const interrompido = (etapa: 'requisitos' | 'verificacao') =>
+    r.aguardando?.etapa === etapa && !(etapa === 'requisitos' ? requisitos : verificacao).andamento && !(etapa === 'requisitos' ? requisitos : verificacao).erro;
 
   const conferir = (k: string, v: boolean) => {
     const c = { ...r.conferidos };
@@ -232,17 +301,35 @@ export const AssistenteView: React.FC<Props> = ({ dados: r, usuarioNome, onChang
                 <RotateCcw className="size-4" /> Tentar de novo
               </Botao>
             </>
+          ) : interrompido('requisitos') ? (
+            <>
+              <p className="font-semibold text-atencao">O pedido 3 (demais requisitos) foi enviado em {hora(r.aguardando!.desde)}, mas o retorno não chegou.</p>
+              <p className="mt-1 text-sm text-tinta-2">
+                A página foi fechada ou recarregada antes da resposta. {semArquivos ? 'Os arquivos não ficam gravados: para continuar, comece um novo exame com eles.' : 'Envie de novo para continuar.'}
+              </p>
+              {!semArquivos && (
+                <Botao className="mt-3" variante="primario" onClick={onRepetirRequisitos}>
+                  <RotateCcw className="size-4" /> Enviar de novo
+                </Botao>
+              )}
+            </>
           ) : semArquivos && !requisitos.andamento ? (
             <p className="text-sm text-tinta-2">Os demais requisitos ainda não foram examinados. Os arquivos não ficam gravados: para continuar, comece um novo exame com eles.</p>
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="flex items-center gap-2 text-sm text-tinta">
-                <Loader2 className="size-4 animate-spin text-acento" /> {requisitos.andamento || 'Examinando os demais requisitos…'}
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="flex items-center gap-2 text-sm text-tinta">
+                  <Loader2 className="size-4 animate-spin text-acento" /> {requisitos.andamento || 'Examinando os demais requisitos…'}
+                </p>
+                <Botao tamanho="sm" variante="discreto" onClick={onCancelarRequisitos}>
+                  Cancelar
+                </Botao>
+              </div>
+              <p className="mt-2 flex items-center gap-1.5 text-[13px] text-ok">
+                <Check aria-hidden className="size-3.5" /> Dados do processo e triagem das questões concluídos.
               </p>
-              <Botao tamanho="sm" variante="discreto" onClick={onCancelarRequisitos}>
-                Cancelar
-              </Botao>
-            </div>
+              <Aguardando desde={r.aguardando?.etapa === 'requisitos' ? r.aguardando.desde : undefined} lote={r.aguardando?.lote} />
+            </>
           )}
         </Folha>
       )}
@@ -268,6 +355,60 @@ export const AssistenteView: React.FC<Props> = ({ dados: r, usuarioNome, onChang
               </div>
             </div>
           </div>
+
+          {passo === 'conferencia' && r.requisitos && (verificador || r.verificacao || r.aguardando?.etapa === 'verificacao') && (
+            <Folha className="p-5" aria-live="polite" aria-labelledby="ver-titulo">
+              <h3 id="ver-titulo" className="flex items-center gap-2 text-[15px] font-semibold text-tinta">
+                <ShieldCheck aria-hidden className="size-4 text-toga" /> Verificação independente dos demais requisitos
+              </h3>
+              {verificacao.andamento ? (
+                <>
+                  <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+                    <p className="flex items-center gap-2 text-sm text-tinta">
+                      <Loader2 className="size-4 animate-spin text-acento" /> {verificacao.andamento}
+                    </p>
+                    <Botao tamanho="sm" variante="discreto" onClick={onCancelarVerificacao}>
+                      Cancelar
+                    </Botao>
+                  </div>
+                  <Aguardando desde={r.aguardando?.etapa === 'verificacao' ? r.aguardando.desde : undefined} lote={r.aguardando?.lote} />
+                </>
+              ) : verificacao.erro ? (
+                <>
+                  <p className="mt-2 text-sm text-obice">{verificacao.erro}</p>
+                  {verificador && (
+                    <Botao className="mt-3" tamanho="sm" onClick={onVerificar} disabled={semArquivos} title={semArquivos ? 'Os arquivos não ficam gravados: comece um novo exame com eles' : undefined}>
+                      <RotateCcw className="size-3.5" /> Tentar de novo
+                    </Botao>
+                  )}
+                </>
+              ) : interrompido('verificacao') ? (
+                <>
+                  <p className="mt-2 text-sm text-atencao">A verificação foi enviada em {hora(r.aguardando!.desde)}, mas o retorno não chegou (a página foi fechada antes).</p>
+                  {verificador && !semArquivos && (
+                    <Botao className="mt-3" tamanho="sm" onClick={onVerificar}>
+                      <RotateCcw className="size-3.5" /> Verificar de novo
+                    </Botao>
+                  )}
+                </>
+              ) : r.verificacao ? (
+                <p className="mt-2 max-w-[75ch] text-sm text-tinta-2">
+                  {r.verificacao.motor.modelo} conferiu as respostas do analista: <span className="text-ok">{contagem('confirma')} confirmadas</span>,{' '}
+                  <span className={contagem('diverge') ? 'font-medium text-atencao' : ''}>
+                    {contagem('diverge')} {contagem('diverge') === 1 ? 'divergência' : 'divergências'}
+                  </span>{' '}
+                  e {contagem('incerto')} sem conclusão. As divergências aparecem destacadas em cada questão; a decisão é sua.
+                </p>
+              ) : (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-sm text-tinta-2">As respostas do pedido 3 ainda não foram conferidas pelo verificador ({verificador}).</p>
+                  <Botao tamanho="sm" onClick={onVerificar} disabled={semArquivos} title={semArquivos ? 'Os arquivos não ficam gravados: comece um novo exame com eles' : undefined}>
+                    Verificar agora
+                  </Botao>
+                </div>
+              )}
+            </Folha>
+          )}
 
           <Folha className="p-6" aria-labelledby="dados-titulo">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -365,6 +506,7 @@ export const AssistenteView: React.FC<Props> = ({ dados: r, usuarioNome, onChang
                         </div>
                         {(origem[`${c}Justificativa`] ?? '').trim() && <p className="mt-2 max-w-[75ch] text-[14px] leading-snug text-tinta-2">{origem[`${c}Justificativa`]}</p>}
                         <Trecho texto={origem[`${c}Trecho`]} />
+                        {c !== 'tema' && <NotaVerificador item={ver.get(`${q.numero}.${c}`)} valor={valor} rotulos={def.valores as Record<string, string>} onUsar={(v) => muda({ [c]: v })} />}
                         {(EXTRAS[c] ?? []).length > 0 && (
                           <div className="mt-3 grid gap-3 sm:grid-cols-2">
                             {EXTRAS[c]!.map((x) => (

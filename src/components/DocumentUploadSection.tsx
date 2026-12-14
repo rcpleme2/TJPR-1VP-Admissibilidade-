@@ -1,6 +1,6 @@
 import { MAX_INSTRUCOES_ASSISTENTE } from '../../shared/assistente';
 import React, { useEffect, useRef, useState } from 'react';
-import { BarChart3, Loader2, Plus, Search, Trash2 } from 'lucide-react';
+import { BarChart3, Check, Loader2, Plus, Search, Trash2 } from 'lucide-react';
 import { UploadedFileItem } from '../types/admissibility';
 import { LIMITES } from '../../shared/schema';
 import type { CasoResumo } from '../../shared/registro';
@@ -25,6 +25,8 @@ interface DocumentUploadSectionProps {
   onLoadSample: () => void;
   onError: (msg: string) => void;
   stageMessage: string;
+  /** Andamento de cada pedido (pedidos 1 e 2), na ordem; o que terminou aparece marcado. */
+  etapas?: string[];
   motor: { nome: string; pronto: boolean; pesquisa: boolean; estimativa?: string };
   onConfigurar: () => void;
   canAnalyze: boolean;
@@ -63,6 +65,7 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
   onLoadSample,
   onError,
   stageMessage,
+  etapas = [],
   motor,
   onConfigurar,
   canAnalyze,
@@ -375,8 +378,21 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
                     <Loader2 className="size-4 animate-spin" />
                     Analisando
                   </Botao>
+                  {etapas.length > 0 && (
+                    <ul className="space-y-1 text-[13px]">
+                      {etapas.map((e) => {
+                        const feito = /concluído/.test(e);
+                        return (
+                          <li key={e.slice(0, 8)} className={`flex items-start gap-2 ${feito ? 'text-ok' : 'text-tinta-2'}`}>
+                            {feito ? <Check aria-hidden className="mt-0.5 size-3.5 shrink-0" /> : <Loader2 aria-hidden className="mt-0.5 size-3.5 shrink-0 animate-spin text-acento" />}
+                            <span>{e}</span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
                   <div className="flex items-center justify-between gap-3 text-[13px]">
-                    <span className="text-tinta-3">{stageMessage || 'Iniciando…'}</span>
+                    <span className="text-tinta-3">{etapas.length ? 'Quando os dois terminarem, o resultado aparece na tela.' : stageMessage || 'Iniciando…'}</span>
                     <button type="button" onClick={onCancel} className="text-tinta-2 underline underline-offset-2 hover:text-tinta">
                       Cancelar
                     </button>

@@ -1,23 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Header } from './components/Header';
 import { DocumentUploadSection } from './components/DocumentUploadSection';
-import { DashboardOverview } from './components/DashboardOverview';
-import { ChecklistView } from './components/ChecklistView';
-import { PrecedentsView } from './components/PrecedentsView';
-import { SobrestamentoView } from './components/SobrestamentoView';
 import { avisosSobrestamento, obterSobrestamento } from '../shared/sobrestamento';
-import { ConsultaPrecedentes } from './components/ConsultaPrecedentes';
 import { EngineSettings, nomeMotor } from './components/EngineSettings';
 import { ConfiguracoesModal } from './components/ConfiguracoesModal';
 import { ENTRADAS_VAZIAS } from './components/PrazoForm';
-import { TechnicalGuideModal } from './components/TechnicalGuideModal';
-import { PDFExportModal } from './components/PDFExportModal';
-import { ResultadoAgenteView } from './components/ResultadoAgenteView';
 import { AssistenteView } from './components/AssistenteView';
-import { PromptsModal } from './components/PromptsModal';
-import { RelatorioDivergenciasModal } from './components/RelatorioDivergenciasModal';
-import { BancoDecisoesView } from './components/BancoDecisoesView';
-import { passoAtual, prejudicial, questoesParaRequisitos, type ResultadoAssistente } from '../shared/assistente';
+import { passoAtual, prejudicial, questoesParaRequisitos, type Requisitos, type ResultadoAssistente } from '../shared/assistente';
 import {
   AdmissibilityAnalysisResult,
   ChecklistStatus,
@@ -50,8 +39,28 @@ import { nivelDoValor, ROTULO_NIVEL } from '../shared/modelos';
 import type { AlertaInjecao } from '../shared/injecao';
 import { CasoCabecalho, type EstadoSalvamento } from './components/CasoCabecalho';
 import { Abas, Botao } from './components/ui';
-import { HistoricoModal } from './components/HistoricoModal';
 import { ContaModal } from './components/ContaModal';
+
+// Telas e janelas usadas de vez em quando (ou só em registros antigos) carregam sob demanda: a página abre mais leve.
+const DashboardOverview = lazy(() => import('./components/DashboardOverview').then((m) => ({ default: m.DashboardOverview })));
+const ChecklistView = lazy(() => import('./components/ChecklistView').then((m) => ({ default: m.ChecklistView })));
+const PrecedentsView = lazy(() => import('./components/PrecedentsView').then((m) => ({ default: m.PrecedentsView })));
+const SobrestamentoView = lazy(() => import('./components/SobrestamentoView').then((m) => ({ default: m.SobrestamentoView })));
+const ConsultaPrecedentes = lazy(() => import('./components/ConsultaPrecedentes').then((m) => ({ default: m.ConsultaPrecedentes })));
+const TechnicalGuideModal = lazy(() => import('./components/TechnicalGuideModal').then((m) => ({ default: m.TechnicalGuideModal })));
+const PDFExportModal = lazy(() => import('./components/PDFExportModal').then((m) => ({ default: m.PDFExportModal })));
+const ResultadoAgenteView = lazy(() => import('./components/ResultadoAgenteView').then((m) => ({ default: m.ResultadoAgenteView })));
+const PromptsModal = lazy(() => import('./components/PromptsModal').then((m) => ({ default: m.PromptsModal })));
+const RelatorioDivergenciasModal = lazy(() => import('./components/RelatorioDivergenciasModal').then((m) => ({ default: m.RelatorioDivergenciasModal })));
+const BancoDecisoesView = lazy(() => import('./components/BancoDecisoesView').then((m) => ({ default: m.BancoDecisoesView })));
+const HistoricoModal = lazy(() => import('./components/HistoricoModal').then((m) => ({ default: m.HistoricoModal })));
+
+/** Enquanto uma tela carregada sob demanda chega. */
+const Carregando = () => (
+  <p role="status" className="py-16 text-center text-sm text-tinta-3">
+    Carregando…
+  </p>
+);
 import { Download, Plus, X } from 'lucide-react';
 
 type Aba = 'dashboard' | 'checklist' | 'precedentes';
@@ -86,6 +95,11 @@ export default function App() {
   const [relatorioAberto, setRelatorioAberto] = useState(false);
   const [reqEstado, setReqEstado] = useState<{ andamento?: string; erro?: string }>({});
   const reqAbortRef = useRef<AbortController | null>(null);
+  /** Verificação do pedido 3 (motor do verificador). */
+  const [verEstado, setVerEstado] = useState<{ andamento?: string; erro?: string }>({});
+  const verAbortRef = useRef<AbortController | null>(null);
+  /** Andamento dos pedidos 1 e 2, um por linha (o que já terminou fica marcado). */
+  const [etapasInicio, setEtapasInicio] = useState<string[]>([]);
   const [instrucoesPadrao, setInstrucoesPadrao] = useState<string>();
   const [baseCustom, setBaseCustom] = useState<EntradaBase[]>([]);
   const abortRef = useRef<AbortController | null>(null);
@@ -447,6 +461,56 @@ export default function App() {
   /** Nível de cada etapa do assistente, quando diferente do nível geral. */
   const modelosEtapas = () => Object.fromEntries(Object.entries(config.etapas ?? {}).filter(([, n]) => n).map(([e, n]) => [e, `nivel:${n}`])) as ParametrosAssistente['modelos'];
 
+  // verificador do pedido 3: o motor escolhido para o papel, se for pela API (o Copilot não entra no assistente)
+  const verificadorApi: Provedor | null = papeis.verificador !== 'copilot' && papeis.verificador !== 'nenhum' ? papeis.verificador : null;
+  const emLote = (p: Provedor) => p === 'claude' && config.loteClaude;
+  const marcarAguardando = (etapa: 'requisitos' | 'verificacao' | null, lote = false) =>
+    setAnalysisResult((prev) =>
+      prev && ehAssistente(prev) ? (etapa ? { ...prev, aguardando: { etapa, desde: new Date().toISOString(), ...(lote ? { lote } : {}) } } : { ...prev, aguardando: undefined }) : prev,
+    );
+
+  /** Verificação independente do pedido 3: o verificador confere as respostas do analista (não as correções da pessoa). */
+  const rodarVerificacao = async (r: Pick<ResultadoAssistente, 'questoes'>, reqs: Requisitos[]) => {
+    if (!verificadorApi || !reqs.length) return;
+    if (!files.length) return setVerEstado({});
+    if (!usaServidor(verificadorApi) && !chaves[verificadorApi]) return setVerEstado({ erro: `Configure a chave do ${nomeMotor(verificadorApi).nome} para o verificador conferir os demais requisitos.` });
+    const nums = new Set(reqs.map((x) => x.numero));
+    const qs = r.questoes.filter((q) => nums.has(q.numero));
+    const controller = new AbortController();
+    verAbortRef.current = controller;
+    setVerEstado({ andamento: 'Verificação do pedido 3: enviando…' });
+    marcarAguardando('verificacao', emLote(verificadorApi));
+    try {
+      const resp = await apiAssistente.verificacao({
+        provider: verificadorApi,
+        model: nivelDe(verificadorApi),
+        modelos: modelosEtapas(),
+        apiKey: chaveDe(verificadorApi),
+        files,
+        instrucoes: notes,
+        prompts,
+        questoes: qs,
+        requisitos: reqs,
+        lote: config.loteClaude,
+        signal: controller.signal,
+        onStage: (m) => setVerEstado({ andamento: m }),
+      });
+      setAnalysisResult((prev) =>
+        prev && ehAssistente(prev)
+          ? { ...prev, verificacao: { motor: resp.motor, em: new Date().toISOString(), itens: resp.itens }, aguardando: undefined, log: [...prev.log, ...resp.log].slice(-40) }
+          : prev,
+      );
+      setVerEstado({});
+    } catch (err) {
+      const e = err as Error;
+      marcarAguardando(null);
+      setVerEstado({ erro: e.name === 'AbortError' ? 'Verificação cancelada.' : e.message });
+    } finally {
+      verAbortRef.current = null;
+      setUsoVersao((v) => v + 1);
+    }
+  };
+
   /** Pedido 3 (demais requisitos), para as questões sem tema "conforme" (ou todas, se a pessoa discordou da prejudicial). */
   const rodarRequisitos = async (r: ResultadoAssistente) => {
     const qs = questoesParaRequisitos(r.questoes, r.decisaoPrejudicial === 'discordo');
@@ -455,6 +519,9 @@ export default function App() {
     const controller = new AbortController();
     reqAbortRef.current = controller;
     setReqEstado({ andamento: 'Pedido 3: examinando os demais requisitos…' });
+    setVerEstado({});
+    marcarAguardando('requisitos', emLote(provider));
+    let concluido: Requisitos[] | null = null;
     try {
       const resp = await apiAssistente.requisitos({
         provider,
@@ -470,16 +537,22 @@ export default function App() {
         onStage: (m) => setReqEstado({ andamento: m }),
       });
       setAnalysisResult((prev) =>
-        prev && ehAssistente(prev) ? { ...prev, requisitos: resp.requisitos, ia: { ...prev.ia, requisitos: resp.requisitos }, log: [...prev.log, ...resp.log].slice(-40) } : prev,
+        prev && ehAssistente(prev)
+          ? { ...prev, requisitos: resp.requisitos, ia: { ...prev.ia, requisitos: resp.requisitos }, verificacao: undefined, aguardando: undefined, log: [...prev.log, ...resp.log].slice(-40) }
+          : prev,
       );
       setReqEstado({});
+      concluido = resp.requisitos;
     } catch (err) {
       const e = err as Error;
+      marcarAguardando(null);
       setReqEstado({ erro: e.name === 'AbortError' ? 'Exame cancelado.' : e.message });
     } finally {
       reqAbortRef.current = null;
       setUsoVersao((v) => v + 1);
     }
+    // o resultado do pedido 3 já aparece na conferência; a verificação corre em seguida
+    if (concluido) await rodarVerificacao(r, concluido);
   };
 
   const decidirPrejudicial = (d: 'concordo' | 'discordo') => {
@@ -500,7 +573,24 @@ export default function App() {
       setSecurityWarnings([]);
       setReqEstado({});
       setStage('Enviando os documentos…');
-      const r = await apiAssistente.inicio({ provider, model: nivelDe(provider), modelos: modelosEtapas(), apiKey: chaveDe(provider), files, instrucoes: notes, prompts, lote: config.loteClaude, signal: controller.signal, onStage: setStage });
+      setEtapasInicio([]);
+      setVerEstado({});
+      const r = await apiAssistente.inicio({
+        provider,
+        model: nivelDe(provider),
+        modelos: modelosEtapas(),
+        apiKey: chaveDe(provider),
+        files,
+        instrucoes: notes,
+        prompts,
+        signal: controller.signal,
+        onStage: (m) => {
+          setStage(m);
+          // uma linha por pedido, com a última notícia de cada um
+          const k = m.match(/^Pedido \d/)?.[0];
+          if (k) setEtapasInicio((l) => (l.some((x) => x.startsWith(k)) ? l.map((x) => (x.startsWith(k) ? m : x)) : [...l, m].sort()));
+        },
+      });
       const data: ResultadoAssistente = {
         versao: 3,
         documentos: files.map((f) => ({ nome: f.name.slice(0, 300), tipo: f.role, ...(f.paginas ? { paginas: f.paginas } : {}) })),
@@ -528,6 +618,7 @@ export default function App() {
       abortRef.current = null;
       setIsAnalyzing(false);
       setStage('');
+      setEtapasInicio([]);
     }
   };
 
@@ -656,7 +747,9 @@ export default function App() {
 
   const handleReset = () => {
     reqAbortRef.current?.abort();
+    verAbortRef.current?.abort();
     setReqEstado({});
+    setVerEstado({});
     setAnalysisResult(null);
     setFiles([]);
     setNotes('');
@@ -782,6 +875,7 @@ export default function App() {
 
         {!consultaAberta && !bancoAberto && analysisResult && <AlertasSeguranca doSistema={securityWarnings} daIA={v1?.alertasManipulacao} />}
 
+        <Suspense fallback={<Carregando />}>
         {bancoAberto ? (
           <BancoDecisoesView usuario={usuario ? { id: usuario.id, papel: usuario.papel } : null} onAbrirCaso={abrirCasoDaLista} onClose={() => setBancoAberto(false)} />
         ) : consultaAberta ? (
@@ -802,6 +896,7 @@ export default function App() {
             onLoadSample={handleLoadSample}
             onError={setErrorMessage}
             stageMessage={stage}
+            etapas={etapasInicio}
             onCancel={() => abortRef.current?.abort()}
             canAnalyze={!faltando}
             pendencias={pendencias}
@@ -847,7 +942,11 @@ export default function App() {
                 requisitos={reqEstado}
                 onRepetirRequisitos={() => rodarRequisitos(assist)}
                 onCancelarRequisitos={() => reqAbortRef.current?.abort()}
-                semArquivos={!files.length && !reqEstado.andamento}
+                verificacao={verEstado}
+                verificador={verificadorApi ? nomeMotor(verificadorApi).nome : null}
+                onVerificar={() => rodarVerificacao(assist, assist.ia.requisitos ?? assist.requisitos ?? [])}
+                onCancelarVerificacao={() => verAbortRef.current?.abort()}
+                semArquivos={!files.length && !reqEstado.andamento && !verEstado.andamento}
                 onWord={(t) => baixarTextoWord(t, numeroDe(assist))}
                 onNovoExame={handleReset}
               />
@@ -924,6 +1023,7 @@ export default function App() {
             )}
           </div>
         )}
+        </Suspense>
       </main>
 
       {configAberta && (
@@ -950,6 +1050,7 @@ export default function App() {
         />
       )}
 
+      <Suspense fallback={null}>
       {relatorioAberto && (
         <RelatorioDivergenciasModal
           onClose={() => setRelatorioAberto(false)}
@@ -971,6 +1072,9 @@ export default function App() {
       )}
       {contaAberta && <ContaModal usuario={usuario} onClose={() => setContaAberta(false)} />}
       {histAberto && registro && <HistoricoModal casoId={registro.id} versaoAtual={registro.versao} onClose={() => setHistAberto(false)} onRestaurar={restaurarVersao} />}
+      {isGuideOpen && <TechnicalGuideModal isOpen onClose={() => setIsGuideOpen(false)} />}
+      {analysisResult && isPdfModalOpen && <PDFExportModal isOpen onClose={() => setIsPdfModalOpen(false)} data={analysisResult} responsavel={usuario?.nome} />}
+      </Suspense>
 
       <footer className="border-t-[3px] border-ouro bg-toga-escuro text-[13px] text-[#D3E2E6]">
         <div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-x-6 gap-y-1 px-4 py-4 sm:px-8">
@@ -978,10 +1082,6 @@ export default function App() {
           <span>Rascunho gerado com IA: confira os autos antes de usar.</span>
         </div>
       </footer>
-
-      <TechnicalGuideModal isOpen={isGuideOpen} onClose={() => setIsGuideOpen(false)} />
-
-      {analysisResult && <PDFExportModal isOpen={isPdfModalOpen} onClose={() => setIsPdfModalOpen(false)} data={analysisResult} responsavel={usuario?.nome} />}
     </div>
   );
 }

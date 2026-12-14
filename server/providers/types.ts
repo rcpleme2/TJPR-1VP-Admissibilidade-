@@ -1,8 +1,12 @@
 import type { Provedor } from '../../shared/schema';
 
+/**
+ * Parte da mensagem ao modelo. `cache`: fim do trecho comum a todos os pedidos do exame (as peças); no Claude vira
+ * um ponto de cache explícito. Nos demais provedores o cache é automático pelo início idêntico da mensagem.
+ */
 export type ParteEntrada =
-  | { kind: 'text'; text: string }
-  | { kind: 'pdf'; name: string; base64: string };
+  | { kind: 'text'; text: string; cache?: boolean }
+  | { kind: 'pdf'; name: string; base64: string; cache?: boolean };
 
 export interface EntradaProvedor {
   apiKey: string;

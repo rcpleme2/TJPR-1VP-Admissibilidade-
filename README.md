@@ -10,9 +10,10 @@ recalcula prazos em código, verifica as súmulas/temas citados e gera uma **min
 A IA lê as peças e **sugere**; a pessoa só **valida**. O código decide a precedência, controla o fluxo e redige a minuta (`shared/assistente.ts`). Escopo: admitir, inadmitir, negar seguimento, sobrestar ou retratar (art. 1.030 do CPC); prazo, preparo, representação e relevância ficam fora.
 
 1. **Documentos** — recurso especial, contrarrazões, acórdão recorrido, acórdão dos embargos e outros (o tipo é sugerido pelo nome do arquivo e pode ser trocado); instruções específicas (até 1.500 caracteres) e "Ver e editar os prompts" (alterações ficam no navegador).
-2. **Análise** — pedido 1 (dados do processo) e pedido 2 (triagem das questões) saem ao mesmo tempo (`POST /api/assistente/inicio`), com registro técnico das etapas. O sistema compara os arquivos enviados com os que a IA diz ter lido e alerta se faltar algum.
+2. **Análise** — pedido 1 (dados do processo) e pedido 2 (triagem das questões) saem ao mesmo tempo e sempre pelo envio direto (`POST /api/assistente/inicio`); a tela mostra cada pedido à medida que termina, com registro técnico das etapas. O sistema compara os arquivos enviados com os que a IA diz ter lido e alerta se faltar algum.
 3. **Questão prejudicial** — precedência no código: monocrática sem agravo interno (Tema 1.423) → Turma Recursal (Súmula 203/STJ) → tema afetado (sobrestar) → tema contrário (retratação, art. 1.041, § 1º) → todas as questões conforme (negar seguimento). "Concordo" leva à minuta; "Discordo" segue para os demais requisitos.
-4. **Conferência** — pedido 3 (`POST /api/assistente/requisitos`) para as questões sem tema conforme; cada conclusão mostra justificativa e trecho, pode ser corrigida e marcada como conferida. Todos os óbices de cada questão entram na minuta.
+4. **Conferência** — pedido 3 (`POST /api/assistente/requisitos`) para as questões sem tema conforme; cada conclusão mostra justificativa e trecho, pode ser corrigida e marcada como conferida. Todos os óbices de cada questão entram na minuta. Os dados do processo e a triagem já aparecem enquanto o pedido 3 está em curso; o registro guarda que ele foi enviado (`aguardando`, com a hora e se foi em lote), e, se a página for fechada antes da resposta, isso fica visível ao reabrir.
+   **Verificação do pedido 3** (`POST /api/assistente/verificacao`): terminado o pedido 3, o motor escolhido como **verificador** relê as peças e confirma, contesta ou deixa em aberto cada conclusão, com justificativa e trecho próprios. As divergências aparecem destacadas na conferência, com a opção de usar o valor sugerido; a decisão continua com a pessoa. Os pedidos 1 e 2 são feitos só pelo analista. Com o verificador em "Nenhum" ou "Copilot", o assistente não faz essa verificação.
 5. **Minuta** — redigida a partir das conclusões conferidas; editável, copiável e exportável em Word.
 
 **Relatório de divergências** (link em "Registros da equipe"; `GET /api/relatorios/divergencias?dias=90&situacao=todas|revisados`): compara, nos registros do assistente, o que a IA sugeriu com o valor final conferido ou corrigido pela equipe. Mostra, por conclusão, quantas foram corrigidas entre as examinadas, as trocas mais comuns, exemplos com a justificativa da IA e pontos de atenção para os prompts (20% ou mais de correção, com ao menos 3 conferências). Só conta o que foi conferido ou corrigido; nada é alterado automaticamente (`shared/divergencias.ts`).
@@ -22,6 +23,8 @@ A IA lê as peças e **sugere**; a pessoa só **valida**. O código decide a pre
 **Trilha de alterações**: cada gravação de um registro do assistente guarda no histórico, campo a campo, o valor anterior e o novo, com quem alterou e quando (`shared/trilha.ts`), além da situação (em análise, revisado, concluído).
 
 **Nível por etapa**: em Configurações → Motor de IA, cada pedido do assistente (dados do processo, triagem e demais requisitos) pode usar um nível diferente, por exemplo Haiku ou Gemini Flash-Lite na leitura inicial e Sonnet ou Gemini Flash nos demais requisitos (`modelos` no corpo de `/api/assistente/*`). O registro técnico das etapas mostra o modelo usado em cada pedido.
+
+**Cache das peças**: todos os pedidos (1, 2, 3, verificação e as correções de formato) enviam primeiro as mesmas instruções comuns e as peças, nesta ordem e byte a byte iguais, com um ponto de cache explícito depois da última peça; a tarefa de cada pedido vem por último, num bloco `<TAREFA_xxxx>` cuja marca é derivada das peças com o segredo do servidor (estável no exame, impossível de prever pelo documento). Assim as peças são lidas a preço de cache a partir do segundo pedido (Gemini e GPT reaproveitam o prefixo em todos; no Claude, como mudar o esforço ou as ferramentas invalida o cache, o reaproveitamento é entre pedido 3, verificação e correções). O cache dura poucos minutos e, no envio em lote, é aproveitado quando possível.
 
 O assistente usa a API (Claude, Gemini ou GPT); o Copilot não é usado neste fluxo. Registros antigos (formatos 1 e 2) continuam abrindo como antes.
 
@@ -181,20 +184,17 @@ segunda barreira.
 
 ### Envio em lote (Claude)
 
-Com o Claude, cada chamada ao modelo vai, por padrão, pela **API de lotes** (Message Batches), que cobra metade do
+No assistente, só a fase complexa (pedido 3 e a verificação) vai em lote; os pedidos 1 e 2 vão sempre pelo envio direto. Com o Claude, cada chamada dessa fase (e do exame por etapas) vai, por padrão, pela **API de lotes** (Message Batches), que cobra metade do
 preço dos tokens. O pedido e a resposta são os mesmos (prompt, ferramentas de pesquisa, saída estruturada); muda só o
 tempo: a resposta costuma vir em poucos minutos. Se o lote não terminar em 10 minutos (`CLAUDE_LOTE_ESPERA_MIN`), ele é
-cancelado e a chamada segue pelo envio direto. O usuário pode desligar em Configurações → Motor de IA ("Enviar em
-lote"); `CLAUDE_LOTE=0` desliga para todos por padrão.
+cancelado e a chamada segue pelo envio direto. O usuário pode desligar em Configurações → Motor de IA ("Enviar a fase complexa em lote"); `CLAUDE_LOTE=0` desliga para todos por padrão.
 
 ### Um motor por papel e o Copilot
 
 Em "Quem faz cada papel" escolha, separadamente, o **analista** e o **verificador**: Claude, Gemini, GPT ou
-**Copilot (pasta do OneDrive)**. Com os dois papéis pela API, a análise segue numa só requisição (`/api/analyze`, com
-`verificador` no corpo e a chave do segundo fornecedor no cabeçalho `x-llm-api-key-verificador`). Quando o Copilot faz um
-dos papéis, o exame segue por etapas (`/api/agente/pacote`, `/validar`, `/analista`, `/verificador`, `/consolidar`): o
+**Copilot (pasta do OneDrive)**. O exame segue por etapas (`/api/agente/pacote`, `/validar`, `/analista`, `/verificador`, `/consolidar`): quando o Copilot faz um papel, o
 navegador grava o pedido em Markdown na pasta sincronizada, um fluxo do Copilot Studio responde em JSON e o sistema
-consolida como na API. Os exames em andamento ficam no IndexedDB do navegador e aparecem na tela inicial. Configuração
+consolida como na API; com os dois papéis pela API, as mesmas etapas são chamadas direto pelo navegador. Os exames em andamento ficam no IndexedDB do navegador e aparecem na tela inicial. Configuração
 do Copilot Studio e do fluxo: [docs/copilot-studio.md](docs/copilot-studio.md). No painel lateral, a pasta é acessada pela
 extensão (1.4.0+), que recebe os pedidos por mensagem (`extensao-chrome/pasta.js`).
 
@@ -287,8 +287,8 @@ Pontos de atenção:
 
 ```
 shared/   schema (zod), prazos, precedentes, regras (marco da relevância)   ← usado por servidor e interface
-server/   Express, prompt, provedores (gemini|claude|gpt), caso de exemplo
-src/      interface React
+server/   Express, regras de segurança do prompt, provedores (gemini|gpt; o Claude vai por claudeAgente), caso de exemplo
+src/      interface React (telas secundárias e modais carregados sob demanda com React.lazy)
 tests/    vitest (prazos, precedentes, servidor, provedores simulados)
 docs/     estudo-admissibilidade-1vp.txt (material de referência)
 ```

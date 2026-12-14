@@ -1,13 +1,12 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
-import { AnalyzeRequestSchema, LIMITES, PROVEDORES, type AnalyzeRequest, type ModelOutput } from '../shared/schema';
-import { enriquecer, executarAnalise, RequisicaoInvalida } from './analyze';
+import { AnalyzeRequestSchema, LIMITES, PROVEDORES, type AnalyzeRequest } from '../shared/schema';
+import { RequisicaoInvalida } from './analyze';
 import {
   IS_PROD,
   LOTE_PADRAO,
@@ -25,13 +24,11 @@ import { listarModelos } from './providers/modelos';
 import { NOME_ZIP_EXTENSAO, ziparPasta } from './zip';
 import { baixarLink, ErroLink } from './baixarLink';
 import {
-  confirmadorBaseStj,
   chamarModelo,
   etapaAnalista,
   etapaChecagens,
   etapaConsolidar,
   etapaVerificador,
-  executarAgente,
   pedidoCopilot,
   pedidoCorrecao,
   prepararContexto,
@@ -40,8 +37,7 @@ import {
   type Registro,
 } from './agente/orquestrar';
 import { z } from 'zod';
-import { AnaliseSchema, VerificacaoSchema, type ResultadoAgente } from '../shared/agente';
-import { checarPorCodigo, consolidar } from '../shared/agenteChecagens';
+import { AnaliseSchema, VerificacaoSchema } from '../shared/agente';
 import { niveisResolvidos, reserva } from './modelosNivel';
 import { NIVEIS } from '../shared/modelos';
 import { baseStj, configurarBaseStj, statusBaseStj } from './temasStj';
@@ -49,7 +45,7 @@ import { configurarFontesConfirmadas } from './fontesConfirmadas';
 import { buscarTemas, temaPorNumero } from '../shared/temasStj';
 import { especificacao } from './agente/especificacao';
 import { redigirSegredos } from './sanitize';
-import { examinarRequisitos, iniciarExame, PedidoAssistenteSchema } from './assistente';
+import { examinarRequisitos, iniciarExame, PedidoAssistenteSchema, verificarRequisitos } from './assistente';
 import { PROMPTS_PADRAO } from '../shared/assistente';
 import { exemploAssistente } from './exemploAssistente';
 import { AlteracaoChaveGeralSchema, criarChaveGeral, type Reserva } from './chaveGeral';
@@ -160,27 +156,6 @@ export function createApp(store: Store) {
 
   // Caso de exemplo do assistente (formato atual).
   app.get('/api/sample-case', autenticar, (_req, res) => res.json({ data: exemploAssistente() }));
-
-  // Caso de exemplo no formato anterior (agente v2): as etapas 2 (código) e 4 (consolidação) rodam de verdade sobre ele.
-  app.get('/api/sample-case-v2', autenticar, async (_req, res) => {
-    const caso = JSON.parse(readFileSync(path.resolve(__dirname, IS_PROD ? '../server/fixtures/caso-exemplo-v2.json' : 'fixtures/caso-exemplo-v2.json'), 'utf8'));
-    const analise = AnaliseSchema.parse(caso.analise);
-    const verificacao = VerificacaoSchema.parse(caso.verificacao);
-    const docs = caso.documentos.map((d: { id: string; nome: string; papel: string }) => ({ id: d.id, nome: d.nome, papel: d.papel }));
-    const base = await baseStj(3000);
-    const checagens = checarPorCodigo(analise, confirmadorBaseStj(base?.indice));
-    const data: ResultadoAgente = {
-      versao: 2,
-      documentos: docs.map((d: { id: string; nome: string; papel: string }) => ({ id: d.id, nome: d.nome, papel: d.papel })),
-      analise,
-      verificacao,
-      checagens,
-      consolidacao: consolidar(analise, checagens, verificacao),
-      pesquisaWeb: true,
-      meta: { provedor: 'exemplo', modelo: 'caso-simulado', geradoEm: new Date().toISOString() },
-    };
-    res.json({ success: true, data, aviso: caso.aviso });
-  });
 
   const limiteModelos = rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Muitas consultas seguidas. Aguarde um minuto.' } });
 
@@ -324,32 +299,6 @@ export function createApp(store: Store) {
 
   const invalido = (res: Response, e: z.ZodError) => res.status(400).json({ error: e.issues[0]?.message ?? 'Requisição inválida.' });
 
-  app.post('/api/analyze', autenticar, limiter, async (req: Request, res: Response) => {
-    const parsed = AnalyzeRequestSchema.safeParse(req.body);
-    if (!parsed.success) return invalido(res, parsed.error);
-    const dados = parsed.data;
-    const kA = await chaveDe(req, 'x-llm-api-key', dados.provider);
-    if ('erro' in kA) return res.status(400).json({ error: kA.erro });
-    let kV: Chave | undefined;
-    if (dados.verificador) {
-      const k = await chaveDe(req, dados.verificador.provider === dados.provider ? 'x-llm-api-key' : 'x-llm-api-key-verificador', dados.verificador.provider);
-      if ('erro' in k) return res.status(400).json({ error: k.erro });
-      kV = k;
-    }
-    const cota = await abrirCota(req, res, [kA, kV]);
-    if (cota === false) return;
-    await emFluxo(
-      req,
-      res,
-      { evento: 'analise', provedor: dados.provider, modelo: dados.model ?? 'nivel:intermediario', verificador: dados.verificador?.provider, arquivos: dados.files.length, chaveDoUsuario: kA.doUsuario },
-      async (etapa, signal) => {
-        const r = await executarAgente(dados, kA.chave, etapa, signal, undefined, dados.verificador && kV ? { ...dados.verificador, apiKey: kV.chave } : undefined);
-        return { data: r.data, securityWarnings: r.avisosSeguranca };
-      },
-      cota,
-    );
-  });
-
   // --- Execução por etapas: usada quando um dos papéis é feito pelo Copilot (pasta do OneDrive) ---------------------
 
   const EtapaSchema = z.enum(['analista', 'verificador']);
@@ -419,6 +368,20 @@ export function createApp(store: Store) {
     if (cota === false) return;
     await emFluxo(req, res, { evento: 'assistente_requisitos', provedor: p.data.provider, questoes: p.data.questoes?.length ?? 0, chaveDoUsuario: k.doUsuario }, async (etapa, signal) => {
       const r = await examinarRequisitos(p.data, k.chave, etapa, signal);
+      return { ...r };
+    }, cota);
+  });
+
+  /** Verificação do pedido 3 pelo motor do verificador (provider/model do pedido são os do verificador). */
+  app.post('/api/assistente/verificacao', autenticar, limiter, async (req: Request, res: Response) => {
+    const p = PedidoAssistenteSchema.safeParse(req.body);
+    if (!p.success) return invalido(res, p.error);
+    const k = await chaveDe(req, 'x-llm-api-key', p.data.provider);
+    if ('erro' in k) return res.status(400).json({ error: k.erro });
+    const cota = await abrirCota(req, res, [k]);
+    if (cota === false) return;
+    await emFluxo(req, res, { evento: 'assistente_verificacao', provedor: p.data.provider, questoes: p.data.questoes?.length ?? 0, chaveDoUsuario: k.doUsuario }, async (etapa, signal) => {
+      const r = await verificarRequisitos(p.data, k.chave, etapa, signal);
       return { ...r };
     }, cota);
   });

@@ -60,11 +60,12 @@ function ferramentas(model: string, buscas: number, paginas: number) {
 }
 
 function conteudo(partes: ParteEntrada[]): Anthropic.Messages.ContentBlockParam[] {
-  return partes.map((p) =>
-    p.kind === 'text'
-      ? { type: 'text' as const, text: p.text }
-      : { type: 'document' as const, source: { type: 'base64' as const, media_type: 'application/pdf' as const, data: p.base64 }, title: p.name },
-  );
+  return partes.map((p) => {
+    const cache = p.cache ? { cache_control: { type: 'ephemeral' as const } } : {};
+    return p.kind === 'text'
+      ? { type: 'text' as const, text: p.text, ...cache }
+      : { type: 'document' as const, source: { type: 'base64' as const, media_type: 'application/pdf' as const, data: p.base64 }, title: p.name, ...cache };
+  });
 }
 
 function erroAmigavel(e: unknown): ProviderError {

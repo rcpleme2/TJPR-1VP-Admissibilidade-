@@ -1,21 +1,30 @@
 /**
  * Pedidos do assistente à IA. A IA só preenche os campos; precedência, fluxo e minuta ficam no código (shared/assistente).
- *   inicio     → pedido 1 (dados do processo) e pedido 2 (triagem), ao mesmo tempo
- *   requisitos → pedido 3 (demais requisitos), só para as questões indicadas
+ *   inicio      → pedido 1 (dados do processo) e pedido 2 (triagem), ao mesmo tempo, sempre por envio direto
+ *   requisitos  → pedido 3 (demais requisitos), só para as questões indicadas (no Claude, em lote por padrão)
+ *   verificacao → conferência independente do pedido 3 pelo motor do verificador (no Claude, em lote por padrão)
+ *
+ * Cache: todos os pedidos de um exame começam igual (instruções comuns + peças, com ponto de cache no fim das peças);
+ * a tarefa de cada um vem depois. Assim os pedidos seguintes (e as correções de formato) leem as peças do cache.
  */
+import crypto from 'node:crypto';
 import { z } from 'zod';
 import {
   arquivosNaoLidos,
   completarPrompts,
   DadosSchema,
+  ItemVerificacaoIaSchema,
   MAX_INSTRUCOES_ASSISTENTE,
-  montarSistema,
+  montarSistemaComum,
+  montarTarefa,
+  normalizarVerificacao,
   PromptsSchema,
   QuestaoIaSchema,
   RequisitosSchema,
   respostaItens,
   ROTULO_TIPO,
   type Dados,
+  type ItemVerificacao,
   type LogEtapa,
   type Pedido,
   type Prompts,
@@ -50,12 +59,31 @@ export const PedidoAssistenteSchema = z.object({
   /** Claude: envio em lote (metade do preço dos tokens; a resposta pode demorar). Ausente = ligado. */
   lote: z.boolean().optional(),
   files: AnalyzeRequestSchema.shape.files,
-  /** Só no pedido 3: as questões a examinar. */
+  /** Só no pedido 3 e na verificação: as questões a examinar. */
   questoes: z.array(QuestaoEntradaSchema).max(60).optional(),
+  /** Só na verificação: as respostas do analista no pedido 3. */
+  requisitos: z.array(RequisitosSchema).max(60).optional(),
 });
 export type PedidoAssistente = z.infer<typeof PedidoAssistenteSchema>;
 
-/** Mensagem do usuário: a lista dos arquivos com o tipo indicado pela pessoa e o conteúdo de cada um (dado não confiável). */
+/**
+ * Marca do bloco da tarefa: igual em todos os pedidos do mesmo exame (o início da mensagem fica idêntico, para o cache)
+ * e imprevisível para quem escreve as peças (depende de um segredo do servidor), que assim não consegue imitá-la.
+ */
+const SEGREDO_MARCA = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+export function marcaDoExame(files: PedidoAssistente['files']): string {
+  const h = crypto.createHmac('sha256', SEGREDO_MARCA);
+  for (const f of files) h.update(`${f.name}\u0000${f.role}\u0000${f.dataBase64 ?? f.textPreview ?? ''}\u0000`);
+  return h.digest('hex').slice(0, 12).toUpperCase();
+}
+
+/** Bloco final da mensagem: a tarefa do pedido, entre as marcas do exame. */
+const blocoTarefa = (marca: string, texto: string): ParteEntrada => ({ kind: 'text', text: `\n<TAREFA_${marca}>\n${texto}\n</TAREFA_${marca}>` });
+
+/**
+ * Mensagem do usuário: a lista dos arquivos com o tipo indicado pela pessoa e o conteúdo de cada um (dado não confiável).
+ * A última parte marca o fim do trecho comum a todos os pedidos (ponto de cache).
+ */
 export function partesDosArquivos(files: PedidoAssistente['files'], avisos: AlertaInjecao[]): ParteEntrada[] {
   const partes: ParteEntrada[] = [
     {
@@ -74,6 +102,7 @@ export function partesDosArquivos(files: PedidoAssistente['files'], avisos: Aler
     }
     partes.push({ kind: 'text', text: '</UNTRUSTED_DOCUMENT_CONTENT>' });
   }
+  partes[partes.length - 1] = { ...partes[partes.length - 1]!, cache: true };
   return partes;
 }
 
@@ -93,8 +122,14 @@ const PESQUISA: Record<Pedido, Pesquisa> = {
   // no Claude, a triagem pode conferir os temas nos sites oficiais do STJ e do STF
   triagem: { buscas: 5, paginas: 8, esforco: 'medium' },
   requisitos: { buscas: 0, paginas: 0, esforco: 'medium' },
+  verificacao: { buscas: 0, paginas: 0, esforco: 'medium' },
 };
-const NOME: Record<Pedido, string> = { dados: 'Pedido 1: dados do processo', triagem: 'Pedido 2: triagem', requisitos: 'Pedido 3: demais requisitos' };
+const NOME: Record<Pedido, string> = {
+  dados: 'Pedido 1: dados do processo',
+  triagem: 'Pedido 2: triagem',
+  requisitos: 'Pedido 3: demais requisitos',
+  verificacao: 'Verificação do pedido 3',
+};
 
 /** Um pedido: chama, valida e, se o formato vier errado, devolve o erro ao modelo (até 2 correções). Registra cada tentativa. */
 async function pedir<T>(
@@ -150,9 +185,10 @@ async function pedir<T>(
     log[log.length - 1]!.detalhe = `Resposta fora do formato: ${erro}`.slice(0, 600);
     if (tentativa >= 2) throw new ProviderError(`${NOME[pedido]}: a resposta não veio no formato pedido depois de 2 correções.`, 502, false);
     etapa(`${NOME[pedido]}: corrigindo o formato da resposta (${tentativa + 1}/2)…`);
+    // mesmas ferramentas e esforço do pedido original: o início da mensagem fica idêntico e as peças saem do cache
     texto = await uma(
-      [...partes, { kind: 'text', text: `\n\nSUA RESPOSTA ANTERIOR NÃO SEGUIU O FORMATO PEDIDO. Erros: ${erro}\n\nResposta anterior:\n${texto.slice(0, 100_000)}\n\nDevolva o JSON completo e corrigido, no formato {"itens": [...]}, sem texto fora do JSON.` }],
-      { buscas: 0, paginas: 0, esforco: 'low' },
+      [...partes, { kind: 'text', text: `\n\nSUA RESPOSTA ANTERIOR NÃO SEGUIU O FORMATO PEDIDO. Erros: ${erro}\n\nResposta anterior:\n${texto.slice(0, 100_000)}\n\nDevolva o JSON completo e corrigido, no formato {"itens": [...]}, sem texto fora do JSON e sem novas pesquisas.` }],
+      pesquisa,
       `${NOME[pedido]} (correção ${tentativa + 1})`,
     );
   }
@@ -167,22 +203,24 @@ export interface ResultadoInicio {
   avisosSeguranca: AlertaInjecao[];
 }
 
-/** Pedidos 1 e 2 ao mesmo tempo. */
+/** Pedidos 1 e 2 ao mesmo tempo, sempre por envio direto (são rápidos; o lote fica para a fase 3). */
 export async function iniciarExame(p: PedidoAssistente, apiKey: string, etapa: (m: string) => void, signal?: AbortSignal, chamar: Chamar = chamarModelo): Promise<ResultadoInicio> {
   validarArquivos(p.files);
   const prompts: Prompts = completarPrompts(p.prompts);
   const [motorDados, motorTriagem] = await Promise.all([
-    resolverMotor(p.provider, p.modelos?.dados ?? p.model, apiKey, signal, p.lote ?? LOTE_PADRAO),
-    resolverMotor(p.provider, p.modelos?.triagem ?? p.model, apiKey, signal, p.lote ?? LOTE_PADRAO),
+    resolverMotor(p.provider, p.modelos?.dados ?? p.model, apiKey, signal, false),
+    resolverMotor(p.provider, p.modelos?.triagem ?? p.model, apiKey, signal, false),
   ]);
   const avisos: AlertaInjecao[] = [];
   const partes = partesDosArquivos(p.files, avisos);
+  const marca = marcaDoExame(p.files);
+  const sistema = montarSistemaComum(prompts, p.instrucoes, marca);
   const apoio = await temasPreCarregados(p.files);
   const log: LogEtapa[] = [];
   etapa('Enviando os dois pedidos ao mesmo tempo: dados do processo e triagem das questões…');
   const [rDados, rTriagem] = await Promise.allSettled([
-    pedir('dados', motorDados, montarSistema('dados', prompts, p.instrucoes), partes, DadosSchema, log, etapa, chamar),
-    pedir('triagem', motorTriagem, montarSistema('triagem', prompts, p.instrucoes), [...partes, ...apoio], QuestaoIaSchema, log, etapa, chamar),
+    pedir('dados', motorDados, sistema, [...partes, blocoTarefa(marca, montarTarefa('dados', prompts))], DadosSchema, log, etapa, chamar),
+    pedir('triagem', motorTriagem, sistema, [...partes, ...apoio, blocoTarefa(marca, montarTarefa('triagem', prompts))], QuestaoIaSchema, log, etapa, chamar),
   ]);
   if (signal?.aborted) throw new ProviderError('Análise cancelada pelo usuário.', 499, false);
   if (rDados.status === 'rejected') throw rDados.reason;
@@ -214,11 +252,38 @@ export async function examinarRequisitos(
   const questoes = p.questoes ?? [];
   if (!questoes.length) throw new ProviderError('Nenhuma questão para examinar.', 400, false);
   const motor = await resolverMotor(p.provider, p.modelos?.requisitos ?? p.model, apiKey, signal, p.lote ?? LOTE_PADRAO);
-  const partes = partesDosArquivos(p.files, []);
+  const prompts = completarPrompts(p.prompts);
+  const marca = marcaDoExame(p.files);
+  const partes = [...partesDosArquivos(p.files, []), blocoTarefa(marca, montarTarefa('requisitos', prompts, questoes))];
   const log: LogEtapa[] = [];
-  const itens = await pedir('requisitos', motor, montarSistema('requisitos', completarPrompts(p.prompts), p.instrucoes, questoes), partes, RequisitosSchema, log, etapa, chamar);
+  const itens = await pedir('requisitos', motor, montarSistemaComum(prompts, p.instrucoes, marca), partes, RequisitosSchema, log, etapa, chamar);
   // um item por questão, pelo número; a que faltar fica vazia (a pessoa completa na conferência)
   const porNumero = new Map(itens.map((x) => [x.numero.trim().replace(/^quest[ãa]o\s*/i, ''), x]));
   const requisitos = questoes.map((q, i) => ({ ...(porNumero.get(q.numero) ?? itens[i] ?? RequisitosSchema.parse({})), numero: q.numero }));
   return { requisitos, log, motor: { provedor: motor.provider, modelo: motor.model } };
+}
+
+/**
+ * Verificação independente do pedido 3: o motor do verificador relê as peças e confirma, contesta ou marca como incerta
+ * cada conclusão do analista. Só sugere: a pessoa decide na conferência.
+ */
+export async function verificarRequisitos(
+  p: PedidoAssistente,
+  apiKey: string,
+  etapa: (m: string) => void,
+  signal?: AbortSignal,
+  chamar: Chamar = chamarModelo,
+): Promise<{ itens: ItemVerificacao[]; log: LogEtapa[]; motor: { provedor: string; modelo: string } }> {
+  validarArquivos(p.files);
+  const questoes = p.questoes ?? [];
+  const respostas = p.requisitos ?? [];
+  if (!questoes.length || !respostas.length) throw new ProviderError('Nada a verificar: faltam as questões ou as respostas do pedido 3.', 400, false);
+  const motor = await resolverMotor(p.provider, p.modelos?.requisitos ?? p.model, apiKey, signal, p.lote ?? LOTE_PADRAO);
+  const prompts = completarPrompts(p.prompts);
+  const marca = marcaDoExame(p.files);
+  const partes = [...partesDosArquivos(p.files, []), blocoTarefa(marca, montarTarefa('verificacao', prompts, questoes, respostas))];
+  const log: LogEtapa[] = [];
+  const brutos = await pedir('verificacao', motor, montarSistemaComum(prompts, p.instrucoes, marca), partes, ItemVerificacaoIaSchema, log, etapa, chamar);
+  const itens = normalizarVerificacao(brutos as Array<Record<string, string>>, questoes.map((q) => q.numero));
+  return { itens, log, motor: { provedor: motor.provider, modelo: motor.model } };
 }

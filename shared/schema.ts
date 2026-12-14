@@ -358,13 +358,6 @@ export type PreparoItem = z.infer<typeof PreparoItemSchema>;
 export type SituacaoPreparo = z.infer<typeof SituacaoPreparoSchema>;
 export type AdmissibilityAnalysisResult = z.infer<typeof AdmissibilityAnalysisResultSchema>;
 
-/** JSON Schema (sem a chave "$schema") para enviar aos provedores de IA. */
-export function modelOutputJsonSchema(): Record<string, unknown> {
-  const js = z.toJSONSchema(ModelOutputSchema, { io: 'output', target: 'draft-7' }) as Record<string, unknown>;
-  delete js.$schema;
-  return js;
-}
-
 // --- Contrato da requisição de análise ------------------------------------
 
 export const PROVEDORES = ['gemini', 'claude', 'gpt'] as const;

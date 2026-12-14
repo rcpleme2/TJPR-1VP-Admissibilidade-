@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { escolherNivel, nivelDoValor, valorNivel } from '../shared/modelos';
-import { esquemaParaClaude } from '../server/providers/claude';
-import { modelOutputJsonSchema } from '../shared/schema';
 
 describe('níveis de modelo', () => {
   it('escolhe o mais recente de cada família entre os modelos da chave', () => {
@@ -28,9 +26,4 @@ describe('níveis de modelo', () => {
     expect(nivelDoValor('gemini-2.5-flash')).toBeNull();
   });
 
-  it('ajusta o schema às restrições da saída estruturada do Claude', () => {
-    const s = JSON.stringify(esquemaParaClaude(modelOutputJsonSchema()));
-    expect(s).not.toMatch(/"(minLength|maxLength|minimum|maximum|minItems|maxItems|pattern|default)":/);
-    expect((s.match(/"type":"object"/g) ?? []).length).toBe((s.match(/"additionalProperties":false/g) ?? []).length);
-  });
 });

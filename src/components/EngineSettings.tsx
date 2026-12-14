@@ -168,9 +168,10 @@ export const EngineSettings: React.FC<Props> = ({ config, onConfig, chaves, onCh
         <label className="flex cursor-pointer items-start gap-2 text-sm text-tinta">
           <input type="checkbox" className="mt-0.5" checked={config.loteClaude} onChange={(e) => onConfig({ ...config, loteClaude: e.target.checked })} />
           <span>
-            Enviar em lote
+            Enviar a fase complexa em lote
             <span className="block text-[13px] leading-snug text-tinta-3">
-              Metade do preço dos tokens, com a mesma resposta. Cada pedido entra numa fila da Anthropic e costuma levar alguns minutos; se passar de 10 minutos, o sistema envia direto.
+              Vale para o pedido 3 (demais requisitos) e a verificação dele; os pedidos 1 e 2 vão sempre direto. Metade do preço dos tokens, com a mesma resposta: o pedido entra numa fila da
+              Anthropic e costuma levar alguns minutos (se passar de 10 minutos, o sistema envia direto). Enquanto isso, o que já chegou fica na tela.
             </span>
           </span>
         </label>

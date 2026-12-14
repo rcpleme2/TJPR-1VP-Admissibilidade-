@@ -2,7 +2,7 @@ import type { Nivel } from '../../shared/modelos';
 import type { AlertaInjecao } from '../../shared/injecao';
 import type { EntradasPrazo, Provedor, UploadedFileItem } from '../types/admissibility';
 import type { RegistroDados } from '../../shared/registro';
-import type { Dados, LogEtapa, Prompts, Questao, Requisitos } from '../../shared/assistente';
+import type { Dados, ItemVerificacao, LogEtapa, Prompts, Questao, Requisitos } from '../../shared/assistente';
 
 function arquivoParaBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -89,8 +89,6 @@ export interface ParametrosAnalise {
   apiKey?: string;
   /** Claude: envio em lote (metade do preço; a resposta pode demorar). */
   lote?: boolean;
-  /** Verificador pela API com outro motor (a chave vai em cabeçalho próprio). */
-  verificador?: { provider: Provedor; model?: string; apiKey?: string };
   files: UploadedFileItem[];
   appealType: string;
   notes: string;
@@ -117,7 +115,6 @@ export async function montarPedido(p: Omit<ParametrosAnalise, 'signal' | 'onStag
     instrucoes: p.instrucoes || undefined,
     ...(p.lote !== undefined ? { lote: p.lote } : {}),
     prazo: p.prazo,
-    ...(p.verificador ? { verificador: { provider: p.verificador.provider, model: p.verificador.model || undefined } } : {}),
     files: arquivos,
   };
 }
@@ -164,14 +161,6 @@ async function postJson<T>(url: string, corpo: unknown): Promise<T> {
   return res.json();
 }
 
-/** Execução completa pela API (os dois papéis por API, do mesmo motor ou de motores diferentes). */
-export async function analisar(p: ParametrosAnalise): Promise<{ data: RegistroDados; securityWarnings: AlertaInjecao[] }> {
-  const corpo = await montarPedido(p);
-  const outro = p.verificador && p.verificador.provider !== p.provider;
-  const r = await fluxo('/api/analyze', corpo, { 'x-llm-api-key': p.apiKey, ...(outro ? { 'x-llm-api-key-verificador': p.verificador!.apiKey } : {}) }, p.signal, p.onStage);
-  return { data: r.data, securityWarnings: r.securityWarnings ?? [] };
-}
-
 // --- etapas avulsas (exames com o Copilot em um dos papéis) ----------------------------------------
 
 export const etapasAgente = {
@@ -199,6 +188,8 @@ export interface ParametrosAssistente {
   instrucoes: string;
   prompts?: Partial<Prompts>;
   questoes?: Questao[];
+  /** Só na verificação: as respostas do pedido 3 a conferir. */
+  requisitos?: Requisitos[];
   /** Claude: envio em lote (metade do preço; a resposta pode demorar). */
   lote?: boolean;
   signal?: AbortSignal;
@@ -207,7 +198,7 @@ export interface ParametrosAssistente {
 
 async function corpoAssistente(p: ParametrosAssistente) {
   const base = await montarPedido({ provider: p.provider, model: p.model, files: p.files, appealType: 'resp', notes: '', prazo: undefined as never });
-  return { provider: base.provider, model: base.model, ...(p.modelos && Object.keys(p.modelos).length ? { modelos: p.modelos } : {}), files: base.files, instrucoes: p.instrucoes, prompts: p.prompts, ...(p.questoes ? { questoes: p.questoes } : {}), ...(p.lote !== undefined ? { lote: p.lote } : {}) };
+  return { provider: base.provider, model: base.model, ...(p.modelos && Object.keys(p.modelos).length ? { modelos: p.modelos } : {}), files: base.files, instrucoes: p.instrucoes, prompts: p.prompts, ...(p.questoes ? { questoes: p.questoes } : {}), ...(p.requisitos ? { requisitos: p.requisitos } : {}), ...(p.lote !== undefined ? { lote: p.lote } : {}) };
 }
 
 export const assistente = {
@@ -225,6 +216,13 @@ export const assistente = {
   requisitos: async (p: ParametrosAssistente) =>
     (await fluxo('/api/assistente/requisitos', await corpoAssistente(p), { 'x-llm-api-key': p.apiKey }, p.signal, p.onStage)) as {
       requisitos: Requisitos[];
+      log: LogEtapa[];
+      motor: { provedor: string; modelo: string };
+    },
+  /** Verificação do pedido 3 pelo motor do verificador. */
+  verificacao: async (p: ParametrosAssistente) =>
+    (await fluxo('/api/assistente/verificacao', await corpoAssistente(p), { 'x-llm-api-key': p.apiKey }, p.signal, p.onStage)) as {
+      itens: ItemVerificacao[];
       log: LogEtapa[];
       motor: { provedor: string; modelo: string };
     },

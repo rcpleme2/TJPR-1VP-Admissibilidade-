@@ -56,6 +56,23 @@ describe('Claude no agente (SDK)', () => {
     expect(corpos[1].tools).toBeUndefined();
   });
 
+  it('ponto de cache explícito no fim das peças (parte marcada) e cache automático da conversa', async () => {
+    const corpos: any[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_u: string, init: RequestInit) => (corpos.push(JSON.parse(String(init.body))), sse('{}', 'end_turn'))));
+    await chamarClaude({
+      apiKey: 'sk-teste',
+      model: 'claude-opus-5-5',
+      system: 'S',
+      partes: [{ kind: 'text', text: 'peças' }, { kind: 'text', text: '</fim>', cache: true }, { kind: 'text', text: 'tarefa' }],
+      buscas: 0,
+      paginas: 0,
+    });
+    const blocos = corpos[0].messages[0].content;
+    expect(blocos.map((b: { cache_control?: unknown }) => Boolean(b.cache_control))).toEqual([false, true, false]);
+    expect(corpos[0].cache_control).toEqual({ type: 'ephemeral' });
+    expect(blocos[1].cache).toBeUndefined(); // o marcador interno não vai para a API
+  });
+
   describe('envio em lote', () => {
     const lote = (status: string) => ({
       id: 'msgbatch_1', type: 'message_batch', processing_status: status, created_at: '', expires_at: '', ended_at: null, archived_at: null, cancel_initiated_at: null,
