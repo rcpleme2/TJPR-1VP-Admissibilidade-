@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { chamarClaude } from '../server/providers/claudeAgente';
+import { ajustarTempoLote, chamarClaude } from '../server/providers/claudeAgente';
 import { DOMINIOS_PESQUISA } from '../shared/agente';
 
 /** Resposta SSE mínima da API de mensagens com um bloco de texto. */
@@ -54,5 +54,61 @@ describe('Claude no agente (SDK)', () => {
     await chamarClaude({ apiKey: 'sk-teste', model: 'claude-opus-5-5', system: 'S', partes: [{ kind: 'text', text: 'x' }], buscas: 0, paginas: 0 });
     expect(corpos[0].tools.map((t: { type: string }) => t.type)).toEqual(['web_search_20250305', 'web_fetch_20250910']);
     expect(corpos[1].tools).toBeUndefined();
+  });
+
+  describe('envio em lote', () => {
+    const lote = (status: string) => ({
+      id: 'msgbatch_1', type: 'message_batch', processing_status: status, created_at: '', expires_at: '', ended_at: null, archived_at: null, cancel_initiated_at: null,
+      request_counts: { processing: 1, succeeded: 0, errored: 0, canceled: 0, expired: 0 },
+      results_url: status === 'ended' ? 'https://api.anthropic.com/v1/messages/batches/msgbatch_1/results' : null,
+    });
+    const mensagem = { id: 'msg_1', type: 'message', role: 'assistant', model: 'claude-sonnet-5-5', content: [{ type: 'text', text: '{"ok":true}' }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 1_000_000, output_tokens: 0 } };
+    const json = (x: unknown) => new Response(JSON.stringify(x), { status: 200, headers: { 'content-type': 'application/json' } });
+
+    it('envia em lote, espera terminar e cobra metade do preço dos tokens', async () => {
+      ajustarTempoLote({ consultaMs: 1 });
+      const chamadas: string[] = [];
+      let consultas = 0;
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+        const u = String(url);
+        chamadas.push(`${init.method ?? 'GET'} ${u.replace('https://api.anthropic.com', '')}`);
+        if (u.endsWith('/v1/messages/batches') && init.method === 'POST') {
+          const corpo = JSON.parse(String(init.body));
+          expect(corpo.requests[0].params.stream).toBeUndefined();
+          expect(corpo.requests[0].params.model).toBe('claude-sonnet-5-5');
+          return json(lote('in_progress'));
+        }
+        if (u.endsWith('/results')) return new Response(JSON.stringify({ custom_id: 'pedido', result: { type: 'succeeded', message: mensagem } }) + '\n', { status: 200 });
+        if (u.includes('/v1/messages/batches/msgbatch_1')) return json(lote(++consultas >= 2 ? 'ended' : 'in_progress'));
+        throw new Error(`inesperado: ${u}`);
+      }));
+      const r = await chamarClaude({ apiKey: 'sk-teste', model: 'claude-sonnet-5-5', system: 'S', partes: [{ kind: 'text', text: 'x' }], buscas: 0, paginas: 0, lote: true });
+      expect(r.texto).toBe('{"ok":true}');
+      expect(r.rodadasEmLote).toBe(1);
+      expect(r.usd).toBeCloseTo(1); // Sonnet 5.5: US$ 2 por milhão de tokens de entrada, pela metade
+      expect(chamadas.some((c) => c.startsWith('POST /v1/messages?') || c === 'POST /v1/messages')).toBe(false);
+    });
+
+    it('se o lote demora, cancela e envia direto, com o preço cheio', async () => {
+      ajustarTempoLote({ consultaMs: 1, esperaMs: 0 });
+      const chamadas: string[] = [];
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+        const u = String(url).replace('https://api.anthropic.com', '');
+        chamadas.push(`${init.method ?? 'GET'} ${u.split('?')[0]}`);
+        if (u === '/v1/messages/batches' && init.method === 'POST') return json(lote('in_progress'));
+        if (u.endsWith('/cancel')) return json(lote('canceling'));
+        if (u.endsWith('/results')) return new Response(JSON.stringify({ custom_id: 'pedido', result: { type: 'canceled' } }) + '\n', { status: 200 });
+        if (u.startsWith('/v1/messages/batches/msgbatch_1')) return json(lote(chamadas.some((c) => c.endsWith('/cancel')) ? 'ended' : 'in_progress'));
+        return sse('{"direto":true}', 'end_turn');
+      }));
+      const avisos: string[] = [];
+      const r = await chamarClaude({ apiKey: 'sk-teste', model: 'claude-opus-5-5', system: 'S', partes: [{ kind: 'text', text: 'x' }], buscas: 0, paginas: 0, lote: true, aoPesquisar: (a) => avisos.push(a) });
+      expect(r.texto).toBe('{"direto":true}');
+      expect(r.rodadasEmLote).toBe(0);
+      expect(chamadas).toContain('POST /v1/messages/batches/msgbatch_1/cancel');
+      expect(chamadas.at(-1)).toBe('POST /v1/messages');
+      expect(avisos.some((a) => /enviando direto/.test(a))).toBe(true);
+      ajustarTempoLote({ esperaMs: 600_000 });
+    });
   });
 });

@@ -163,17 +163,29 @@ Em **Configurações → Chave geral** (só administradores), o administrador:
   (`GEMINI_API_KEY` etc.) continuam valendo como chave geral quando não há chave no painel;
 - habilita ou desabilita o uso da chave geral para todos;
 - define o **limite mensal geral** (todos os usuários) e o **individual** (cada usuário), em US$; em branco, sem limite;
-- escolhe os **níveis de modelo permitidos** (básico, intermediário, complexo), que valem para todos, com a chave
-  geral ou com a própria; o servidor recusa o pedido em nível desabilitado.
+- escolhe os **níveis de modelo liberados para a chave geral** (básico, intermediário, complexo); o servidor recusa
+  o pedido com a chave geral em nível desabilitado.
 
-O consumo é medido no servidor, resposta a resposta, pelo uso informado pela API (`server/medidor.ts`; sem preço
-cadastrado, como no GPT, vale um preço de referência alto, para não subestimar). Antes de cada pedido com a chave
+Quem usa a **própria chave** não se submete a nada disso: escolhe qualquer nível e não consome os limites.
+
+O consumo é medido no servidor, resposta a resposta, a partir do uso (tokens e pesquisas) informado pela API na
+resposta, multiplicado pela tabela de preços (`shared/custos.ts`), com o desconto do envio em lote quando houver; é
+o mesmo valor que aparece no registro do exame (`server/medidor.ts`; sem preço cadastrado, como no GPT, vale um preço
+de referência alto, para não subestimar). Antes de cada pedido com a chave
 geral, reserva-se US$ 0,50 (`CHAVE_GERAL_RESERVA_USD`) numa transação; ao fim, a reserva vira o custo medido. Se o
 limite já foi atingido, o pedido é recusado (HTTP 429) e o usuário pode seguir com a própria chave, que não consome
 os limites. Todos veem, em Configurações → Motor de IA, o consumo do mês (geral e próprio) e o que resta; o
 administrador vê também o consumo por usuário. Em telas largas (a partir de 1280 px), o cabeçalho mostra o mesmo
 consumo de forma compacta ("Você" e "Todos", com barra e limite), ao lado das configurações. Configure ainda um teto de gastos no console do fornecedor, como
 segunda barreira.
+
+### Envio em lote (Claude)
+
+Com o Claude, cada chamada ao modelo vai, por padrão, pela **API de lotes** (Message Batches), que cobra metade do
+preço dos tokens. O pedido e a resposta são os mesmos (prompt, ferramentas de pesquisa, saída estruturada); muda só o
+tempo: a resposta costuma vir em poucos minutos. Se o lote não terminar em 10 minutos (`CLAUDE_LOTE_ESPERA_MIN`), ele é
+cancelado e a chamada segue pelo envio direto. O usuário pode desligar em Configurações → Motor de IA ("Enviar em
+lote"); `CLAUDE_LOTE=0` desliga para todos por padrão.
 
 ### Um motor por papel e o Copilot
 

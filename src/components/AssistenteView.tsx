@@ -118,6 +118,7 @@ function Selecao({ valor, opcoes, onChange, id }: { valor: string; opcoes: Recor
 const EXTRAS: Partial<Record<Conclusao, Array<{ k: string; rotulo: string }>>> = {
   tema: [
     { k: 'temaNum', rotulo: 'Número do tema' },
+    { k: 'temaTribunal', rotulo: 'Tribunal do tema (STJ ou STF)' },
     { k: 'temaTese', rotulo: 'Tese fixada ou questão delimitada' },
     { k: 'temaSintese', rotulo: 'O acórdão recorrido, ao concluir que…' },
   ],

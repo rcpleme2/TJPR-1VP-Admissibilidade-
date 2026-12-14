@@ -16,7 +16,11 @@ const VAZIO: FiltroDecisoes = { dispositivo: '', lei: '', artigo: '', paragrafo:
 const TOM: Record<Destino, Tom> = { ADMITIR: 'ok', INADMITIR: 'obice', NEGAR_SEGUIMENTO: 'obice', SOBRESTAR: 'atencao', RETRATACAO: 'atencao' };
 const tomResultado = (d: Decisao): Tom => (d.desfechos.includes('ADMITIR') ? 'ok' : d.desfechos.some((x) => x === 'SOBRESTAR' || x === 'RETRATACAO') ? 'atencao' : 'obice');
 const dataBr = (iso: string) => (/^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10).split('-').reverse().join('/') : iso);
-const milhar = (n: string) => (n.length > 3 ? `${n.slice(0, -3)}.${n.slice(-3)}` : n);
+const milhar = (t: string) => {
+  // "1046/STF" → "1.046/STF"; os do STJ vêm só com o número
+  const [n = '', trib] = t.split('/');
+  return `${n.length > 3 ? `${n.slice(0, -3)}.${n.slice(-3)}` : n}${trib ? `/${trib}` : ''}`;
+};
 const rotuloLei = (sigla: string) => DIPLOMAS.find((d) => d.sigla === sigla)?.nome ?? sigla;
 
 const Rot: React.FC<{ htmlFor: string; children: React.ReactNode }> = ({ htmlFor, children }) => (

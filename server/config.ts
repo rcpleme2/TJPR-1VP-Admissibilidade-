@@ -13,6 +13,9 @@ export const EXTENSAO_CHROME_IDS = (process.env.EXTENSAO_CHROME_IDS || 'abcgfjjf
   .map((s) => s.trim())
   .filter((s) => /^[a-p]{32}$/.test(s));
 
+/** Envio em lote no Claude (Message Batches, metade do preço) quando o pedido não diz nada; CLAUDE_LOTE=0 desliga. */
+export const LOTE_PADRAO = process.env.CLAUDE_LOTE !== '0';
+
 /** Teto de requisições de análise por IP/janela. */
 export const RATE_LIMIT_MAX = Number(process.env.RATE_LIMIT_MAX) || 15;
 export const RATE_LIMIT_WINDOW_MIN = Number(process.env.RATE_LIMIT_WINDOW_MIN) || 15;

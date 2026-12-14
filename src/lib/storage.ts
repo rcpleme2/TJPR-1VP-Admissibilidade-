@@ -29,6 +29,8 @@ export interface ConfigMotor {
   etapas: Record<EtapaAssistente, Nivel | ''>;
   lembrarChaves: boolean;
   usarChaveDoServidor: boolean;
+  /** Claude: envio em lote (metade do preço dos tokens; a resposta pode demorar alguns minutos). */
+  loteClaude: boolean;
   /** Última lista de modelos consultada em cada provedor. */
   modelosDisponiveis: Record<Provedor, Array<{ id: string; nome: string }>>;
   /** Modelo de cada nível para a chave, na última consulta. */
@@ -43,6 +45,7 @@ export const CONFIG_PADRAO: ConfigMotor = {
   etapas: { dados: '', triagem: '', requisitos: '' },
   lembrarChaves: false,
   usarChaveDoServidor: false,
+  loteClaude: true,
   modelosDisponiveis: { gemini: [], claude: [], gpt: [] },
 };
 
@@ -69,6 +72,7 @@ export function comPreferencias(c: ConfigMotor, p: Record<string, any>): ConfigM
     etapas: etapasValidas(p.etapas, c.etapas),
     usarChaveDoServidor: typeof p.usarChaveDoServidor === 'boolean' ? p.usarChaveDoServidor : c.usarChaveDoServidor,
     lembrarChaves: typeof p.lembrarChaves === 'boolean' ? p.lembrarChaves : c.lembrarChaves,
+    loteClaude: typeof p.loteClaude === 'boolean' ? p.loteClaude : c.loteClaude,
   };
 }
 
@@ -80,6 +84,7 @@ export const preferenciasDe = (c: ConfigMotor, instrucoes: string) => ({
   etapas: c.etapas,
   usarChaveDoServidor: c.usarChaveDoServidor,
   lembrarChaves: c.lembrarChaves,
+  loteClaude: c.loteClaude,
   instrucoes,
 });
 

@@ -23,3 +23,11 @@ describe('custo das análises', () => {
     expect(precoDe('gemini-3.8-flash')).toMatchObject({ entrada: 0.75 });
   });
 });
+
+describe('envio em lote', () => {
+  it('cobra metade dos tokens; as buscas não mudam', async () => {
+    const { custoUsd, USO_ZERO } = await import('../shared/custos');
+    const u = { ...USO_ZERO, entrada: 1_000_000, saida: 100_000, buscas: 2 };
+    expect(custoUsd('claude-opus-5-5', u, 0, true)).toBeCloseTo((4 + 2) / 2 + 0.02, 6);
+  });
+});

@@ -38,6 +38,7 @@ const ROTULO_QUESTAO: Record<string, string> = {
   argumentoTrecho: 'trecho do argumento',
   dispositivos: 'artigos tidos por violados',
   temaNum: 'número do tema',
+  temaTribunal: 'tribunal do tema',
   temaTese: 'tese do tema',
   temaSintese: 'síntese do acórdão',
   naoPrequestionados: 'artigos não debatidos',

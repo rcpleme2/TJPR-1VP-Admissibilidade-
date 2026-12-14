@@ -87,6 +87,8 @@ export interface ParametrosAnalise {
   provider: Provedor;
   model?: string;
   apiKey?: string;
+  /** Claude: envio em lote (metade do preço; a resposta pode demorar). */
+  lote?: boolean;
   /** Verificador pela API com outro motor (a chave vai em cabeçalho próprio). */
   verificador?: { provider: Provedor; model?: string; apiKey?: string };
   files: UploadedFileItem[];
@@ -113,6 +115,7 @@ export async function montarPedido(p: Omit<ParametrosAnalise, 'signal' | 'onStag
     appealType: p.appealType,
     notes: p.notes,
     instrucoes: p.instrucoes || undefined,
+    ...(p.lote !== undefined ? { lote: p.lote } : {}),
     prazo: p.prazo,
     ...(p.verificador ? { verificador: { provider: p.verificador.provider, model: p.verificador.model || undefined } } : {}),
     files: arquivos,
@@ -196,13 +199,15 @@ export interface ParametrosAssistente {
   instrucoes: string;
   prompts?: Partial<Prompts>;
   questoes?: Questao[];
+  /** Claude: envio em lote (metade do preço; a resposta pode demorar). */
+  lote?: boolean;
   signal?: AbortSignal;
   onStage: (m: string) => void;
 }
 
 async function corpoAssistente(p: ParametrosAssistente) {
   const base = await montarPedido({ provider: p.provider, model: p.model, files: p.files, appealType: 'resp', notes: '', prazo: undefined as never });
-  return { provider: base.provider, model: base.model, ...(p.modelos && Object.keys(p.modelos).length ? { modelos: p.modelos } : {}), files: base.files, instrucoes: p.instrucoes, prompts: p.prompts, ...(p.questoes ? { questoes: p.questoes } : {}) };
+  return { provider: base.provider, model: base.model, ...(p.modelos && Object.keys(p.modelos).length ? { modelos: p.modelos } : {}), files: base.files, instrucoes: p.instrucoes, prompts: p.prompts, ...(p.questoes ? { questoes: p.questoes } : {}), ...(p.lote !== undefined ? { lote: p.lote } : {}) };
 }
 
 export const assistente = {

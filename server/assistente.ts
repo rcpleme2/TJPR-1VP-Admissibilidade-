@@ -24,9 +24,10 @@ import {
 } from '../shared/assistente';
 import { AnalyzeRequestSchema, PROVEDORES } from '../shared/schema';
 import type { AlertaInjecao } from '../shared/injecao';
-import { custoUsd, USO_ZERO } from '../shared/custos';
+import { USO_ZERO } from '../shared/custos';
+import { LOTE_PADRAO } from './config';
 import { candidatosStj, textoCandidatosStj, validarArquivos } from './analyze';
-import { chamarModelo, extrairJson, resolverMotor, type Chamar, type Motor, type Pesquisa, type RespostaModelo } from './agente/orquestrar';
+import { chamarModelo, custoDaResposta, extrairJson, resolverMotor, type Chamar, type Motor, type Pesquisa, type RespostaModelo } from './agente/orquestrar';
 import { ProviderError, type ParteEntrada } from './providers/types';
 import { ETAPAS_ASSISTENTE, type EtapaAssistente } from '../shared/modelos';
 import { sanitizeUntrustedInput } from './sanitize';
@@ -46,6 +47,8 @@ export const PedidoAssistenteSchema = z.object({
     .optional(),
   instrucoes: z.string().max(MAX_INSTRUCOES_ASSISTENTE, `As instruções específicas têm no máximo ${MAX_INSTRUCOES_ASSISTENTE} caracteres.`).optional().default(''),
   prompts: PromptsSchema.partial().optional(),
+  /** Claude: envio em lote (metade do preço dos tokens; a resposta pode demorar). Ausente = ligado. */
+  lote: z.boolean().optional(),
   files: AnalyzeRequestSchema.shape.files,
   /** Só no pedido 3: as questões a examinar. */
   questoes: z.array(QuestaoEntradaSchema).max(60).optional(),
@@ -119,7 +122,7 @@ async function pedir<T>(
         detalhe: '',
         entrada: resp.uso.entrada + resp.uso.cacheGravado + resp.uso.cacheLido,
         saida: resp.uso.saida,
-        usd: custoUsd(motor.model, resp.uso, resp.maiorPrompt ?? 0),
+        usd: custoDaResposta(motor.model, resp),
       });
       return resp.texto;
     } catch (e) {
@@ -169,8 +172,8 @@ export async function iniciarExame(p: PedidoAssistente, apiKey: string, etapa: (
   validarArquivos(p.files);
   const prompts: Prompts = completarPrompts(p.prompts);
   const [motorDados, motorTriagem] = await Promise.all([
-    resolverMotor(p.provider, p.modelos?.dados ?? p.model, apiKey, signal),
-    resolverMotor(p.provider, p.modelos?.triagem ?? p.model, apiKey, signal),
+    resolverMotor(p.provider, p.modelos?.dados ?? p.model, apiKey, signal, p.lote ?? LOTE_PADRAO),
+    resolverMotor(p.provider, p.modelos?.triagem ?? p.model, apiKey, signal, p.lote ?? LOTE_PADRAO),
   ]);
   const avisos: AlertaInjecao[] = [];
   const partes = partesDosArquivos(p.files, avisos);
@@ -210,7 +213,7 @@ export async function examinarRequisitos(
   validarArquivos(p.files);
   const questoes = p.questoes ?? [];
   if (!questoes.length) throw new ProviderError('Nenhuma questão para examinar.', 400, false);
-  const motor = await resolverMotor(p.provider, p.modelos?.requisitos ?? p.model, apiKey, signal);
+  const motor = await resolverMotor(p.provider, p.modelos?.requisitos ?? p.model, apiKey, signal, p.lote ?? LOTE_PADRAO);
   const partes = partesDosArquivos(p.files, []);
   const log: LogEtapa[] = [];
   const itens = await pedir('requisitos', motor, montarSistema('requisitos', completarPrompts(p.prompts), p.instrucoes, questoes), partes, RequisitosSchema, log, etapa, chamar);

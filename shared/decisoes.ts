@@ -4,7 +4,7 @@
  * Só entram registros do assistente (versão 3); registros antigos ficam de fora.
  */
 import { z } from 'zod';
-import { desfechoQuestao, obicesDaQuestao, redigirMinuta, resultadoProposto, ROTULO_DESTINO, type Destino, type ResultadoAssistente } from './assistente';
+import { desfechoQuestao, obicesDaQuestao, redigirMinuta, resultadoProposto, ROTULO_DESTINO, tribunalTema, type Destino, type ResultadoAssistente } from './assistente';
 import { atende, compararArtigos, interpretarDispositivos, NOME_DIPLOMA, type Dispositivo } from './dispositivos';
 import type { Autor } from './registro';
 
@@ -27,6 +27,8 @@ export const QuestaoDecisaoSchema = z.object({
   normas: z.array(DispositivoSchema).max(60),
   tema: z.string().max(20),
   temaNum: z.string().max(20),
+  /** Tribunal do tema (ausente nos registros anteriores: STJ). */
+  temaTribunal: z.enum(['STJ', 'STF']).optional(),
   desfecho: z.enum(DESTINOS),
   /** Óbices aplicados (ex.: "Súmula 7/STJ"). */
   fundamentos: z.array(z.string().max(200)).max(20),
@@ -106,7 +108,12 @@ export function montarDecisao(casoId: string, numeroProcesso: string, r: Resulta
   const pre = r.prejudicial && r.decisaoPrejudicial !== 'discordo' ? r.prejudicial : null;
   const questoes: QuestaoDecisao[] = r.questoes.map((q) => {
     const req = reqs.get(q.numero);
-    const fundamentos = pre ? [pre.fundamento] : q.tema.trim() === 'conforme' ? [`Tema ${numeroTema(q.temaNum)}/STJ`.replace('Tema /STJ', 'Tema repetitivo')] : obicesDaQuestao(q, req).map((o) => o.fundamento);
+    const trib = tribunalTema(q);
+    const fundamentos = pre
+      ? [pre.fundamento]
+      : q.tema.trim() === 'conforme'
+        ? [numeroTema(q.temaNum) ? `Tema ${numeroTema(q.temaNum)}/${trib}` : trib === 'STF' ? 'Tema de repercussão geral' : 'Tema repetitivo']
+        : obicesDaQuestao(q, req).map((o) => o.fundamento);
     return {
       numero: q.numero,
       titulo: anon(q.titulo).slice(0, 300),
@@ -115,13 +122,15 @@ export function montarDecisao(casoId: string, numeroProcesso: string, r: Resulta
       normas: interpretarDispositivos(q.dispositivos).slice(0, 60),
       tema: q.tema.trim(),
       temaNum: numeroTema(q.temaNum),
+      ...(numeroTema(q.temaNum) ? { temaTribunal: trib } : {}),
       desfecho: pre ? pre.destino : desfechoQuestao(q, req),
       fundamentos: unicos(fundamentos).slice(0, 20),
     };
   });
   const textosFundamento = [...questoes.flatMap((q) => q.fundamentos), pre?.fundamento ?? ''].join('; ');
   const temas = unicos([
-    ...questoes.filter((q) => q.temaNum && q.tema !== 'nao').map((q) => q.temaNum),
+    // STJ fica só com o número (como nos registros anteriores); STF leva o sufixo, para não confundir os dois
+    ...questoes.filter((q) => q.temaNum && q.tema !== 'nao').map((q) => (q.temaTribunal === 'STF' ? `${q.temaNum}/STF` : q.temaNum)),
     ...(pre?.fundamento.match(/tema\s+([\d.]+)/i) ? [numeroTema(pre.fundamento.match(/tema\s+([\d.]+)/i)![1])] : []),
   ]);
   return {
@@ -220,7 +229,7 @@ export function filtrarDecisoes(lista: Decisao[], f: Partial<FiltroDecisoes>): D
       const normas = d.questoes.flatMap((q) => q.normas);
       if (!consultas.every((c) => normas.some((n) => atende(n, c)))) return false;
       if (f.sumula && !d.sumulas.includes(f.sumula)) return false;
-      if (f.tema && !d.temas.includes(numeroTema(f.tema))) return false;
+      if (f.tema && !d.temas.some((t) => numeroTema(t) === numeroTema(f.tema ?? ''))) return false;
       if (f.desfecho && !d.desfechos.includes(f.desfecho)) return false;
       if (orgao && !semAcento(d.orgao).includes(orgao)) return false;
       const dia = d.aprovadoEm.slice(0, 10);

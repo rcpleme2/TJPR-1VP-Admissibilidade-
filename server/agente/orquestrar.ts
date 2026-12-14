@@ -20,9 +20,9 @@ import type { AnalyzeRequest, Provedor } from '../../shared/schema';
 import { linkTema } from '../../shared/sobrestamento';
 import { temaPorNumero, type IndiceTemas } from '../../shared/temasStj';
 import { candidatosStj, ROTULO_PAPEL, validarArquivos } from '../analyze';
-import { MODELO_FIXO } from '../config';
+import { LOTE_PADRAO, MODELO_FIXO } from '../config';
 import { conferirNivelPermitido, resolverModelo } from '../modelosNivel';
-import { registrarConsumo } from '../medidor';
+import { registrarConsumo, usaChaveGeral } from '../medidor';
 import { REGRAS_SEGURANCA } from '../prompt';
 import { chamarClaude } from '../providers/claudeAgente';
 import { PROVEDORES_IMPL } from '../providers';
@@ -134,6 +134,8 @@ export interface Motor {
   model: string;
   apiKey: string;
   signal?: AbortSignal;
+  /** Claude: envio em lote (metade do preço dos tokens; a resposta pode demorar). */
+  lote?: boolean;
 }
 
 export interface Pesquisa {
@@ -147,16 +149,21 @@ export interface RespostaModelo {
   texto: string;
   uso: Uso;
   maiorPrompt?: number;
+  /** Custo calculado do uso informado pela API (com o desconto do lote, se houve); ausente = calcular pelo uso. */
+  usd?: number | null;
 }
+
+/** Custo de uma resposta: o calculado na chamada ou, sem ele, o do uso informado. É o mesmo valor do registro do exame e dos limites. */
+export const custoDaResposta = (modelo: string, r: RespostaModelo): number | null => (r.usd !== undefined ? r.usd : custoUsd(modelo, r.uso, r.maiorPrompt ?? 0));
 
 /** Uma chamada ao modelo. Pesquisa na web só no Claude (ferramentas da API); nos demais, só autos e fontes pré-carregadas. */
 export type Chamar = (m: Motor, system: string, partes: ParteEntrada[], pesquisa: Pesquisa, aviso: (s: string) => void) => Promise<RespostaModelo | string>;
 
 export const chamarModelo: Chamar = async (m, system, partes, pesquisa, aviso) => {
   if (m.provider === 'claude') {
-    const r = await chamarClaude({ apiKey: m.apiKey, model: m.model, system, partes, buscas: pesquisa.buscas, paginas: pesquisa.paginas, esforco: pesquisa.esforco, signal: m.signal, aoPesquisar: aviso });
-    registrarConsumo(m.apiKey, custoParaLimite(m.model, r.uso, r.maiorPrompt ?? 0));
-    return { texto: r.texto, uso: r.uso, maiorPrompt: r.maiorPrompt };
+    const r = await chamarClaude({ apiKey: m.apiKey, model: m.model, system, partes, buscas: pesquisa.buscas, paginas: pesquisa.paginas, esforco: pesquisa.esforco, signal: m.signal, aoPesquisar: aviso, lote: m.lote });
+    registrarConsumo(m.apiKey, r.usd ?? custoParaLimite(m.model, r.uso, r.maiorPrompt));
+    return { texto: r.texto, uso: r.uso, maiorPrompt: r.maiorPrompt, usd: r.usd };
   }
   let uso = USO_ZERO;
   try {
@@ -186,7 +193,7 @@ async function chamarValidado<T>(
   const uma = async (ps: ParteEntrada[], pq: Pesquisa) => {
     const r = await chamar(m, system, ps, pq, aviso);
     const resp: RespostaModelo = typeof r === 'string' ? { texto: r, uso: USO_ZERO } : r;
-    custos.push({ etapa: nome, modelo: m.model, ...resp.uso, usd: custoUsd(m.model, resp.uso, resp.maiorPrompt ?? 0) });
+    custos.push({ etapa: nome, modelo: m.model, ...resp.uso, usd: custoDaResposta(m.model, resp) });
     return resp.texto;
   };
   let texto = await uma(partes, pesquisa);
@@ -289,11 +296,13 @@ export async function prepararContexto(req: AnalyzeRequest): Promise<Contexto> {
   return { req, docs, avisos, partes, preCarregadas, base, confirmadas };
 }
 
-export async function resolverMotor(provider: Provedor, model: string | undefined, apiKey: string, signal?: AbortSignal): Promise<Motor> {
-  if (MODELO_FIXO[provider]) return { provider, model: MODELO_FIXO[provider]!, apiKey, signal };
+export async function resolverMotor(provider: Provedor, model: string | undefined, apiKey: string, signal?: AbortSignal, lote?: boolean): Promise<Motor> {
+  const comLote = provider === 'claude' && Boolean(lote);
+  if (MODELO_FIXO[provider]) return { provider, model: MODELO_FIXO[provider]!, apiKey, signal, lote: comLote };
   const r = await resolverModelo(provider, model, apiKey);
-  await conferirNivelPermitido(provider, r);
-  return { provider, model: r.id, apiKey, signal };
+  // os níveis permitidos pelo administrador valem só para a chave geral; com a própria chave, o usuário escolhe à vontade
+  if (usaChaveGeral(apiKey)) await conferirNivelPermitido(provider, r);
+  return { provider, model: r.id, apiKey, signal, lote: comLote };
 }
 
 /** Etapa 1: analista pela API (no Claude, com pesquisa limitada; as fontes pré-carregadas cobrem boa parte). */
@@ -518,8 +527,9 @@ export async function executarAgente(
   const inicio = Date.now();
   etapa('Organizando os documentos…');
   const ctx = await prepararContexto(req);
-  const mA = await resolverMotor(req.provider, req.model, apiKey, signal);
-  const mV = verificador ? await resolverMotor(verificador.provider, verificador.model, verificador.apiKey, signal) : mA;
+  const lote = req.lote ?? LOTE_PADRAO;
+  const mA = await resolverMotor(req.provider, req.model, apiKey, signal, lote);
+  const mV = verificador ? await resolverMotor(verificador.provider, verificador.model, verificador.apiKey, signal, lote) : mA;
   const custos: Registro = [];
   const tokens = tokensDasPecas(req.files);
   const sem = Boolean(req.semVerificador);

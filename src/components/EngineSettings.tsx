@@ -32,7 +32,8 @@ export const EngineSettings: React.FC<Props> = ({ config, onConfig, chaves, onCh
   const nivelAtual = nivelDoValor(config.model[p]) ?? 'intermediario';
   const resolvidos = config.niveis?.[p];
   const modeloDo = (n: Nivel) => resolvidos?.[n]?.id ?? servidor?.modelosReserva?.[p]?.[n];
-  const permitidos: readonly Nivel[] = servidor?.niveisPermitidos ?? NIVEIS;
+  // os níveis permitidos pelo administrador valem só para a chave geral; com a própria chave, todos ficam livres
+  const permitidos: readonly Nivel[] = usandoServidor ? (servidor?.niveisPermitidos ?? NIVEIS) : NIVEIS;
   const permitido = (n: Nivel) => permitidos.includes(n);
   const etapasBloqueadas = ETAPAS_ASSISTENTE.filter((e) => config.etapas?.[e] && !permitido(config.etapas[e] as Nivel));
 
@@ -113,7 +114,7 @@ export const EngineSettings: React.FC<Props> = ({ config, onConfig, chaves, onCh
         <legend className="mb-1.5 text-[13px] font-medium text-tinta-2">Nível do modelo</legend>
         {!permitido(nivelAtual) && (
           <Nota tom="obice" className="mb-2" role="alert">
-            O nível {ROTULO_NIVEL[nivelAtual]} foi desabilitado pelo administrador. Escolha outro para poder analisar.
+            O nível {ROTULO_NIVEL[nivelAtual]} não está liberado para a chave geral. Escolha outro ou use a sua própria chave.
           </Nota>
         )}
         <div className="space-y-1.5">
@@ -142,7 +143,7 @@ export const EngineSettings: React.FC<Props> = ({ config, onConfig, chaves, onCh
                     </span>
                     {id && <span className="num truncate text-[12px] text-tinta-3">{id}</span>}
                   </span>
-                  <span className="mt-0.5 block text-[13px] leading-snug text-tinta-3">{bloqueado ? 'Desabilitado pelo administrador.' : DESCRICAO_NIVEL[n]}</span>
+                  <span className="mt-0.5 block text-[13px] leading-snug text-tinta-3">{bloqueado ? 'Não liberado para a chave geral (com a sua própria chave, pode usar).' : DESCRICAO_NIVEL[n]}</span>
                 </span>
               </label>
             );
@@ -162,6 +163,18 @@ export const EngineSettings: React.FC<Props> = ({ config, onConfig, chaves, onCh
           <Ajuda>Na análise, o sistema usa o modelo mais recente da família escolhida que a sua chave permite. A escolha fica salva neste navegador.</Ajuda>
         )}
       </fieldset>
+
+      {p === 'claude' && (
+        <label className="flex cursor-pointer items-start gap-2 text-sm text-tinta">
+          <input type="checkbox" className="mt-0.5" checked={config.loteClaude} onChange={(e) => onConfig({ ...config, loteClaude: e.target.checked })} />
+          <span>
+            Enviar em lote
+            <span className="block text-[13px] leading-snug text-tinta-3">
+              Metade do preço dos tokens, com a mesma resposta. Cada pedido entra numa fila da Anthropic e costuma levar alguns minutos; se passar de 10 minutos, o sistema envia direto.
+            </span>
+          </span>
+        </label>
+      )}
 
       <fieldset>
         <legend className="mb-1 text-[13px] font-medium text-tinta-2">Nível por etapa do assistente</legend>
@@ -195,7 +208,7 @@ export const EngineSettings: React.FC<Props> = ({ config, onConfig, chaves, onCh
         </div>
         {etapasBloqueadas.length > 0 && (
           <p className="mt-2 text-[13px] text-obice" role="alert">
-            Nível desabilitado pelo administrador em: {etapasBloqueadas.map((e) => ROTULO_ETAPA[e].titulo).join('; ')}. Escolha outro.
+            Nível não liberado para a chave geral em: {etapasBloqueadas.map((e) => ROTULO_ETAPA[e].titulo).join('; ')}. Escolha outro.
           </p>
         )}
         {ETAPAS_ASSISTENTE.some((e) => config.etapas?.[e]) && (

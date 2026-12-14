@@ -8,7 +8,12 @@ import { DOMINIOS_PESQUISA } from '../../shared/agente';
 import { PROVIDER_TIMEOUT_MS } from '../config';
 import { redigirSegredos } from '../sanitize';
 import { ProviderError, type ParteEntrada } from './types';
-import { somarUso, USO_ZERO, type Uso } from '../../shared/custos';
+import { custoUsd, somarUso, USO_ZERO, type Uso } from '../../shared/custos';
+
+/** Espera máxima por um lote antes de cancelá-lo e enviar direto (CLAUDE_LOTE_ESPERA_MIN, em minutos) e intervalo das consultas. */
+const tempoLote = { esperaMs: (Number(process.env.CLAUDE_LOTE_ESPERA_MIN) || 10) * 60_000, consultaMs: 5_000 };
+/** Para os testes. */
+export const ajustarTempoLote = (t: Partial<typeof tempoLote>) => Object.assign(tempoLote, t);
 
 /** Teto de texto por página lida: as páginas dos portais (ex.: índices do SCON) passam de 50 mil tokens inteiras. */
 export const MAX_TOKENS_POR_PAGINA = 6000;
@@ -26,6 +31,22 @@ export interface ChamadaClaude {
   esforco?: 'low' | 'medium' | 'high';
   /** Avisa o progresso da pesquisa (para a tela). */
   aoPesquisar?: (descricao: string) => void;
+  /**
+   * Envio em lote (Message Batches): metade do preço dos tokens, mesma requisição e mesmo resultado; a resposta pode
+   * demorar alguns minutos. Se o lote não terminar em LOTE_ESPERA_MS, é cancelado e o pedido segue pelo envio direto.
+   */
+  lote?: boolean;
+}
+
+/** Resultado da chamada: texto, uso somado e custo (já com o desconto do lote, se usado; null se o modelo não tem preço). */
+export interface RespostaClaude {
+  texto: string;
+  pesquisas: number;
+  uso: Uso;
+  maiorPrompt: number;
+  usd: number | null;
+  /** Quantas rodadas foram atendidas em lote. */
+  rodadasEmLote: number;
 }
 
 /** Haiku usa as versões básicas das ferramentas; os demais modelos atuais, as com filtragem dinâmica. */
@@ -57,53 +78,122 @@ function erroAmigavel(e: unknown): ProviderError {
   return new ProviderError('Claude: falha de rede ao contatar o provedor.', 502, false);
 }
 
-export async function chamarClaude(c: ChamadaClaude): Promise<{ texto: string; pesquisas: number; uso: Uso; maiorPrompt: number }> {
+const esperar = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((ok, falha) => {
+    const t = setTimeout(ok, ms);
+    signal?.addEventListener('abort', () => (clearTimeout(t), falha(new Anthropic.APIUserAbortError())), { once: true });
+  });
+
+/**
+ * Uma rodada pelo lote. Devolve a mensagem, ou null se o lote não serviu (demorou demais, expirou ou foi cancelado):
+ * nesse caso a rodada segue pelo envio direto. Erro de validação ou de chave é repassado.
+ */
+async function rodadaEmLote(
+  client: Anthropic,
+  params: Anthropic.Messages.MessageCreateParamsNonStreaming,
+  signal: AbortSignal | undefined,
+  avisar: (s: string) => void,
+): Promise<Anthropic.Messages.Message | null> {
+  const lote = await client.messages.batches.create({ requests: [{ custom_id: 'pedido', params }] }, { signal });
+  const inicio = Date.now();
+  let ultimoAviso = 0;
+  let cancelado = false;
+  try {
+    for (;;) {
+      const b = await client.messages.batches.retrieve(lote.id, undefined, { signal });
+      if (b.processing_status === 'ended') break;
+      const decorrido = Date.now() - inicio;
+      if (!cancelado && decorrido > tempoLote.esperaMs) {
+        // demorou demais: cancela; se já tiver sido processado, o resultado ainda vem
+        await client.messages.batches.cancel(lote.id).catch(() => undefined);
+        cancelado = true;
+        avisar('o lote demorou; enviando direto');
+      } else if (decorrido - ultimoAviso >= 30_000) {
+        ultimoAviso = decorrido;
+        avisar(`na fila do envio em lote (${Math.round(decorrido / 60_000)} min)`);
+      }
+      await esperar(tempoLote.consultaMs, signal);
+    }
+  } catch (e) {
+    if (e instanceof Anthropic.APIUserAbortError) await client.messages.batches.cancel(lote.id).catch(() => undefined);
+    throw e;
+  }
+  for await (const r of await client.messages.batches.results(lote.id)) {
+    if (r.result.type === 'succeeded') return r.result.message;
+    if (r.result.type === 'errored') {
+      const tipo = r.result.error.error.type;
+      if (tipo === 'invalid_request_error') throw new ProviderError(`Claude: requisição recusada (${redigirSegredos(r.result.error.error.message).slice(0, 240)}).`, 400, false);
+      if (tipo === 'authentication_error' || tipo === 'permission_error') throw new ProviderError('Claude: chave de API inválida ou sem acesso ao modelo escolhido.', 401, false);
+    }
+  }
+  return null;
+}
+
+export async function chamarClaude(c: ChamadaClaude): Promise<RespostaClaude> {
   const client = new Anthropic({ apiKey: c.apiKey, timeout: PROVIDER_TIMEOUT_MS, maxRetries: 2 });
   const tools = ferramentas(c.model, c.buscas, c.paginas);
   const messages: Anthropic.Messages.MessageParam[] = [{ role: 'user', content: conteudo(c.partes) }];
   let pesquisas = 0;
   let uso = USO_ZERO;
   let maiorPrompt = 0;
+  let usd: number | null = 0;
+  let rodadasEmLote = 0;
+  let lote = Boolean(c.lote);
   // o sistema é estável entre as análises: fica em cache
   const system: Anthropic.Messages.TextBlockParam[] = [{ type: 'text', text: c.system, cache_control: { type: 'ephemeral' } }];
   for (let volta = 0; volta < 8; volta++) {
-    let msg: Anthropic.Messages.Message;
+    let msg: Anthropic.Messages.Message | null = null;
+    let estaEmLote = false;
+    const params: Anthropic.Messages.MessageCreateParamsNonStreaming = {
+      model: c.model,
+      max_tokens: 64000,
+      system,
+      messages,
+      // cache automático da conversa: nas continuações da pesquisa, as peças já enviadas saem por ~1/10 do preço
+      cache_control: { type: 'ephemeral' },
+      ...(c.esforco ? { output_config: { effort: c.esforco } } : {}),
+      ...(tools ? { tools } : {}),
+    };
     try {
-      const stream = client.messages.stream(
-        {
-          model: c.model,
-          max_tokens: 64000,
-          system,
-          messages,
-          // cache automático da conversa: nas continuações da pesquisa, as peças já enviadas saem por ~1/10 do preço
-          cache_control: { type: 'ephemeral' },
-          ...(c.esforco ? { output_config: { effort: c.esforco } } : {}),
-          ...(tools ? { tools } : {}),
-        },
-        { signal: c.signal },
-      );
-      stream.on('contentBlock', (b) => {
-        if (b.type === 'server_tool_use') {
-          pesquisas++;
-          const inp = b.input as { query?: string; url?: string };
-          c.aoPesquisar?.(inp.query ? `pesquisando "${String(inp.query).slice(0, 80)}"` : inp.url ? `lendo ${String(inp.url).slice(0, 90)}` : 'pesquisando');
-        }
-      });
-      msg = await stream.finalMessage();
+      if (lote) {
+        c.aoPesquisar?.('enviado em lote (metade do preço; pode levar alguns minutos)');
+        msg = await rodadaEmLote(client, params, c.signal, (s) => c.aoPesquisar?.(s));
+        estaEmLote = Boolean(msg);
+        // se o lote falhou uma vez, as rodadas seguintes vão direto
+        if (!msg) lote = false;
+      }
+      if (!msg) {
+        const stream = client.messages.stream(params, { signal: c.signal });
+        stream.on('contentBlock', (b) => {
+          if (b.type === 'server_tool_use') {
+            pesquisas++;
+            const inp = b.input as { query?: string; url?: string };
+            c.aoPesquisar?.(inp.query ? `pesquisando "${String(inp.query).slice(0, 80)}"` : inp.url ? `lendo ${String(inp.url).slice(0, 90)}` : 'pesquisando');
+          }
+        });
+        msg = await stream.finalMessage();
+      } else {
+        pesquisas += msg.content.filter((b) => b.type === 'server_tool_use').length;
+      }
     } catch (e) {
-      throw erroAmigavel(e);
+      throw e instanceof ProviderError ? e : erroAmigavel(e);
     }
     const u = msg.usage;
     const prompt = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
     maiorPrompt = Math.max(maiorPrompt, prompt);
-    uso = somarUso(uso, {
+    const desta: Uso = {
       entrada: u.input_tokens ?? 0,
       saida: u.output_tokens ?? 0,
       cacheGravado: u.cache_creation_input_tokens ?? 0,
       cacheLido: u.cache_read_input_tokens ?? 0,
       buscas: u.server_tool_use?.web_search_requests ?? 0,
       paginas: u.server_tool_use?.web_fetch_requests ?? 0,
-    });
+    };
+    uso = somarUso(uso, desta);
+    // custo da rodada pelo uso que a API informou (com o desconto, se veio do lote)
+    const c1 = custoUsd(c.model, desta, prompt, estaEmLote);
+    usd = usd === null || c1 === null ? null : usd + c1;
+    if (estaEmLote) rodadasEmLote++;
     if (msg.stop_reason === 'pause_turn') {
       // a pesquisa pausou: devolve o turno ao servidor para continuar
       messages.push({ role: 'assistant', content: msg.content });
@@ -116,7 +206,7 @@ export async function chamarClaude(c: ChamadaClaude): Promise<{ texto: string; p
       .map((b) => b.text)
       .join('');
     if (!texto.trim()) throw new ProviderError(`Claude: resposta sem conteúdo (${msg.stop_reason ?? 'desconhecido'}).`, 502, false);
-    return { texto, pesquisas, uso, maiorPrompt };
+    return { texto, pesquisas, uso, maiorPrompt, usd, rodadasEmLote };
   }
   throw new ProviderError('Claude: a pesquisa não terminou (pausas demais).', 504, false);
 }

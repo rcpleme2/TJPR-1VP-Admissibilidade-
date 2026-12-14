@@ -51,6 +51,23 @@ describe('banco de decisões', () => {
     expect(sumulasDe('Súmulas 282 e 356/STF; Súmula 13/STJ')).toEqual(['Súmula 282/STF', 'Súmula 356/STF', 'Súmula 13/STJ']);
   });
 
+  it('tema do STF sai com /STF (fundamento, índice e pesquisa); sem o campo, vale STJ', () => {
+    const base = exemploAssistente();
+    const conforme = (temaTribunal: string, temaJustificativa = '') => ({
+      ...base,
+      prejudicial: null,
+      questoes: base.questoes.map((q, i) => (i === 0 ? { ...q, tema: 'conforme', temaNum: '1046', temaTribunal, temaJustificativa } : q)),
+    });
+    const stf = montarDecisao('s1', '0004521-56.2022.8.16.0014', conforme('STF'), autor, '2026-12-10T10:00:00Z');
+    expect(stf.questoes[0]).toMatchObject({ temaTribunal: 'STF', fundamentos: ['Tema 1046/STF'] });
+    expect(stf.temas).toContain('1046/STF');
+    expect(filtrarDecisoes([stf], { tema: '1046' })).toHaveLength(1);
+    const antigo = montarDecisao('s2', '0004521-56.2022.8.16.0014', conforme(''), autor, '2026-12-10T10:00:00Z');
+    expect(antigo.questoes[0].fundamentos).toEqual(['Tema 1046/STJ']);
+    const deduzido = montarDecisao('s3', '0004521-56.2022.8.16.0014', conforme('', 'tese de repercussão geral do STF'), autor, '2026-12-10T10:00:00Z');
+    expect(deduzido.questoes[0].fundamentos).toEqual(['Tema 1046/STF']);
+  });
+
   it('pesquisa por dispositivo, súmula, desfecho, texto e período', () => {
     const outra = { ...dec, id: 'c2', sumulas: [], desfechos: ['NEGAR_SEGUIMENTO' as const], questoes: dec.questoes.map((q) => ({ ...q, normas: interpretarDispositivos('art. 85, § 11, do CPC') })), aprovadoEm: '2026-11-01T00:00:00Z' };
     const lista = [dec, outra];

@@ -392,6 +392,8 @@ export const AnalyzeRequestSchema = z.object({
   appealType: z.enum(['auto', 'resp', 're', 'ambos']).default('auto'),
   notes: z.string().max(LIMITES.maxNotas).optional().default(''),
   instrucoes: z.string().max(LIMITES.maxInstrucoes).optional(),
+  /** Claude: envio em lote (metade do preço dos tokens; a resposta pode demorar). Ausente = ligado. */
+  lote: z.boolean().optional(),
   prazo: EntradasPrazoSchema.optional(),
   /** Só o analista, sem verificador independente (mais rápido e barato; as afirmações não são conferidas). */
   semVerificador: z.boolean().optional(),

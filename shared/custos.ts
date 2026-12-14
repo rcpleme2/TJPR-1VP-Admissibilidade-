@@ -55,19 +55,21 @@ export const somarUso = (a: Uso, b: Partial<Uso>): Uso => ({
   paginas: a.paginas + (b.paginas ?? 0),
 });
 
-/** Custo em US$ de um uso; null se o modelo não tem preço cadastrado. */
-export function custoUsd(modelo: string, u: Uso, maiorPrompt = 0): number | null {
+/** Desconto do envio em lote (Message Batches da Anthropic): metade do preço dos tokens; as buscas na web não mudam. */
+export const FATOR_LOTE = 0.5;
+
+/** Custo em US$ de um uso; null se o modelo não tem preço cadastrado. `lote`: tokens com o desconto do envio em lote. */
+export function custoUsd(modelo: string, u: Uso, maiorPrompt = 0, lote = false): number | null {
   const p = precoDe(modelo);
   if (!p) return null;
   const faixa = p.acimaDe && maiorPrompt > p.acimaDe.tokens ? p.acimaDe : p;
   const m = 1_000_000;
-  return (
+  const tokens =
     (u.entrada * faixa.entrada) / m +
     (u.cacheGravado * faixa.entrada * FATOR_CACHE_GRAVACAO) / m +
     (u.cacheLido * faixa.entrada * FATOR_CACHE_LEITURA) / m +
-    (u.saida * faixa.saida) / m +
-    u.buscas * PRECO_BUSCA_USD
-  );
+    (u.saida * faixa.saida) / m;
+  return tokens * (lote ? FATOR_LOTE : 1) + u.buscas * PRECO_BUSCA_USD;
 }
 
 /**

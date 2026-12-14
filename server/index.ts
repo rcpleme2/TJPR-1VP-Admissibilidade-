@@ -10,6 +10,7 @@ import { AnalyzeRequestSchema, LIMITES, PROVEDORES, type AnalyzeRequest, type Mo
 import { enriquecer, executarAnalise, RequisicaoInvalida } from './analyze';
 import {
   IS_PROD,
+  LOTE_PADRAO,
   MODELO_FIXO,
   PORT,
   RATE_LIMIT_MAX,
@@ -134,6 +135,7 @@ export function createApp(store: Store) {
     model: z.record(z.enum(PROVEDORES), z.string().regex(/^[\w.\-:/]{1,80}$/)).optional(),
     etapas: z.record(z.enum(['dados', 'triagem', 'requisitos']), z.enum(['', 'basico', 'intermediario', 'complexo'])).optional(),
     usarChaveDoServidor: z.boolean().optional(),
+    loteClaude: z.boolean().optional(),
     lembrarChaves: z.boolean().optional(),
     instrucoes: z.string().max(LIMITES.maxInstrucoes).optional(),
   });
@@ -435,7 +437,7 @@ export function createApp(store: Store) {
     if (cota === false) return;
     await emFluxo(req, res, { evento: 'analista', provedor: dados.provider, arquivos: dados.files.length, chaveDoUsuario: k.doUsuario }, async (etapa, signal) => {
       const ctx = await prepararContexto(dados);
-      const motor = await resolverMotor(dados.provider, dados.model, k.chave, signal);
+      const motor = await resolverMotor(dados.provider, dados.model, k.chave, signal, dados.lote ?? LOTE_PADRAO);
       const custos: Registro = [];
       const analise = await etapaAnalista(ctx, motor, chamarModelo, etapa, custos);
       return { analise, custos, motor: { provedor: motor.provider, modelo: motor.model }, securityWarnings: ctx.avisos };
@@ -453,7 +455,7 @@ export function createApp(store: Store) {
     if (cota === false) return;
     await emFluxo(req, res, { evento: 'verificador', provedor: pedido.provider, arquivos: pedido.files.length, chaveDoUsuario: k.doUsuario }, async (etapa, signal) => {
       const ctx = await prepararContexto(pedido);
-      const motor = await resolverMotor(pedido.provider, pedido.model, k.chave, signal);
+      const motor = await resolverMotor(pedido.provider, pedido.model, k.chave, signal, pedido.lote ?? LOTE_PADRAO);
       const custos: Registro = [];
       const verificacao = await etapaVerificador(ctx, motor, analise, etapaChecagens(ctx, analise), chamarModelo, etapa, custos);
       return { verificacao, custos, motor: { provedor: motor.provider, modelo: motor.model } };

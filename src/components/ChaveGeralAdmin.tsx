@@ -150,7 +150,7 @@ export const ChaveGeralAdmin: React.FC<{ onAlterado: () => void }> = ({ onAltera
       </section>
 
       <fieldset className="space-y-2">
-        <legend className="mb-1 text-sm font-semibold text-tinta">Níveis de modelo permitidos</legend>
+        <legend className="mb-1 text-sm font-semibold text-tinta">Níveis de modelo liberados para a chave geral</legend>
         <div className="flex flex-wrap gap-x-5 gap-y-2">
           {NIVEIS.map((n) => (
             <label key={n} className="flex cursor-pointer items-center gap-2 text-sm text-tinta">
@@ -163,7 +163,7 @@ export const ChaveGeralAdmin: React.FC<{ onAlterado: () => void }> = ({ onAltera
             </label>
           ))}
         </div>
-        <Ajuda>Vale para todos os usuários, com a chave geral ou com a própria. {form.niveis.length === 0 && <span className="text-obice">Mantenha ao menos um nível.</span>}</Ajuda>
+        <Ajuda>Vale para todos os usuários que analisam com a chave geral. Quem usa a própria chave escolhe qualquer nível. {form.niveis.length === 0 && <span className="text-obice">Mantenha ao menos um nível.</span>}</Ajuda>
       </fieldset>
 
       <div className="flex flex-wrap items-center gap-3">

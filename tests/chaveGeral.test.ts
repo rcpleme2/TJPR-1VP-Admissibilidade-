@@ -105,13 +105,15 @@ describe('chave geral: API', () => {
     expect((await r.json()).error).toMatch(/chave de API/);
   });
 
-  it('nível desabilitado vale para todos, inclusive com a própria chave', async () => {
-    await pedir('PUT', '/api/admin/chave-geral', admin, { niveisPermitidos: ['basico', 'intermediario'] });
+  it('nível não liberado vale só para a chave geral; com a própria chave, o usuário escolhe à vontade', async () => {
+    await pedir('PUT', '/api/admin/chave-geral', admin, { habilitada: true, niveisPermitidos: ['basico', 'intermediario'], limiteIndividualUsd: null });
     expect((await (await fetch(`${base}/api/config`)).json()).niveisPermitidos).toEqual(['basico', 'intermediario']);
-    const r = await ultima(await pedir('POST', '/api/assistente/inicio', admin, { ...exame, model: 'nivel:complexo' }, { 'x-llm-api-key': 'AIzaChaveDoAdm0000000' }));
-    expect(r.type).toBe('error');
-    expect(r.error).toMatch(/Complexo foi desabilitado/);
-    const ok = await ultima(await pedir('POST', '/api/assistente/inicio', admin, { ...exame, model: 'nivel:basico' }, { 'x-llm-api-key': 'AIzaChaveDoAdm0000000' }));
+    const geral = await ultima(await pedir('POST', '/api/assistente/inicio', admin, { ...exame, model: 'nivel:complexo' }));
+    expect(geral.type).toBe('error');
+    expect(geral.error).toMatch(/Complexo foi desabilitado/);
+    const proprio = await ultima(await pedir('POST', '/api/assistente/inicio', admin, { ...exame, model: 'nivel:complexo' }, { 'x-llm-api-key': 'AIzaChaveDoAdm0000000' }));
+    expect(proprio.type).toBe('result');
+    const ok = await ultima(await pedir('POST', '/api/assistente/inicio', admin, { ...exame, model: 'nivel:basico' }));
     expect(ok.type).toBe('result');
   });
 });

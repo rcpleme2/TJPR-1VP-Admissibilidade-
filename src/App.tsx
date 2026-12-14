@@ -95,12 +95,13 @@ export default function App() {
   const [usuario, setUsuario] = useState<UsuarioNuvem | null>(null);
   // consumo da chave geral no cabeçalho: relido ao entrar, ao fim de cada análise e ao fechar as configurações
   const [usoGeral, setUsoGeral] = useState<SituacaoChaveGeral | null>(null);
+  const [usoVersao, setUsoVersao] = useState(0);
   const temChaveGeral = Boolean(servidor?.serverKeys.length);
   useEffect(() => {
     if (!usuario || !temChaveGeral) return setUsoGeral(null);
     if (isAnalyzing || configAberta) return;
     nuvem.chaveGeral.situacao().then(setUsoGeral, () => setUsoGeral(null));
-  }, [usuario, temChaveGeral, isAnalyzing, configAberta]);
+  }, [usuario, temChaveGeral, isAnalyzing, configAberta, usoVersao]);
   const [autenticando, setAutenticando] = useState(true);
   const [contaAberta, setContaAberta] = useState(false);
   const [histAberto, setHistAberto] = useState(false);
@@ -464,6 +465,7 @@ export default function App() {
         instrucoes: notes,
         prompts,
         questoes: qs,
+        lote: config.loteClaude,
         signal: controller.signal,
         onStage: (m) => setReqEstado({ andamento: m }),
       });
@@ -476,6 +478,7 @@ export default function App() {
       setReqEstado({ erro: e.name === 'AbortError' ? 'Exame cancelado.' : e.message });
     } finally {
       reqAbortRef.current = null;
+      setUsoVersao((v) => v + 1);
     }
   };
 
@@ -497,7 +500,7 @@ export default function App() {
       setSecurityWarnings([]);
       setReqEstado({});
       setStage('Enviando os documentos…');
-      const r = await apiAssistente.inicio({ provider, model: nivelDe(provider), modelos: modelosEtapas(), apiKey: chaveDe(provider), files, instrucoes: notes, prompts, signal: controller.signal, onStage: setStage });
+      const r = await apiAssistente.inicio({ provider, model: nivelDe(provider), modelos: modelosEtapas(), apiKey: chaveDe(provider), files, instrucoes: notes, prompts, lote: config.loteClaude, signal: controller.signal, onStage: setStage });
       const data: ResultadoAssistente = {
         versao: 3,
         documentos: files.map((f) => ({ nome: f.name.slice(0, 300), tipo: f.role, ...(f.paginas ? { paginas: f.paginas } : {}) })),
@@ -578,7 +581,7 @@ export default function App() {
       setIsAnalyzing(true);
       setErrorMessage(null);
       setStage('Preparando o pedido…');
-      const pedido = await montarPedido({ provider, model: nivelDe(provider), files, appealType: 'auto', notes, instrucoes, prazo: ENTRADAS_VAZIAS });
+      const pedido = await montarPedido({ provider, model: nivelDe(provider), files, appealType: 'auto', notes, instrucoes, lote: config.loteClaude, prazo: ENTRADAS_VAZIAS });
       const principal = files.find((f) => f.role === 'recurso_especial' || f.role === 'recurso_extraordinario') ?? files[0];
       const e: ExameCopilot = {
         id: novoId(),
