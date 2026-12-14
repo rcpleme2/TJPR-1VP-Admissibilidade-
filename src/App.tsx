@@ -15,6 +15,7 @@ import { PDFExportModal } from './components/PDFExportModal';
 import { ResultadoAgenteView } from './components/ResultadoAgenteView';
 import { AssistenteView } from './components/AssistenteView';
 import { PromptsModal } from './components/PromptsModal';
+import { RelatorioDivergenciasModal } from './components/RelatorioDivergenciasModal';
 import { passoAtual, prejudicial, questoesParaRequisitos, type ResultadoAssistente } from '../shared/assistente';
 import {
   AdmissibilityAnalysisResult,
@@ -76,6 +77,7 @@ export default function App() {
   const [instrucoes, setInstrucoes] = useState(lerInstrucoes);
   const [prompts, setPrompts] = useState(lerPrompts);
   const [promptsAberto, setPromptsAberto] = useState(false);
+  const [relatorioAberto, setRelatorioAberto] = useState(false);
   const [reqEstado, setReqEstado] = useState<{ andamento?: string; erro?: string }>({});
   const reqAbortRef = useRef<AbortController | null>(null);
   const [instrucoesPadrao, setInstrucoesPadrao] = useState<string>();
@@ -772,6 +774,7 @@ export default function App() {
             motor={{ nome: descreverPapeis(), pronto: temChave && (!usaCopilot || Boolean(pastaCopilot)), pesquisa: papeis.analista === 'claude' || papeis.analista === 'copilot', estimativa: textoEstimativa }}
             onConfigurar={() => setConfigAberta(true)}
             onPrompts={() => setPromptsAberto(true)}
+            onRelatorio={() => setRelatorioAberto(true)}
             promptsAlterados={Object.keys(prompts).length}
           />
           </>
@@ -904,6 +907,15 @@ export default function App() {
         />
       )}
 
+      {relatorioAberto && (
+        <RelatorioDivergenciasModal
+          onClose={() => setRelatorioAberto(false)}
+          onAbrirCaso={(id) => {
+            setRelatorioAberto(false);
+            abrirCasoDaLista(id);
+          }}
+        />
+      )}
       {promptsAberto && (
         <PromptsModal
           valor={prompts}

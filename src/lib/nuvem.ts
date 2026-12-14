@@ -1,5 +1,6 @@
 import type { TemaEncontrado } from '../../shared/temasStj';
 import type { EntradaBase } from '../../shared/precedentesBase';
+import type { RelatorioDivergencias } from '../../shared/divergencias';
 import type { Caso, CasoResumo, EntradaHistorico, RegistroDados, StatusCaso } from '../../shared/registro';
 
 export interface UsuarioNuvem {
@@ -71,6 +72,11 @@ export const nuvem = {
     excluir: (id: string) => req<{ ok: true }>('DELETE', `/api/casos/${id}`),
     historico: (id: string) => req<{ historico: EntradaHistorico[] }>('GET', `/api/casos/${id}/historico`).then((r) => r.historico),
     versao: (id: string, v: number) => req<{ dados: RegistroDados }>('GET', `/api/casos/${id}/historico/${v}`).then((r) => r.dados),
+  },
+
+  relatorios: {
+    divergencias: (p: { dias: number; situacao: 'todas' | 'revisados' }) =>
+      req<{ relatorio: RelatorioDivergencias; geradoEm: string }>('GET', `/api/relatorios/divergencias?dias=${p.dias}&situacao=${p.situacao}`),
   },
 
   base: {

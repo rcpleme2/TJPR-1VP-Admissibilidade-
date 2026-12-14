@@ -171,6 +171,22 @@ describe('API HTTP', () => {
     expect(r.data.checagens.afirmacoes.A004.dominio).toBe('oficial');
   });
 
+  it('relatório de divergências: exige login e lê os registros do assistente', async () => {
+    expect((await fetch(`${base}/api/relatorios/divergencias`)).status).toBe(401);
+    const ex = (await (await fetch(`${base}/api/sample-case`, { headers: { cookie } })).json()).data;
+    ex.requisitos[1].fatos = 'nao';
+    ex.dados.autos = '0004521-56.2022.8.16.0014'; // o exemplo usa número fictício, com dígito inválido
+    const cria = await fetch(`${base}/api/casos`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-requested-with': 'fetch', cookie }, body: JSON.stringify({ dados: ex }) });
+    expect(cria.status).toBe(201);
+    const r = await (await fetch(`${base}/api/relatorios/divergencias?dias=30`, { headers: { cookie } })).json();
+    expect(r.relatorio.registros).toBe(1);
+    expect(r.relatorio.linhas.find((l: { chave: string }) => l.chave === 'requisitos.fatos')).toMatchObject({ corrigidas: 1 });
+    expect((await fetch(`${base}/api/relatorios/divergencias?situacao=x`, { headers: { cookie } })).status).toBe(400);
+    const vazio = await (await fetch(`${base}/api/relatorios/divergencias?situacao=revisados`, { headers: { cookie } })).json();
+    expect(vazio.relatorio.registros).toBe(0);
+    await fetch(`${base}/api/casos/${(await cria.json()).caso.id}`, { method: 'DELETE', headers: { 'x-requested-with': 'fetch', cookie } });
+  });
+
   it('valida o corpo e exige chave de API', async () => {
     expect((await post({ ...reqBase, provider: 'inexistente' })).status).toBe(400);
     const r = await post(reqBase);

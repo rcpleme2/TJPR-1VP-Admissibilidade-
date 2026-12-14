@@ -21,6 +21,7 @@ import {
 } from '../shared/registro';
 import { consolidar, regrasEstruturais } from '../shared/agenteChecagens';
 import { EntradasPrazoSchema } from '../shared/schema';
+import { relatorioDivergencias, type RegistroParaRelatorio } from '../shared/divergencias';
 import type { Store } from './store/types';
 
 /**
@@ -201,5 +202,24 @@ export function criarRotasCasos(store: Store) {
     res.json({ entradas: await store.base.listar() });
   });
 
-  return { casos, base };
+  // --- relatório de divergências (IA × conferência da equipe) ------------------------------------------
+  const relatorios = Router();
+  relatorios.get('/divergencias', async (req, res) => {
+    const p = z
+      .object({ dias: z.coerce.number().int().min(0).max(3650).default(0), situacao: z.enum(['todas', 'revisados']).default('todas') })
+      .safeParse(req.query);
+    if (!p.success) return res.status(400).json({ error: 'Parâmetros inválidos.' });
+    const desde = p.data.dias ? Date.now() - p.data.dias * 86_400_000 : 0;
+    const resumos = (await store.casos.listar(500)).filter(
+      (c) => Date.parse(c.criadoEm) >= desde && (p.data.situacao === 'todas' || c.status !== 'em_analise'),
+    );
+    const registros: RegistroParaRelatorio[] = [];
+    for (let i = 0; i < resumos.length; i += 10) {
+      const lote = await Promise.all(resumos.slice(i, i + 10).map((c) => store.casos.obter(c.id)));
+      for (const c of lote) if (c && ehAssistente(c.dados)) registros.push({ casoId: c.id, processo: c.numeroProcesso, dados: c.dados });
+    }
+    res.json({ relatorio: relatorioDivergencias(registros), geradoEm: new Date().toISOString() });
+  });
+
+  return { casos, base, relatorios };
 }

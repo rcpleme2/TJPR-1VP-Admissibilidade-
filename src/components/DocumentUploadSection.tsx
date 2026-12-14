@@ -1,6 +1,6 @@
 import { MAX_INSTRUCOES_ASSISTENTE } from '../../shared/assistente';
 import React, { useEffect, useRef, useState } from 'react';
-import { Loader2, Plus, Search, Trash2 } from 'lucide-react';
+import { BarChart3, Loader2, Plus, Search, Trash2 } from 'lucide-react';
 import { UploadedFileItem } from '../types/admissibility';
 import { LIMITES } from '../../shared/schema';
 import type { CasoResumo } from '../../shared/registro';
@@ -38,6 +38,7 @@ interface DocumentUploadSectionProps {
   onCancel: () => void;
   /** Abre o modal de prompts do assistente. */
   onPrompts?: () => void;
+  onRelatorio?: () => void;
   promptsAlterados?: number;
 }
 
@@ -73,6 +74,7 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
   onDeleteCaso,
   podeExcluir,
   onCancel,
+  onRelatorio,
   onPrompts,
   promptsAlterados = 0,
 }) => {
@@ -414,6 +416,11 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
           <div>
             <TituloSecao id="registros-titulo">Registros da equipe</TituloSecao>
             <p className="mt-1 text-[13px] text-tinta-3">Guardam apenas os dados extraídos e as revisões; os PDFs nunca são gravados.</p>
+            {onRelatorio && (
+              <button type="button" onClick={onRelatorio} className="mt-1.5 inline-flex items-center gap-1.5 text-[13px] font-medium text-acento underline-offset-2 hover:underline">
+                <BarChart3 className="size-3.5" /> Relatório de divergências (IA × equipe)
+              </button>
+            )}
           </div>
           <div className="relative sm:w-72">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-tinta-3" />

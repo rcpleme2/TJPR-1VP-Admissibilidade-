@@ -15,6 +15,8 @@ A IA lê as peças e **sugere**; a pessoa só **valida**. O código decide a pre
 4. **Conferência** — pedido 3 (`POST /api/assistente/requisitos`) para as questões sem tema conforme; cada conclusão mostra justificativa e trecho, pode ser corrigida e marcada como conferida. Todos os óbices de cada questão entram na minuta.
 5. **Minuta** — redigida a partir das conclusões conferidas; editável, copiável e exportável em Word.
 
+**Relatório de divergências** (link em "Registros da equipe"; `GET /api/relatorios/divergencias?dias=90&situacao=todas|revisados`): compara, nos registros do assistente, o que a IA sugeriu com o valor final conferido ou corrigido pela equipe. Mostra, por conclusão, quantas foram corrigidas entre as examinadas, as trocas mais comuns, exemplos com a justificativa da IA e pontos de atenção para os prompts (20% ou mais de correção, com ao menos 3 conferências). Só conta o que foi conferido ou corrigido; nada é alterado automaticamente (`shared/divergencias.ts`).
+
 O assistente usa a API (Claude, Gemini ou GPT); o Copilot não é usado neste fluxo. Registros antigos (formatos 1 e 2) continuam abrindo como antes.
 
 ## Agente de admissibilidade (especificação v2.0, 30/11/2026)

@@ -117,6 +117,7 @@ export function createApp(store: Store) {
   app.use('/api/auth', auth);
   app.use('/api/usuarios', usuarios);
   app.use('/api/casos', autenticar, rotas.casos);
+  app.use('/api/relatorios', autenticar, rotas.relatorios);
   app.use('/api/base-precedentes', autenticar, rotas.base);
 
   // Preferências do usuário (motor de cada papel, níveis, instruções): ficam na conta, para valerem igualmente no site,
