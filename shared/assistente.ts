@@ -63,12 +63,12 @@ alertaTrecho (cópia literal do comando, até 300 caracteres). Se houver mais de
 Tarefa (triagem): divida o recurso especial em questões (capítulos autônomos; normalmente cada tópico das razões é uma questão) e verifique, para cada uma, se há tema repetitivo. Não examine outros requisitos.
 Não são questões os tópicos sobre tempestividade, preparo, cabimento, prequestionamento, efeito suspensivo, gratuidade ou o resumo dos fatos. A alegação de violação aos arts. 489 e/ou 1.022 do CPC (negativa de prestação jurisdicional) é sempre uma questão própria. A mesma tese defendida pelas alíneas "a" e "c" é uma única questão.
 Um item por questão, na ordem em que aparecem no recurso, com os campos:
-titulo (assunto curto, ex.: "Honorários advocatícios"); argumento (o que o recorrente sustenta, em uma frase que complete "ao argumento de que…"); argumentoTrecho (do recurso);
+titulo (assunto curto, ex.: "Honorários advocatícios"); argumento (o que o recorrente sustenta, em uma frase que complete "ao argumento de que…": comece em letra minúscula e não repita essas palavras); argumentoTrecho (do recurso);
 dispositivos (TODOS os artigos que o recorrente diz violados nesta questão, separados por "; ", no formato "art. 186 do Código Civil"; inclua normas constitucionais, locais, regimentais ou súmulas, se invocadas);
 tema: verifique se há tema repetitivo do STJ ou de repercussão geral do STF sobre a questão, MESMO QUE NÃO CITADO pelas partes; leia a questão delimitada no tema, não só o título. Valores: "nao" (não há tema), "conforme" (tema julgado e o acórdão decidiu no mesmo sentido), "contrario" (tema julgado e o acórdão decidiu em sentido diverso), "afetado" (tema afetado, pendente de julgamento). Indique tema apenas quando tiver segurança; na dúvida, use "nao";
-temaNum (só o número, ex.: "1076"); temaTribunal ("STJ" se for tema repetitivo do STJ, "STF" se for tema de repercussão geral do STF; vazio se não há tema); temaTese (tese fixada ou questão delimitada, literal); temaSintese (o que o acórdão decidiu sobre a questão, em uma frase que complete "o acórdão recorrido, ao concluir que…");
-temaJustificativa (se "conforme", complete a frase "decidiu em conformidade com a orientação firmada, pois…"; se "contrario", complete "adotou entendimento divergente, porque…"; nos demais casos, explique em uma frase); temaTrecho (do acórdão).`,
-  requisitos: `Campos do formato: numero, omissao, omissaoJustificativa, omissaoTrecho, fundamentacao, fundamentacaoJustificativa, fundamentacaoTrecho, prequestionamento, naoPrequestionados, prequestionamentoJustificativa, prequestionamentoTrecho, fundamentos, fundamentoNaoAtacado, fundamentosJustificativa, fundamentosTrecho, fatos, premissaFatica, fatosJustificativa, fatosTrecho, jurisprudencia, precedentes, jurisprudenciaJustificativa, jurisprudenciaTrecho, divergencia, divergenciaJustificativa, divergenciaTrecho.
+temaNum (só o número, ex.: "1076"); temaTribunal ("STJ" se for tema repetitivo do STJ, "STF" se for tema de repercussão geral do STF; vazio se não há tema); temaTese (tese fixada ou questão delimitada, literal); temaSintese (o que o acórdão decidiu sobre a questão, em uma frase que complete "o acórdão recorrido concluiu que…": comece em letra minúscula e não repita essas palavras);
+temaJustificativa (se "conforme" ou "contrario", complete a frase "Isso porque…", em letra minúscula e sem repetir essas palavras; nos demais casos, explique em uma frase); temaTrecho (do acórdão).`,
+  requisitos: `Campos do formato: numero, omissao, omissaoJustificativa, omissaoTrecho, fundamentacao, fundamentacaoJustificativa, fundamentacaoTrecho, prequestionamento, naoPrequestionados, prequestionamentoJustificativa, prequestionamentoTrecho, fundamentos, fundamentoNaoAtacado, fundamentosJustificativa, fundamentosTrecho, fatos, premissaFatica, fatosJustificativa, fatosTrecho, fatosRecursoTrecho, jurisprudencia, precedentes, jurisprudenciaJustificativa, jurisprudenciaTrecho, divergencia, divergenciaJustificativa, divergenciaTrecho.
 
 As questões do recurso já foram identificadas e não há tema repetitivo que as resolva. Examine os demais requisitos do art. 1.030, V, do CPC SOMENTE para estas questões: {QUESTOES}.
 Retorne exatamente {N} item(ns), um por questão, com os campos:
@@ -77,7 +77,7 @@ omissao: só se a questão alegar violação aos arts. 489 ou 1.022 do CPC; valo
 fundamentacao: "sim" se o recurso explica com clareza como os artigos foram violados, "nao" se a fundamentação é deficiente ou dissociada do acórdão (Súmula 284/STF); fundamentacaoJustificativa; fundamentacaoTrecho (do recurso);
 prequestionamento: "sim" (todos os artigos foram debatidos no acórdão, ainda que sem citação expressa; na questão sobre os arts. 489/1.022 do CPC, use "sim"), "semEd" (algum não foi debatido e não houve embargos de declaração), "edSem1022" (não debatido, houve embargos, mas o recurso não alega violação ao art. 1.022 do CPC), "edCom1022" (não debatido, houve embargos e o recurso alega violação ao art. 1.022); naoPrequestionados (artigos não debatidos, separados por "; "); prequestionamentoJustificativa; prequestionamentoTrecho;
 fundamentos: "sim" (o recurso impugna todos os fundamentos suficientes do acórdão), "naoAtacou" (há fundamento autônomo não impugnado — Súmula 283/STF), "constitucional" (fundamento constitucional suficiente sem recurso extraordinário — Súmula 126/STJ); fundamentoNaoAtacado; fundamentosJustificativa; fundamentosTrecho (do acórdão);
-fatos: "nao" (questão só de direito ou mera revaloração de fatos incontroversos), "provas" (exige reexame de provas — Súmula 7/STJ), "contrato" (exige interpretação de cláusula contratual — Súmula 5/STJ), "ambos"; premissaFatica (o que o acórdão concluiu a partir das provas, em uma frase); fatosJustificativa; fatosTrecho (do acórdão);
+fatos: "nao" (questão só de direito ou mera revaloração de fatos incontroversos), "provas" (exige reexame de provas — Súmula 7/STJ), "contrato" (exige interpretação de cláusula contratual — Súmula 5/STJ), "ambos"; premissaFatica (o que o acórdão concluiu a partir das provas, em uma frase que complete "o órgão julgador concluiu, a partir do conjunto probatório, que…": comece em letra minúscula e não repita essas palavras); fatosJustificativa; fatosTrecho (do acórdão, o trecho em que ele valora as provas ou interpreta o contrato); fatosRecursoTrecho (do recurso, o trecho da argumentação que só se sustentaria com nova valoração das provas ou nova interpretação do contrato; vazio se fatos for "nao");
 jurisprudencia: "sim" se o acórdão está alinhado à jurisprudência dominante do STJ (Súmula 83/STJ), senão "nao"; use "sim" só se o acórdão citar precedentes do STJ no mesmo sentido ou se você conhecer essa orientação com segurança; precedentes (precedentes do STJ citados no acórdão, com classe, número, órgão e data; não invente precedentes); jurisprudenciaJustificativa; jurisprudenciaTrecho;
 divergencia: "nao" (não alega dissídio), "ok" (alega com cotejo analítico e paradigma de outro tribunal), "deficiente" (só transcreve ementas, sem cotejo, ou paradigma do próprio TJPR — Súmula 13/STJ); divergenciaJustificativa; divergenciaTrecho (do recurso).
 As justificativas devem ser curtas (no máximo 2 frases).`,
@@ -118,7 +118,7 @@ export const CAMPOS_TRIAGEM = ['titulo', 'argumento', 'argumentoTrecho', 'dispos
 export const CAMPOS_REQUISITOS = [
   'numero', 'omissao', 'omissaoJustificativa', 'omissaoTrecho', 'fundamentacao', 'fundamentacaoJustificativa', 'fundamentacaoTrecho', 'prequestionamento',
   'naoPrequestionados', 'prequestionamentoJustificativa', 'prequestionamentoTrecho', 'fundamentos', 'fundamentoNaoAtacado', 'fundamentosJustificativa',
-  'fundamentosTrecho', 'fatos', 'premissaFatica', 'fatosJustificativa', 'fatosTrecho', 'jurisprudencia', 'precedentes', 'jurisprudenciaJustificativa',
+  'fundamentosTrecho', 'fatos', 'premissaFatica', 'fatosJustificativa', 'fatosTrecho', 'fatosRecursoTrecho', 'jurisprudencia', 'precedentes', 'jurisprudenciaJustificativa',
   'jurisprudenciaTrecho', 'divergencia', 'divergenciaJustificativa', 'divergenciaTrecho',
 ] as const;
 
@@ -376,56 +376,177 @@ export const CONCLUSOES = {
 export type Conclusao = keyof typeof CONCLUSOES;
 export const CONCLUSOES_REQUISITOS = ['omissao', 'fundamentacao', 'prequestionamento', 'fundamentos', 'fatos', 'jurisprudencia', 'divergencia'] as const;
 
-export interface Obice {
-  conclusao: Conclusao;
-  fundamento: string;
-  texto: string;
+/** Trecho citado na minuta: a frase que o introduz (termina em dois-pontos) e a cópia literal do documento. */
+export interface Citacao {
+  introducao: string;
+  trecho: string;
 }
 
-/** Todos os óbices de uma questão (não para no primeiro). */
+export interface Obice {
+  conclusao: Conclusao;
+  /** Rótulo curto (tela, banco de decisões): "Súmula 7/STJ". */
+  fundamento: string;
+  /** Frases da minuta, já no padrão de redação. */
+  texto: string;
+  /** Trechos que sustentam o óbice (do acórdão e das razões recursais). */
+  citacoes: Citacao[];
+  /** Frase final, depois das citações (a súmula aplicada). */
+  fecho: string;
+}
+
+/** Lista de artigos para "violação ___" / "prequestionamento ___": "do art. 186 do CC e do art. 927 do CC". */
+const SIGLAS_DIPLOMAS: [RegExp, string][] = [
+  [/C[óo]digo de Processo Civil(?: de 2015)?/gi, 'CPC'],
+  [/C[óo]digo Civil(?: de 2002)?/gi, 'CC'],
+  [/C[óo]digo de Defesa do Consumidor/gi, 'CDC'],
+  [/Constitui[çc][ãa]o Federal(?: de 1988)?/gi, 'CF'],
+  [/C[óo]digo Tribut[áa]rio Nacional/gi, 'CTN'],
+  [/C[óo]digo de Processo Penal/gi, 'CPP'],
+  [/C[óo]digo Penal/gi, 'CP'],
+];
+
+/** Abrevia os diplomas legais pelas siglas usuais e cita súmulas como "Súmula nº 7 do STJ" (manual de redação). */
+export function siglasDiplomas(s: string): string {
+  return SIGLAS_DIPLOMAS.reduce((t, [re, sigla]) => t.replace(re, sigla), s).replace(
+    /S[úu]mula\s+(?:n[º°o.]\s*)?(\d+)\s*(?:\/\s*|\s+d[oa]\s+)(STJ|STF)\b/gi,
+    'Súmula nº $1 do $2',
+  );
+}
+
+/**
+ * "art. 489, § 1º, IV, do CPC; art. 1.022, II, do CPC" → "dos arts. 489, § 1º, IV, e 1.022, II, do CPC".
+ * Artigos do mesmo diploma, em sequência, são agrupados; o restante recebe a preposição adequada.
+ */
+export function comPreposicao(lista: string): string {
+  const brutos = lista
+    .split(/\s*;\s*/)
+    .map((x) => siglasDiplomas(semPonto(x)))
+    .filter(Boolean);
+  const grupos: { diploma: string; arts: string[] }[] = [];
+  const itens: string[] = [];
+  const fechar = () => {
+    const g = grupos.pop();
+    if (!g) return;
+    const arts = g.arts.length > 1 ? `${g.arts.slice(0, -1).join(', ')} e ${g.arts[g.arts.length - 1]}` : g.arts[0];
+    itens.push(`${g.arts.length > 1 ? 'dos arts.' : 'do art.'} ${arts}${g.diploma ? ` ${g.diploma}` : ''}`.replace(/,$/, ''));
+  };
+  for (const x of brutos) {
+    const m = x.match(/^art\.\s*(.+?)(?:,?\s+((?:do|da|dos|das)\s+\S.*))?$/i);
+    if (m && !/^arts\./i.test(x)) {
+      const corpo = m[1].trim();
+      const diploma = (m[2] ?? '').trim();
+      const atual = grupos[grupos.length - 1];
+      if (atual && atual.diploma.toLowerCase() === diploma.toLowerCase()) atual.arts.push(corpo.replace(/,$/, '') + (/,/.test(corpo) ? ',' : ''));
+      else {
+        fechar();
+        grupos.push({ diploma, arts: [corpo.replace(/,$/, '') + (/,/.test(corpo) ? ',' : '')] });
+      }
+      continue;
+    }
+    fechar();
+    itens.push(/^arts\./i.test(x) ? `dos ${x}` : /^(s[úu]mula|lei|resolu[çc][ãa]o|constitui[çc][ãa]o)\b/i.test(x) ? `da ${x}` : `de ${x}`);
+  }
+  fechar();
+  return itens.length > 1 ? `${itens.slice(0, -1).join(', ')} e ${itens[itens.length - 1]}` : (itens[0] ?? '');
+}
+
+/** Todos os óbices de uma questão (não para no primeiro), com os trechos que os sustentam. */
 export function obicesDaQuestao(q: Questao, r: Requisitos | undefined): Obice[] {
   if (!r) return [];
-  const v = (k: keyof Requisitos) => r[k].trim();
+  const v = (k: keyof Requisitos) => (r[k] ?? '').trim();
+  const cit = (introducao: string, trecho: string): Citacao[] => (trecho.trim() ? [{ introducao, trecho: trecho.trim() }] : []);
+  const doAcordao = (t: string) => cit('Confira-se o trecho do acórdão:', t);
+  const doRecurso = (t: string, introducao = 'Veja-se o trecho das razões recursais:') => cit(introducao, t || q.argumentoTrecho);
   const out: Obice[] = [];
+  const add = (conclusao: Conclusao, fundamento: string, texto: string, citacoes: Citacao[], fecho: string) => out.push({ conclusao, fundamento, texto, citacoes, fecho });
+
   if (v('omissao') === 'enfrentou')
-    out.push({ conclusao: 'omissao', fundamento: 'arts. 489 e 1.022 do CPC', texto: 'não se verifica a alegada omissão, pois o órgão julgador enfrentou a questão de forma fundamentada, ainda que em sentido contrário ao pretendido pela parte' });
+    add(
+      'omissao',
+      'arts. 489 e 1.022 do CPC',
+      'Não se verifica a alegada ofensa aos arts. 489 e 1.022 do CPC. O órgão julgador enfrentou a questão de forma fundamentada, ainda que em sentido contrário ao pretendido pela parte recorrente.',
+      doAcordao(v('omissaoTrecho')),
+      '',
+    );
   if (v('omissao') === 'generico')
-    out.push({ conclusao: 'omissao', fundamento: 'Súmula 284/STF', texto: 'a alegação de ofensa aos arts. 489 e 1.022 do CPC é genérica, sem indicar com precisão o ponto omisso, o que atrai, por analogia, a Súmula 284/STF' });
+    add('omissao', 'Súmula 284/STF', 'A alegação de ofensa aos arts. 489 e 1.022 do CPC é genérica. A parte recorrente não indicou com precisão o ponto omisso.', doRecurso(v('omissaoTrecho')), 'Incide, por analogia, a Súmula nº 284 do STF.');
   if (v('fundamentacao') === 'nao')
-    out.push({ conclusao: 'fundamentacao', fundamento: 'Súmula 284/STF', texto: 'a fundamentação recursal é deficiente, pois não demonstra de que modo os dispositivos indicados teriam sido violados, o que atrai, por analogia, a Súmula 284/STF' });
+    add(
+      'fundamentacao',
+      'Súmula 284/STF',
+      'A fundamentação recursal é deficiente. As razões não demonstram de que modo os dispositivos indicados teriam sido violados.',
+      doRecurso(v('fundamentacaoTrecho')),
+      'Incide, por analogia, a Súmula nº 284 do STF.',
+    );
   const pq = v('prequestionamento');
-  const naoPq = v('naoPrequestionados') || 'os dispositivos indicados';
+  const naoPq = comPreposicao(v('naoPrequestionados')) || 'dos dispositivos indicados';
   if (pq === 'semEd')
-    out.push({ conclusao: 'prequestionamento', fundamento: 'Súmulas 282 e 356/STF', texto: `falta o prequestionamento de ${naoPq}, que não foi debatido no acórdão, sem a oposição de embargos de declaração (Súmulas 282 e 356/STF, aplicadas por analogia)` });
+    add(
+      'prequestionamento',
+      'Súmulas 282 e 356/STF',
+      `Falta o prequestionamento ${naoPq}. O acórdão não debateu a matéria, e a parte recorrente não opôs embargos de declaração.`,
+      cit('Confira-se:', v('prequestionamentoTrecho')),
+      'Incidem, por analogia, as Súmulas nº 282 e nº 356 do STF.',
+    );
   if (pq === 'edSem1022' || (pq === 'edCom1022' && v('omissao') !== 'omisso'))
-    out.push({
-      conclusao: 'prequestionamento',
-      fundamento: 'Súmula 211/STJ',
-      texto: `falta o prequestionamento de ${naoPq}, que não foi apreciado pelo órgão julgador apesar da oposição de embargos de declaração (Súmula 211/STJ)${pq === 'edCom1022' ? ', não se configurando o prequestionamento ficto do art. 1.025 do CPC, ausente a omissão' : ''}`,
-    });
+    add(
+      'prequestionamento',
+      'Súmula 211/STJ',
+      `Falta o prequestionamento ${naoPq}. O órgão julgador não apreciou a matéria, apesar da oposição de embargos de declaração.${pq === 'edCom1022' ? ' Também não se configura o prequestionamento ficto do art. 1.025 do CPC, porque não houve omissão.' : ''}`,
+      cit('Confira-se:', v('prequestionamentoTrecho')),
+      'Incide a Súmula nº 211 do STJ.',
+    );
   if (v('fundamentos') === 'naoAtacou')
-    out.push({ conclusao: 'fundamentos', fundamento: 'Súmula 283/STF', texto: `o recurso não impugna fundamento suficiente para manter o acórdão${v('fundamentoNaoAtacado') ? ` (${v('fundamentoNaoAtacado')})` : ''}, o que atrai a Súmula 283/STF` });
+    add(
+      'fundamentos',
+      'Súmula 283/STF',
+      `O recurso não impugna fundamento suficiente, por si só, para manter o acórdão${v('fundamentoNaoAtacado') ? `: ${complemento(v('fundamentoNaoAtacado'))}` : ''}.`,
+      cit('Confira-se o fundamento não impugnado:', v('fundamentosTrecho')),
+      'Incide a Súmula nº 283 do STF.',
+    );
   if (v('fundamentos') === 'constitucional')
-    out.push({ conclusao: 'fundamentos', fundamento: 'Súmula 126/STJ', texto: 'o acórdão assenta-se também em fundamento constitucional suficiente, sem a interposição de recurso extraordinário (Súmula 126/STJ)' });
+    add(
+      'fundamentos',
+      'Súmula 126/STJ',
+      'O acórdão assenta-se também em fundamento constitucional suficiente para mantê-lo. A parte recorrente não interpôs recurso extraordinário.',
+      doAcordao(v('fundamentosTrecho')),
+      'Incide a Súmula nº 126 do STJ.',
+    );
   const fatos = v('fatos');
-  const premissa = v('premissaFatica') ? `, pois o acórdão concluiu, a partir das provas, que ${v('premissaFatica').replace(/\.$/, '')}` : '';
-  if (fatos === 'provas' || fatos === 'ambos')
-    out.push({ conclusao: 'fatos', fundamento: 'Súmula 7/STJ', texto: `alterar a conclusão do acórdão exigiria o reexame de fatos e provas${premissa}, o que esbarra na Súmula 7/STJ` });
+  if (fatos === 'provas' || fatos === 'ambos') {
+    const premissa = complemento(v('premissaFatica'));
+    add(
+      'fatos',
+      'Súmula 7/STJ',
+      `Alterar a conclusão do acórdão exigiria o reexame de fatos e provas.${premissa ? ` O órgão julgador concluiu, a partir do conjunto probatório, que ${premissa}.` : ''}`,
+      [...doAcordao(v('fatosTrecho')), ...doRecurso(v('fatosRecursoTrecho'), 'A pretensão recursal, por sua vez, depende de nova valoração das provas. Veja-se o trecho das razões recursais:')],
+      'Incide, assim, a Súmula nº 7 do STJ.',
+    );
+  }
   if (fatos === 'contrato' || fatos === 'ambos')
-    out.push({ conclusao: 'fatos', fundamento: 'Súmula 5/STJ', texto: 'a pretensão exige a interpretação de cláusula contratual, o que esbarra na Súmula 5/STJ' });
+    add(
+      'fatos',
+      'Súmula 5/STJ',
+      'A pretensão recursal exige a interpretação de cláusula contratual.',
+      fatos === 'contrato' ? [...doAcordao(v('fatosTrecho')), ...doRecurso(v('fatosRecursoTrecho'))] : [],
+      'Incide a Súmula nº 5 do STJ.',
+    );
   if (v('jurisprudencia') === 'sim')
-    out.push({
-      conclusao: 'jurisprudencia',
-      fundamento: 'Súmula 83/STJ',
-      texto: `o acórdão está em consonância com a jurisprudência do Superior Tribunal de Justiça${v('precedentes') ? ` (${v('precedentes')})` : ''}, o que atrai a Súmula 83/STJ, aplicável também às alíneas "a" e "c"`,
-    });
+    add(
+      'jurisprudencia',
+      'Súmula 83/STJ',
+      `O acórdão está em consonância com a jurisprudência do STJ${v('precedentes') ? ` (${semPonto(v('precedentes'))})` : ''}.`,
+      doAcordao(v('jurisprudenciaTrecho')),
+      'Incide a Súmula nº 83 do STJ, aplicável aos recursos interpostos tanto pela alínea "a" quanto pela alínea "c" do permissivo constitucional.',
+    );
   if (v('divergencia') === 'deficiente')
-    out.push({
-      conclusao: 'divergencia',
-      fundamento: 'art. 1.029, § 1º, do CPC; Súmula 13/STJ',
-      texto: 'a divergência jurisprudencial não foi demonstrada, à falta de cotejo analítico entre os casos confrontados (art. 1.029, § 1º, do CPC) ou por se tratar de paradigma do próprio Tribunal (Súmula 13/STJ)',
-    });
-  void q;
+    add(
+      'divergencia',
+      'art. 1.029, § 1º, do CPC; Súmula 13/STJ',
+      'A divergência jurisprudencial não ficou demonstrada. Faltou o cotejo analítico entre os casos confrontados (art. 1.029, § 1º, do CPC), ou o paradigma é do próprio Tribunal (Súmula nº 13 do STJ).',
+      doRecurso(v('divergenciaTrecho')),
+      '',
+    );
   return out;
 }
 
@@ -568,59 +689,117 @@ export function chavesConferencia(r: ResultadoAssistente): string[] {
 }
 
 // --- Minuta (código) ---------------------------------------------------------------------------------------
+// Redação no padrão do manual de escrita da 1ª Vice-Presidência: frases curtas e em ordem direta, uma ideia por frase,
+// sem gerúndio, sem "sendo" e sem "foi/foram" (voz passiva sintética), "nº" em súmulas e temas, incisos e alíneas sem
+// nome, datas em d.m.aaaa, siglas (CF, CPC, STJ, STF) e dois-pontos antes de cada transcrição.
 
 const semPonto = (s: string) => s.trim().replace(/[.;\s]+$/, '');
-const dataBr = (iso: string) => {
+
+/** Datas no padrão do manual: 14.8.2026, 1º.12.2025. */
+export function dataMinuta(iso: string): string {
   const m = iso.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso.trim();
-};
+  if (!m) return iso.trim();
+  const dia = Number(m[3]);
+  return `${dia === 1 ? '1º' : dia}.${Number(m[2])}.${m[1]}`;
+}
+
+/** Palavras que o código já escreve antes do texto da IA (a IA às vezes as repete no início da frase). */
+const PREFIXOS_REPETIDOS = [
+  /^(?:o\s+|a\s+)?(?:v\.\s*)?(?:ac[óo]rd[ãa]o|[óo]rg[ãa]o\s+julgador|colegiado|tribunal|c[âa]mara|turma)(?:\s+recorrid[oa])?\s*(?:,[^,]{0,60},\s*)?(?:concluiu|entendeu|reconheceu|decidiu|assentou|considerou|afirmou|consignou)\s*(?:,[^,]{0,60},\s*)?(?:que\s+)?/i,
+  /^a\s+partir\s+d[aeo]s?\s+(?:provas?|conjunto\s+probat[óo]rio|elementos\s+dos\s+autos)\s*,?\s*(?:que\s+)?/i,
+  /^(?:ao\s+argumento\s+de\s+)?que\s+/i,
+  /^(?:o\s+|a\s+)?(?:parte\s+)?recorrente\s+(?:sustenta|alega|defende|argumenta|afirma)\s+que\s+/i,
+  /^(?:decidiu|est[áa])\s+em\s+conformidade\s+com\s+a\s+orienta[çc][ãa]o\s+firmada\s*,?\s*/i,
+  /^adotou\s+entendimento\s+divergente\s*,?\s*/i,
+  /^(?:pois|porque|porquanto|j[áa]\s+que)\s+/i,
+];
+
+/**
+ * Texto da IA que completa uma frase do código ("O órgão julgador concluiu, a partir do conjunto probatório, que ___"):
+ * sem as palavras que o código já escreveu, sem ponto final e com inicial minúscula (salvo nome próprio ou sigla).
+ */
+export function complemento(s: string): string {
+  let t = s.trim().replace(/^["“”']+|["“”']+$/g, '').trim();
+  for (let i = 0; i < 5; i++) {
+    const antes = t;
+    for (const p of PREFIXOS_REPETIDOS) t = t.replace(p, '').trim();
+    if (t === antes) break;
+  }
+  t = semPonto(t);
+  // "A instauração da arbitragem…" → "a instauração…"; "Transportadora Horizonte…" (nome próprio) fica como está
+  return /^[A-ZÀ-Ý][a-zà-ÿ]*\s+[a-zà-ÿ]/.test(t) || /^[A-ZÀ-Ý][a-zà-ÿ]+$/.test(t) ? t[0]!.toLowerCase() + t.slice(1) : t;
+}
+
+/** Primeira letra minúscula, para a frase seguir um conector ("Além disso, a fundamentação…"). */
+const continuar = (s: string) => (/^[A-ZÀ-Ý][a-zà-ÿ]/.test(s) ? s[0]!.toLowerCase() + s.slice(1) : s);
+const aspas = (t: string) => `"${t.trim().replace(/^["“”']+|["“”']+$/g, '').trim()}"`;
+const EXTENSO = ['', 'uma', 'duas', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez'];
+const numeroExtenso = (n: number) => (EXTENSO[n] ? `${n} (${EXTENSO[n]})` : String(n));
+
 const alineasTexto = (a: string) => {
-  const l = (a.match(/\b[abc]\b/gi) ?? []).map((x) => `"${x.toLowerCase()}"`);
-  const u = [...new Set(l)];
-  if (!u.length) return 'inciso III';
-  return `inciso III, ${u.length > 1 ? `alíneas ${u.slice(0, -1).join(', ')} e ${u[u.length - 1]}` : `alínea ${u[0]}`}`;
+  const u = [...new Set((a.match(/\b[abc]\b/gi) ?? []).map((x) => `"${x.toLowerCase()}"`))];
+  return u.length ? `, ${u.length > 1 ? `${u.slice(0, -1).join(', ')} e ${u[u.length - 1]}` : u[0]}` : '';
 };
-const nomeQuestao = (q: Questao, total: number) => (total > 1 ? `${q.numero}. ${q.titulo}` : q.titulo);
+
+/** "Tema nº 1.076 do STJ". */
+const temaMinuta = (q: Questao) => (numeroDoTema(q.temaNum) ? `Tema nº ${numeroDoTema(q.temaNum)} do ${tribunalTema(q)}` : 'tema');
+/** Frase com a tese (tema julgado) ou a questão submetida a julgamento (tema afetado). */
+const fraseTese = (q: Questao, afetado = false) =>
+  q.temaTese.trim() ? (afetado ? ` Confira-se a questão submetida a julgamento: ${aspas(q.temaTese)}.` : ` O ${tribunalTema(q)} fixou esta tese: ${aspas(q.temaTese)}.`) : '';
+
+const RESULTADO_EMBARGOS: Record<string, string> = {
+  rejeitados: 'Rejeitaram-se os embargos de declaração opostos.',
+  acolhidos: 'Acolheram-se os embargos de declaração opostos.',
+  'acolhidos em parte': 'Acolheram-se em parte os embargos de declaração opostos.',
+  'não conhecidos': 'Não se conheceu dos embargos de declaração opostos.',
+  'nao conhecidos': 'Não se conheceu dos embargos de declaração opostos.',
+};
+
+const VERBO_ALEGOU = ['alegou', 'apontou', 'arguiu', 'indicou'];
+const VERBO_SUSTENTOU = ['Sustentou', 'Defendeu', 'Argumentou', 'Afirmou'];
 
 function relatorio(d: Dados, qs: Questao[]): string {
-  const partes: string[] = [];
-  const quando = d.dataAcordao.trim() ? `, julgado em ${dataBr(d.dataAcordao)}` : '';
-  partes.push(
-    `${d.recorrente.trim() || 'A parte recorrente'} interpõe recurso especial, com fundamento no art. 105, ${alineasTexto(d.alineas)}, da Constituição Federal, contra o acórdão proferido pela ${d.orgao.trim() || 'Câmara Cível'} deste Tribunal de Justiça${quando}${d.ementa.trim() ? ', assim ementado:' : '.'}`,
+  const p: string[] = [];
+  const quando = d.dataAcordao.trim() ? `, julgado em ${dataMinuta(d.dataAcordao)}` : '';
+  p.push(
+    `${d.recorrente.trim() || 'A parte recorrente'} interpôs recurso especial, com fundamento no art. 105, III${alineasTexto(d.alineas)}, da CF. O recurso volta-se contra o acórdão da ${d.orgao.trim() || 'Câmara Cível'} deste Tribunal de Justiça${quando}.`,
   );
-  if (d.ementa.trim()) partes.push(`"${d.ementa.trim()}"`);
-  if (d.embargos.trim()) partes.push(`Os embargos de declaração opostos foram ${d.embargos.trim()}.`);
-  if (qs.length) {
-    const itens = qs.map((q, i) => {
-      const art = q.dispositivos.trim() ? `violação a ${semPonto(q.dispositivos)}` : 'violação à legislação federal';
-      return `${qs.length > 1 ? `(${'abcdefghijklmnopqrstuvwxyz'[i] ?? q.numero}) ` : ''}quanto a "${q.titulo.trim()}", ${art}, ao argumento de que ${semPonto(q.argumento)}`;
-    });
-    partes.push(`Nas razões recursais, alega${qs.length > 1 ? ':' : ''} ${itens.join('; ')}.`);
+  if (d.ementa.trim()) p.push('Confira-se a ementa do acórdão:', aspas(d.ementa));
+  const emb = d.embargos.trim();
+  if (emb) p.push(RESULTADO_EMBARGOS[emb.toLowerCase()] ?? `Quanto aos embargos de declaração opostos, o resultado do julgamento consta dos autos (${emb}).`);
+  const razao = (q: Questao, i: number) => {
+    const disp = comPreposicao(q.dispositivos);
+    const arg = complemento(q.argumento);
+    return `${VERBO_ALEGOU[i % 4]} violação ${disp || 'da legislação federal'}.${arg ? ` ${VERBO_SUSTENTOU[i % 4]} que ${arg}.` : ''}`;
+  };
+  if (qs.length === 1) p.push(`Em suas razões, a parte recorrente ${razao(qs[0]!, 0)}`);
+  else if (qs.length > 1) {
+    p.push(`Em suas razões, a parte recorrente apresentou ${numeroExtenso(qs.length)} questões.`);
+    qs.forEach((q, i) => p.push(`Quanto a "${q.titulo.trim()}", ${razao(q, i)}`));
   }
   const cr = d.contrarrazoes.trim().toLowerCase();
-  partes.push(cr === 'sim' ? `Foram apresentadas contrarrazões${d.recorrido.trim() ? ` por ${d.recorrido.trim()}` : ''}.` : cr === 'nao' ? 'Não foram apresentadas contrarrazões.' : '');
-  partes.push('É o relatório.');
-  return partes.filter(Boolean).join('\n\n');
+  if (cr === 'sim') p.push(d.recorrido.trim() && !d.recorrido.includes(';') ? `${d.recorrido.trim()} apresentou contrarrazões.` : 'Apresentaram-se contrarrazões.');
+  if (cr === 'nao') p.push('Não se apresentaram contrarrazões.');
+  p.push('É o relatório.');
+  return p.join('\n\n');
 }
 
 function cabecalho(d: Dados): string {
   return [`RECURSO ESPECIAL NOS AUTOS Nº ${d.autos.trim() || '[número do processo]'}`, `RECORRENTE: ${d.recorrente.trim() || '[recorrente]'}`, `RECORRIDO: ${d.recorrido.trim() || '[recorrido]'}`].join('\n');
 }
 
-const fraseTema = (q: Questao) =>
-  `${rotuloTema(q)}${q.temaTese.trim() ? `, em que se firmou: "${q.temaTese.trim()}"` : ''}`;
-
 /** Minuta da prejudicial (o exame termina nela). */
 function fundamentacaoPrejudicial(p: Prejudicial, d: Dados, qs: Questao[]): { fundamentacao: string; dispositivo: string } {
   const sel = qs.filter((q) => p.questoes.includes(q.numero));
   if (p.regra === 1)
     return {
-      fundamentacao: `O recurso especial foi interposto contra decisão monocrática do relator, sem a prévia interposição de agravo interno, de modo que não houve o esgotamento das instâncias ordinárias exigido pelo art. 105, III, da Constituição Federal (Tema 1.423/STJ).${d.decisaoJustificativa.trim() ? ` ${d.decisaoJustificativa.trim()}` : ''}`,
+      fundamentacao: `Interpôs-se o recurso especial contra decisão monocrática do Relator, sem a prévia interposição de agravo interno. Assim, não houve o esgotamento das instâncias ordinárias exigido pelo art. 105, III, da CF (Tema nº 1.423 do STJ).${d.decisaoJustificativa.trim() ? ` ${d.decisaoJustificativa.trim()}` : ''}`,
       dispositivo: 'Diante do exposto, nego seguimento ao recurso especial.',
     };
   if (p.regra === 2)
     return {
-      fundamentacao: `O recurso especial volta-se contra decisão de Turma Recursal dos Juizados Especiais, que não se enquadra no conceito de "causas decididas em única ou última instância pelos Tribunais Regionais Federais ou pelos tribunais dos Estados" do art. 105, III, da Constituição Federal. Incide a Súmula 203/STJ: "Não cabe recurso especial contra decisão proferida por órgão de segundo grau dos Juizados Especiais".`,
+      fundamentacao:
+        'O recurso especial volta-se contra decisão de Turma Recursal dos Juizados Especiais. Essa decisão não se enquadra no art. 105, III, da CF, que exige causa decidida em única ou última instância por Tribunal Regional Federal ou por tribunal estadual. Incide a Súmula nº 203 do STJ: "Não cabe recurso especial contra decisão proferida por órgão de segundo grau dos Juizados Especiais".',
       dispositivo: 'Diante do exposto, inadmito o recurso especial.',
     };
   if (p.regra === 3)
@@ -628,21 +807,21 @@ function fundamentacaoPrejudicial(p: Prejudicial, d: Dados, qs: Questao[]): { fu
       fundamentacao: sel
         .map(
           (q) =>
-            `A questão relativa a "${q.titulo.trim()}" é objeto do ${fraseTema(q)}, afetado e pendente de julgamento. Como a tese a ser fixada repercutirá diretamente no exame do recurso, impõe-se o sobrestamento do feito até o julgamento definitivo do tema (art. 1.030, III, do CPC).`,
+            `A questão relativa a "${q.titulo.trim()}" é objeto do ${temaMinuta(q)}, afetado e pendente de julgamento.${fraseTese(q, true)} A tese a ser fixada repercutirá diretamente no exame do recurso. Impõe-se, assim, o sobrestamento do feito até o julgamento definitivo do tema (art. 1.030, III, do CPC).`,
         )
         .join('\n\n'),
-      dispositivo: `Diante do exposto, determino o sobrestamento do recurso especial até o julgamento do${sel.length > 1 ? 's temas indicados' : ` ${rotuloTema(sel[0]!)}`}.`,
+      dispositivo: `Diante do exposto, determino o sobrestamento do recurso especial até o julgamento ${sel.length > 1 ? 'dos temas indicados' : `do ${temaMinuta(sel[0]!)}`}.`,
     };
   if (p.regra === 4)
     return {
       fundamentacao: sel
-        .map(
-          (q) =>
-            `Quanto a "${q.titulo.trim()}", o acórdão recorrido, ao concluir que ${semPonto(q.temaSintese)}, adotou entendimento divergente do ${fraseTema(q)}${q.temaJustificativa.trim() ? `, porque ${semPonto(q.temaJustificativa).replace(/^adotou entendimento divergente,?\s*porque\s*/i, '')}` : ''}.`,
-        )
+        .map((q) => {
+          const just = complemento(q.temaJustificativa);
+          return `Quanto a "${q.titulo.trim()}", o acórdão recorrido concluiu que ${complemento(q.temaSintese)}. Esse entendimento diverge do ${temaMinuta(q)}.${fraseTese(q)}${just ? ` Isso porque ${just}.` : ''}`;
+        })
         .join('\n\n'),
       dispositivo:
-        'Diante do exposto, encaminhem-se os autos ao órgão julgador para eventual juízo de retratação (art. 1.030, II, e art. 1.041, § 1º, do CPC), ficando suspenso o exame dos demais requisitos de admissibilidade.',
+        'Diante do exposto, encaminhem-se os autos ao órgão julgador para eventual juízo de retratação (art. 1.030, II, e art. 1.041, § 1º, do CPC). Fica suspenso o exame dos demais requisitos de admissibilidade.',
     };
   return {
     fundamentacao: sel.map((q) => paragrafoConforme(q)).join('\n\n'),
@@ -651,8 +830,28 @@ function fundamentacaoPrejudicial(p: Prejudicial, d: Dados, qs: Questao[]): { fu
 }
 
 function paragrafoConforme(q: Questao): string {
-  const just = semPonto(q.temaJustificativa).replace(/^decidiu em conformidade com a orienta[çc][ãa]o firmada,?\s*pois\s*/i, '');
-  return `Quanto a "${q.titulo.trim()}", o acórdão recorrido, ao concluir que ${semPonto(q.temaSintese)}, decidiu em conformidade com a orientação firmada no ${fraseTema(q)}${just ? `, pois ${just}` : ''}. Assim, nego seguimento ao recurso nesse ponto (art. 1.030, I, "b", do CPC).`;
+  const just = complemento(q.temaJustificativa);
+  return `Quanto a "${q.titulo.trim()}", o acórdão recorrido concluiu que ${complemento(q.temaSintese)}. Esse entendimento está em conformidade com o ${temaMinuta(q)}.${fraseTese(q)}${just ? ` Isso porque ${just}.` : ''} Assim, nego seguimento ao recurso nesse ponto (art. 1.030, I, "b", do CPC).`;
+}
+
+const CONECTORES = ['Além disso', 'Ademais', 'Outrossim', 'De mais a mais'];
+
+/** Fundamentação de uma questão sem tema: cada óbice num parágrafo, com os trechos citados e a súmula ao fim. */
+function paragrafosObices(q: Questao, obs: Obice[], varias: boolean): string[] {
+  const out: string[] = [];
+  obs.forEach((o, i) => {
+    const ultimo = i === obs.length - 1;
+    const abertura =
+      i === 0 ? (varias ? `Quanto a "${q.titulo.trim()}", ${continuar(o.texto)}` : o.texto) : `${ultimo && obs.length > 2 ? 'Por fim' : CONECTORES[(i - 1) % CONECTORES.length]}, ${continuar(o.texto)}`;
+    if (!o.citacoes.length) {
+      out.push(o.fecho ? `${abertura} ${o.fecho}` : abertura);
+      return;
+    }
+    out.push(abertura);
+    for (const c of o.citacoes) out.push(c.introducao, aspas(c.trecho));
+    if (o.fecho) out.push(o.fecho);
+  });
+  return out;
 }
 
 /** Minuta completa a partir dos valores atuais (os conferidos pela pessoa). */
@@ -666,6 +865,7 @@ export function redigirMinuta(r: Pick<ResultadoAssistente, 'dados' | 'questoes' 
   } else {
     const reqs = new Map((r.requisitos ?? []).map((x) => [x.numero.trim(), x]));
     const desf = qs.map((q) => ({ q, req: reqs.get(q.numero), d: desfechoQuestao(q, reqs.get(q.numero)) }));
+    const varias = qs.length > 1;
     for (const { q, req, d: des } of desf) {
       if (des === 'NEGAR_SEGUIMENTO') {
         partes.push(paragrafoConforme(q));
@@ -674,25 +874,56 @@ export function redigirMinuta(r: Pick<ResultadoAssistente, 'dados' | 'questoes' 
       const obs = obicesDaQuestao(q, req);
       const titulo = `Quanto a "${q.titulo.trim()}"`;
       if (!req) partes.push(`${titulo}: [requisitos não examinados].`);
-      else if (obs.length === 1) partes.push(`${titulo}, ${obs[0]!.texto}.`);
-      else if (obs.length > 1) partes.push(`${titulo}, o recurso não reúne condições de admissão, pelos seguintes óbices:\n${obs.map((o, i) => `${String.fromCharCode(97 + i)}) ${o.texto};`).join('\n')}`.replace(/;$/, '.'));
-      else partes.push(`${titulo}, estão presentes os requisitos de admissibilidade: a matéria foi prequestionada, a fundamentação é adequada e a controvérsia, de natureza jurídica, prescinde do reexame de fatos e provas.`);
+      else if (obs.length) partes.push(...paragrafosObices(q, obs, varias));
+      else
+        partes.push(
+          `${varias ? `${titulo}, estão` : 'Estão'} presentes os requisitos de admissibilidade. O acórdão debateu a matéria, e a fundamentação recursal é adequada. A controvérsia, de natureza jurídica, dispensa o reexame de fatos e provas.`,
+        );
     }
     const adm = desf.filter((x) => x.d === 'ADMITIR');
     const neg = desf.filter((x) => x.d === 'NEGAR_SEGUIMENTO');
     const lista = (xs: typeof desf) => xs.map((x) => `"${x.q.titulo.trim()}"`).join(', ');
     let disp: string;
     if (adm.length && neg.length)
-      disp = `Diante do exposto, nego seguimento ao recurso especial quanto a ${lista(neg)} (art. 1.030, I, "b", do CPC) e o admito quanto ao restante (art. 1.030, V, do CPC).`;
+      disp = `Diante do exposto, nego seguimento ao recurso especial quanto a ${lista(neg)} (art. 1.030, I, "b", do CPC). Admito-o quanto ao restante (art. 1.030, V, do CPC).`;
     else if (adm.length)
-      disp = `Diante do exposto, admito o recurso especial (art. 1.030, V, do CPC)${desf.length > adm.length ? `. A admissão quanto a ${lista(adm)} devolve ao Superior Tribunal de Justiça o exame das demais questões (Súmulas 292 e 528/STF, aplicadas por analogia)` : ''}.`;
+      disp = `Diante do exposto, admito o recurso especial (art. 1.030, V, do CPC).${desf.length > adm.length ? ` A admissão quanto a ${lista(adm)} devolve ao STJ o exame das demais questões (Súmulas nº 292 e nº 528 do STF, aplicadas por analogia).` : ''}`;
     else if (neg.length && neg.length === desf.length) disp = 'Diante do exposto, nego seguimento ao recurso especial (art. 1.030, I, "b", do CPC).';
-    else if (neg.length) disp = `Diante do exposto, nego seguimento ao recurso especial quanto a ${lista(neg)} (art. 1.030, I, "b", do CPC) e o inadmito quanto ao restante (art. 1.030, V, do CPC).`;
+    else if (neg.length) disp = `Diante do exposto, nego seguimento ao recurso especial quanto a ${lista(neg)} (art. 1.030, I, "b", do CPC). Inadmito-o quanto ao restante (art. 1.030, V, do CPC).`;
     else disp = 'Diante do exposto, inadmito o recurso especial (art. 1.030, V, do CPC).';
     partes.push('III – DISPOSITIVO', disp);
   }
   partes.push('Intimem-se.', 'Curitiba, data da assinatura digital.');
   return partes.join('\n\n');
+}
+
+/** Nome de uma conclusão a conferir, para a tela ("Questão 2: Fatos, provas e contrato"). */
+export function rotuloChave(k: string): string {
+  if (k === 'dados') return 'Dados do processo';
+  const m = k.match(/^q(.+)\.(\w+)$/);
+  return m ? `Questão ${m[1]}: ${CONCLUSOES[m[2] as Conclusao]?.rotulo ?? m[2]}` : k;
+}
+
+/**
+ * Conclusões ainda pendentes: nem marcadas como conferidas nem alteradas pela pessoa (valor diferente do sugerido pela
+ * IA). A minuta só é gerada quando não resta nenhuma.
+ */
+export function chavesPendentes(r: ResultadoAssistente): string[] {
+  const iaQ = new Map(r.ia.questoes.map((q) => [q.numero, q as unknown as Record<string, string>]));
+  const iaR = new Map((r.ia.requisitos ?? []).map((x) => [x.numero, x as unknown as Record<string, string>]));
+  const reqs = new Map((r.requisitos ?? []).map((x) => [x.numero, x as unknown as Record<string, string>]));
+  const qs = new Map(r.questoes.map((q) => [q.numero, q as unknown as Record<string, string>]));
+  const alterado = (atual: Record<string, string> | undefined, ia: Record<string, string> | undefined, campos: readonly string[]) =>
+    Boolean(atual && ia) && campos.some((c) => String(atual![c] ?? '').trim() !== String(ia![c] ?? '').trim());
+  return chavesConferencia(r).filter((k) => {
+    if (r.conferidos[k]) return false;
+    if (k === 'dados') return !alterado(r.dados as unknown as Record<string, string>, r.ia.dados as unknown as Record<string, string>, Object.keys(r.dados));
+    const m = k.match(/^q(.+)\.(\w+)$/);
+    if (!m) return true;
+    const [, n, c] = m as unknown as [string, string, string];
+    if (c === 'tema') return !alterado(qs.get(n), iaQ.get(n), ['tema', 'temaNum', 'temaTribunal', 'temaTese', 'temaSintese']);
+    return !alterado(reqs.get(n), iaR.get(n), [c, ...(EXTRAS_REQUISITOS[c as (typeof CONCLUSOES_REQUISITOS)[number]] ?? [])]);
+  });
 }
 
 /** Rótulo do resultado proposto (lista de registros e cabeçalho). */

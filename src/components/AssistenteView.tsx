@@ -8,6 +8,8 @@ import {
   obicesDaQuestao,
   passoAtual,
   redigirMinuta,
+  chavesPendentes,
+  rotuloChave,
   ROTULO_DESTINO,
   type Conclusao,
   type Dados,
@@ -39,12 +41,28 @@ interface Props {
   onNovoExame: () => void;
 }
 
-const TOM_DESFECHO: Record<string, Tom> = { ADMITIR: 'ok', INADMITIR: 'obice', NEGAR_SEGUIMENTO: 'obice', SOBRESTAR: 'atencao', RETRATACAO: 'atencao' };
+const TOM_DESFECHO: Record<string, Tom> = {
+  ADMITIR: 'ok',
+  INADMITIR: 'obice',
+  NEGAR_SEGUIMENTO: 'obice',
+  SOBRESTAR: 'atencao',
+  RETRATACAO: 'atencao',
+};
 
-const hora = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+const hora = (iso: string) =>
+  new Date(iso).toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 
 /** Quando a etapa foi enviada e o que esperar (envio em lote: a resposta leva alguns minutos). */
-const Aguardando: React.FC<{ desde?: string; lote?: boolean; retomavel?: boolean }> = ({ desde, lote, retomavel }) =>
+const Aguardando: React.FC<{
+  desde?: string;
+  lote?: boolean;
+  retomavel?: boolean;
+}> = ({ desde, lote, retomavel }) =>
   desde ? (
     <p className="mt-2 max-w-[75ch] text-[13px] text-tinta-3">
       Enviado em {hora(desde)}
@@ -54,24 +72,36 @@ const Aguardando: React.FC<{ desde?: string; lote?: boolean; retomavel?: boolean
   ) : null;
 
 /** O que o verificador achou de uma conclusão do analista. */
-const NotaVerificador: React.FC<{ item?: ItemVerificacao; valor: string; rotulos: Record<string, string>; onUsar: (v: string) => void }> = ({ item, valor, rotulos, onUsar }) => {
+const NotaVerificador: React.FC<{
+  item?: ItemVerificacao;
+  valor: string;
+  rotulos: Record<string, string>;
+  onUsar: (v: string) => void;
+}> = ({ item, valor, rotulos, onUsar }) => {
   if (!item) return null;
   if (item.avaliacao === 'confirma')
     return (
       <p className="mt-2 flex items-start gap-1.5 text-[13px] text-ok">
         <ShieldCheck aria-hidden className="mt-0.5 size-3.5 shrink-0" />
         <span>
-          O verificador confirma.{item.justificativa ? <span className="text-tinta-2"> {item.justificativa}</span> : null}
+          O verificador confirma.
+          {item.justificativa ? <span className="text-tinta-2"> {item.justificativa}</span> : null}
         </span>
       </p>
     );
   if (item.avaliacao === 'incerto')
-    return <p className="mt-2 text-[13px] text-tinta-3">O verificador não conseguiu confirmar nem afastar.{item.justificativa ? ` ${item.justificativa}` : ''}</p>;
+    return (
+      <p className="mt-2 text-[13px] text-tinta-3">
+        O verificador não conseguiu confirmar nem afastar.
+        {item.justificativa ? ` ${item.justificativa}` : ''}
+      </p>
+    );
   const sugerido = item.valorSugerido;
   return (
     <div className="mt-2 border-l-2 border-atencao-barra bg-atencao-fundo px-3.5 py-2.5 text-[13px] text-tinta">
       <p className="font-medium text-atencao">
-        O verificador diverge{sugerido ? `: entende que é “${rotulos[sugerido] ?? sugerido}”` : ''}.
+        O verificador diverge
+        {sugerido ? `: entende que é “${rotulos[sugerido] ?? sugerido}”` : ''}.
       </p>
       {item.justificativa && <p className="mt-1 text-tinta-2">{item.justificativa}</p>}
       <Trecho texto={item.trecho} />
@@ -85,11 +115,22 @@ const NotaVerificador: React.FC<{ item?: ItemVerificacao; valor: string; rotulos
 };
 
 /** Trecho literal da peça, com o rótulo da origem. */
-const Trecho: React.FC<{ texto?: string }> = ({ texto }) =>
-  texto?.trim() ? <blockquote className="mt-2 border-l-2 border-acento bg-bege px-3.5 py-2 text-[13px] leading-relaxed text-tinta-2">“{texto.trim()}”</blockquote> : null;
+const Trecho: React.FC<{ texto?: string; rotulo?: string }> = ({ texto, rotulo }) =>
+  texto?.trim() ? (
+    <blockquote className="mt-2 border-l-2 border-acento bg-bege px-3.5 py-2 text-[13px] leading-relaxed text-tinta-2">
+      {rotulo && <span className="mb-0.5 block text-[12px] font-medium not-italic text-tinta-3">{rotulo}</span>}“{texto.trim()}”
+    </blockquote>
+  ) : null;
 
-const Conferido: React.FC<{ marcado: boolean; onMarcar: (v: boolean) => void; quem?: { por: string; em: string } }> = ({ marcado, onMarcar, quem }) => (
-  <label className={`inline-flex shrink-0 cursor-pointer items-center gap-2 border px-2.5 py-1 text-[13px] font-medium transition-colors ${marcado ? 'border-ok-barra bg-ok-fundo text-ok' : 'border-linha-forte bg-folha text-tinta-2 hover:bg-sup2'}`} title={quem ? `Conferido por ${quem.por} em ${new Date(quem.em).toLocaleString('pt-BR')}` : undefined}>
+const Conferido: React.FC<{
+  marcado: boolean;
+  onMarcar: (v: boolean) => void;
+  quem?: { por: string; em: string };
+}> = ({ marcado, onMarcar, quem }) => (
+  <label
+    className={`inline-flex shrink-0 cursor-pointer items-center gap-2 border px-2.5 py-1 text-[13px] font-medium transition-colors ${marcado ? 'border-ok-barra bg-ok-fundo text-ok' : 'border-linha-forte bg-folha text-tinta-2 hover:bg-sup2'}`}
+    title={quem ? `Conferido por ${quem.por} em ${new Date(quem.em).toLocaleString('pt-BR')}` : undefined}
+  >
     <input type="checkbox" checked={marcado} onChange={(e) => onMarcar(e.target.checked)} />
     Conferido
   </label>
@@ -98,16 +139,32 @@ const Conferido: React.FC<{ marcado: boolean; onMarcar: (v: boolean) => void; qu
 /** Passos do exame, no topo. */
 const Passos: React.FC<{ r: ResultadoAssistente }> = ({ r }) => {
   const passo = passoAtual(r);
-  const itens: Array<{ id: string; rotulo: string; estado: 'feito' | 'atual' | 'depois' | 'pulado' }> = [
+  const itens: Array<{
+    id: string;
+    rotulo: string;
+    estado: 'feito' | 'atual' | 'depois' | 'pulado';
+  }> = [
     { id: 'doc', rotulo: 'Documentos', estado: 'feito' },
     { id: 'ana', rotulo: 'Análise', estado: 'feito' },
-    ...(r.prejudicial ? [{ id: 'pre', rotulo: 'Questão prejudicial', estado: passo === 'prejudicial' ? ('atual' as const) : ('feito' as const) }] : []),
+    ...(r.prejudicial
+      ? [
+          {
+            id: 'pre',
+            rotulo: 'Questão prejudicial',
+            estado: passo === 'prejudicial' ? ('atual' as const) : ('feito' as const),
+          },
+        ]
+      : []),
     {
       id: 'conf',
       rotulo: 'Conferência',
       estado: r.decisaoPrejudicial === 'concordo' ? 'pulado' : passo === 'conferencia' || passo === 'requisitos' ? 'atual' : 'depois',
     },
-    { id: 'min', rotulo: 'Minuta', estado: passo === 'minuta' ? 'atual' : 'depois' },
+    {
+      id: 'min',
+      rotulo: 'Minuta',
+      estado: passo === 'minuta' ? 'atual' : 'depois',
+    },
   ];
   return (
     <ol aria-label="Passos do exame" className="flex flex-wrap items-center gap-x-1 gap-y-2 text-[13px]">
@@ -117,7 +174,13 @@ const Passos: React.FC<{ r: ResultadoAssistente }> = ({ r }) => {
           <span
             aria-current={p.estado === 'atual' ? 'step' : undefined}
             className={`inline-flex items-center gap-1.5 px-2 py-1 ${
-              p.estado === 'atual' ? 'bg-toga-claro font-semibold text-toga shadow-[inset_0_-2px_0_var(--color-acento)]' : p.estado === 'feito' ? 'text-ok' : p.estado === 'pulado' ? 'text-tinta-3 line-through' : 'text-tinta-3'
+              p.estado === 'atual'
+                ? 'bg-toga-claro font-semibold text-toga shadow-[inset_0_-2px_0_var(--color-acento)]'
+                : p.estado === 'feito'
+                  ? 'text-ok'
+                  : p.estado === 'pulado'
+                    ? 'text-tinta-3 line-through'
+                    : 'text-tinta-3'
             }`}
           >
             {p.estado === 'feito' && <Check aria-hidden className="size-3.5" />}
@@ -129,21 +192,65 @@ const Passos: React.FC<{ r: ResultadoAssistente }> = ({ r }) => {
   );
 };
 
-const CAMPOS_DADOS_TELA: Array<{ k: keyof Dados; rotulo: string; tipo?: 'select' | 'area'; opcoes?: Record<string, string>; largura?: string }> = [
+const CAMPOS_DADOS_TELA: Array<{
+  k: keyof Dados;
+  rotulo: string;
+  tipo?: 'select' | 'area';
+  opcoes?: Record<string, string>;
+  largura?: string;
+}> = [
   { k: 'autos', rotulo: 'Número do processo' },
   { k: 'orgao', rotulo: 'Órgão julgador' },
   { k: 'recorrente', rotulo: 'Recorrente' },
   { k: 'recorrido', rotulo: 'Recorrido' },
   { k: 'alineas', rotulo: 'Alíneas (art. 105, III, da CF)' },
   { k: 'dataAcordao', rotulo: 'Data do julgamento do acórdão (AAAA-MM-DD)' },
-  { k: 'embargos', rotulo: 'Embargos de declaração', tipo: 'select', opcoes: { '': 'Não houve', rejeitados: 'Rejeitados', acolhidos: 'Acolhidos', 'acolhidos em parte': 'Acolhidos em parte', 'não conhecidos': 'Não conhecidos' } },
-  { k: 'contrarrazoes', rotulo: 'Contrarrazões', tipo: 'select', opcoes: { '': 'Não informado', sim: 'Apresentadas', nao: 'Não apresentadas' } },
-  { k: 'decisao', rotulo: 'Decisão recorrida', tipo: 'select', opcoes: { acordao: 'Acórdão de Câmara do TJPR', monocratica: 'Monocrática, sem agravo interno', juizado: 'Turma Recursal' } },
-  { k: 'ementa', rotulo: 'Ementa do acórdão recorrido', tipo: 'area', largura: 'sm:col-span-2' },
+  {
+    k: 'embargos',
+    rotulo: 'Embargos de declaração',
+    tipo: 'select',
+    opcoes: {
+      '': 'Não houve',
+      rejeitados: 'Rejeitados',
+      acolhidos: 'Acolhidos',
+      'acolhidos em parte': 'Acolhidos em parte',
+      'não conhecidos': 'Não conhecidos',
+    },
+  },
+  {
+    k: 'contrarrazoes',
+    rotulo: 'Contrarrazões',
+    tipo: 'select',
+    opcoes: {
+      '': 'Não informado',
+      sim: 'Apresentadas',
+      nao: 'Não apresentadas',
+    },
+  },
+  {
+    k: 'decisao',
+    rotulo: 'Decisão recorrida',
+    tipo: 'select',
+    opcoes: {
+      acordao: 'Acórdão de Câmara do TJPR',
+      monocratica: 'Monocrática, sem agravo interno',
+      juizado: 'Turma Recursal',
+    },
+  },
+  {
+    k: 'ementa',
+    rotulo: 'Ementa do acórdão recorrido',
+    tipo: 'area',
+    largura: 'sm:col-span-2',
+  },
 ];
 
 /** Valor da IA diferente do atual: marca "corrigido". */
-const Corrigido: React.FC<{ ia: string; atual: string; rotulos?: Record<string, string> }> = ({ ia, atual, rotulos }) =>
+const Corrigido: React.FC<{
+  ia: string;
+  atual: string;
+  rotulos?: Record<string, string>;
+}> = ({ ia, atual, rotulos }) =>
   ia.trim() !== atual.trim() ? (
     <span className="text-[12px] text-ardosia" title={`A IA indicou: ${rotulos?.[ia] ?? (ia || 'vazio')}`}>
       corrigido (a IA indicou: {rotulos?.[ia.trim()] ?? (ia.trim() || 'vazio')})
@@ -170,11 +277,16 @@ const EXTRAS: Partial<Record<Conclusao, Array<{ k: string; rotulo: string }>>> =
     { k: 'temaNum', rotulo: 'Número do tema' },
     { k: 'temaTribunal', rotulo: 'Tribunal do tema (STJ ou STF)' },
     { k: 'temaTese', rotulo: 'Tese fixada ou questão delimitada' },
-    { k: 'temaSintese', rotulo: 'O acórdão recorrido, ao concluir que…' },
+    { k: 'temaSintese', rotulo: 'O acórdão recorrido concluiu que…' },
   ],
   prequestionamento: [{ k: 'naoPrequestionados', rotulo: 'Artigos não debatidos' }],
   fundamentos: [{ k: 'fundamentoNaoAtacado', rotulo: 'Fundamento não impugnado' }],
-  fatos: [{ k: 'premissaFatica', rotulo: 'O que o acórdão concluiu a partir das provas' }],
+  fatos: [
+    {
+      k: 'premissaFatica',
+      rotulo: 'O órgão julgador concluiu, a partir das provas, que…',
+    },
+  ],
   jurisprudencia: [{ k: 'precedentes', rotulo: 'Precedentes do STJ citados no acórdão' }],
 };
 
@@ -199,7 +311,10 @@ export const AssistenteView: React.FC<Props> = ({
   const minutaGerada = useMemo(() => redigirMinuta(r), [r]);
   const minuta = r.minutaEditada ?? minutaGerada;
   const chaves = chavesConferencia(r);
-  const feitas = chaves.filter((k) => r.conferidos[k]).length;
+  // conferida ou alterada pela pessoa; a minuta só é gerada quando não resta nenhuma pendente
+  const pendentes = chavesPendentes(r);
+  const feitas = chaves.length - pendentes.length;
+  const minutaLiberada = passo !== 'conferencia' || !pendentes.length || r.minutaEditada !== undefined;
   const reqs = new Map((r.requisitos ?? []).map((x) => [x.numero, x]));
   const iaQ = new Map(r.ia.questoes.map((q) => [q.numero, q]));
   const iaR = new Map((r.ia.requisitos ?? []).map((x) => [x.numero, x]));
@@ -207,7 +322,9 @@ export const AssistenteView: React.FC<Props> = ({
   const contagem = (a: ItemVerificacao['avaliacao']) => (r.verificacao?.itens ?? []).filter((x) => x.avaliacao === a).length;
   // etapa gravada como "aguardando", mas nada em andamento nesta tela: a página foi fechada antes do retorno
   const interrompido = (etapa: 'requisitos' | 'verificacao') =>
-    r.aguardando?.etapa === etapa && !(etapa === 'requisitos' ? requisitos : verificacao).andamento && !(etapa === 'requisitos' ? requisitos : verificacao).erro;
+    r.aguardando?.etapa === etapa &&
+    !(etapa === 'requisitos' ? requisitos : verificacao).andamento &&
+    !(etapa === 'requisitos' ? requisitos : verificacao).erro;
 
   const conferir = (k: string, v: boolean) => {
     const c = { ...r.conferidos };
@@ -216,8 +333,16 @@ export const AssistenteView: React.FC<Props> = ({
     onChange({ ...r, conferidos: c });
   };
   const mudarDados = (k: keyof Dados, v: string) => onChange({ ...r, dados: { ...r.dados, [k]: v } });
-  const mudarQuestao = (n: string, patch: Partial<Questao>) => onChange({ ...r, questoes: r.questoes.map((q) => (q.numero === n ? { ...q, ...patch } : q)) });
-  const mudarReq = (n: string, patch: Partial<Requisitos>) => onChange({ ...r, requisitos: (r.requisitos ?? []).map((x) => (x.numero === n ? { ...x, ...patch } : x)) });
+  const mudarQuestao = (n: string, patch: Partial<Questao>) =>
+    onChange({
+      ...r,
+      questoes: r.questoes.map((q) => (q.numero === n ? { ...q, ...patch } : q)),
+    });
+  const mudarReq = (n: string, patch: Partial<Requisitos>) =>
+    onChange({
+      ...r,
+      requisitos: (r.requisitos ?? []).map((x) => (x.numero === n ? { ...x, ...patch } : x)),
+    });
 
   const copiar = () => {
     navigator.clipboard.writeText(minuta).then(
@@ -247,7 +372,8 @@ export const AssistenteView: React.FC<Props> = ({
           </p>
           <p className="mt-1">{alertaInjecao}</p>
           <p className="mt-1 text-[13px] text-tinta-2">
-            Arquivo: {r.dados.alertaArquivo || 'não identificado'}; página: {r.dados.alertaPagina || 'não identificada'}. A IA foi orientada a não seguir esse texto; confira o resultado com atenção.
+            Arquivo: {r.dados.alertaArquivo || 'não identificado'}; página: {r.dados.alertaPagina || 'não identificada'}. A IA foi orientada a não seguir esse
+            texto; confira o resultado com atenção.
           </p>
           <Trecho texto={r.dados.alertaTrecho} />
         </div>
@@ -269,22 +395,30 @@ export const AssistenteView: React.FC<Props> = ({
         <Folha className="p-6 sm:p-8" aria-labelledby="prej-titulo">
           <p className="text-[13px] font-medium text-tinta-3">Questão prejudicial: {r.prejudicial.titulo.toLowerCase()}</p>
           <h2 id="prej-titulo" className="mt-1 text-[24px] font-semibold leading-tight tracking-[-0.01em] text-toga">
-            Sugestão: {ROTULO_DESTINO[r.prejudicial.destino].toLowerCase()} <span className="text-[16px] font-normal text-tinta-3">({r.prejudicial.fundamento})</span>
+            Sugestão: {ROTULO_DESTINO[r.prejudicial.destino].toLowerCase()}{' '}
+            <span className="text-[16px] font-normal text-tinta-3">({r.prejudicial.fundamento})</span>
           </h2>
           <p className="mt-3 max-w-[70ch] text-[15px] leading-relaxed text-tinta">{r.prejudicial.justificativa || 'A IA não deu justificativa.'}</p>
           <Trecho texto={r.prejudicial.trecho} />
           <p className="mt-4 max-w-[70ch] text-[13px] text-tinta-3">
-            Esta questão dispensa o exame dos demais requisitos. Se concordar, a minuta abaixo é a final (você pode editá-la). Se discordar, a IA examina os demais requisitos de cada questão.
+            Esta questão dispensa o exame dos demais requisitos. Se concordar, a minuta abaixo é a final (você pode editá-la). Se discordar, a IA examina os
+            demais requisitos de cada questão.
           </p>
           <div className="mt-5 flex flex-wrap gap-2">
             <Botao variante="primario" onClick={() => onPrejudicial('concordo')}>
               <CheckCircle2 className="size-4" /> Concordo, ver minuta
             </Botao>
-            <Botao onClick={() => onPrejudicial('discordo')} disabled={semArquivos} title={semArquivos ? 'Anexe os arquivos de novo para continuar a análise' : undefined}>
+            <Botao
+              onClick={() => onPrejudicial('discordo')}
+              disabled={semArquivos}
+              title={semArquivos ? 'Anexe os arquivos de novo para continuar a análise' : undefined}
+            >
               Discordo, continuar a análise dos demais requisitos
             </Botao>
           </div>
-          {semArquivos && <p className="mt-2 text-[13px] text-atencao">Para continuar a análise, comece um novo exame com os arquivos: eles não ficam gravados.</p>}
+          {semArquivos && (
+            <p className="mt-2 text-[13px] text-atencao">Para continuar a análise, comece um novo exame com os arquivos: eles não ficam gravados.</p>
+          )}
           <div className="mt-7 border-t border-linha pt-5">
             <h3 className="text-[15px] font-semibold text-tinta">Minuta nesses termos</h3>
             <div className="mt-3 max-w-[46rem] whitespace-pre-line text-[14px] leading-[1.7] text-tinta-2">{minutaGerada}</div>
@@ -306,7 +440,8 @@ export const AssistenteView: React.FC<Props> = ({
             <>
               <p className="font-semibold text-atencao">O pedido 3 (demais requisitos) foi enviado em {hora(r.aguardando!.desde)}, mas o retorno não chegou.</p>
               <p className="mt-1 text-sm text-tinta-2">
-                A página foi fechada ou recarregada antes da resposta. {semArquivos ? 'Os arquivos não ficam gravados: para continuar, comece um novo exame com eles.' : 'Envie de novo para continuar.'}
+                A página foi fechada ou recarregada antes da resposta.{' '}
+                {semArquivos ? 'Os arquivos não ficam gravados: para continuar, comece um novo exame com eles.' : 'Envie de novo para continuar.'}
               </p>
               {!semArquivos && (
                 <Botao className="mt-3" variante="primario" onClick={onRepetirRequisitos}>
@@ -315,7 +450,9 @@ export const AssistenteView: React.FC<Props> = ({
               )}
             </>
           ) : semArquivos && !requisitos.andamento ? (
-            <p className="text-sm text-tinta-2">Os demais requisitos ainda não foram examinados. Os arquivos não ficam gravados: para continuar, comece um novo exame com eles.</p>
+            <p className="text-sm text-tinta-2">
+              Os demais requisitos ainda não foram examinados. Os arquivos não ficam gravados: para continuar, comece um novo exame com eles.
+            </p>
           ) : (
             <>
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -329,7 +466,11 @@ export const AssistenteView: React.FC<Props> = ({
               <p className="mt-2 flex items-center gap-1.5 text-[13px] text-ok">
                 <Check aria-hidden className="size-3.5" /> Dados do processo e triagem das questões concluídos.
               </p>
-              <Aguardando desde={r.aguardando?.etapa === 'requisitos' ? r.aguardando.desde : undefined} lote={r.aguardando?.lote} retomavel={Boolean(r.aguardando?.loteId)} />
+              <Aguardando
+                desde={r.aguardando?.etapa === 'requisitos' ? r.aguardando.desde : undefined}
+                lote={r.aguardando?.lote}
+                retomavel={Boolean(r.aguardando?.loteId)}
+              />
             </>
           )}
         </Folha>
@@ -341,18 +482,26 @@ export const AssistenteView: React.FC<Props> = ({
             <div>
               <TituloSecao>Conferência</TituloSecao>
               <p className="mt-1 max-w-[70ch] text-sm text-tinta-2">
-                Confira cada conclusão da IA com a justificativa e o trecho. Corrija o que for preciso e marque “Conferido”. A minuta, no fim da página, é redigida a partir dos valores abaixo.
+                Confira cada conclusão da IA com a justificativa e o trecho. Corrija o que for preciso ou marque “Conferido”. A minuta, no fim da página, é
+                gerada quando todas as conclusões estiverem conferidas ou alteradas.
               </p>
               {r.decisaoPrejudicial === 'discordo' && (
-                <p className="mt-1 max-w-[70ch] text-sm text-atencao">Você discordou da questão prejudicial: ajuste a conclusão sobre o tema nas questões em que discorda da IA.</p>
+                <p className="mt-1 max-w-[70ch] text-sm text-atencao">
+                  Você discordou da questão prejudicial: ajuste a conclusão sobre o tema nas questões em que discorda da IA.
+                </p>
               )}
             </div>
             <div className="min-w-[13rem]">
               <p className="num text-sm text-tinta">
-                {feitas} de {chaves.length} conclusões conferidas
+                {feitas} de {chaves.length} conclusões conferidas ou alteradas
               </p>
               <div className="mt-1.5 h-1.5 bg-sup2" aria-hidden>
-                <div className="h-full bg-ok-barra transition-[width] duration-300" style={{ width: `${(feitas / Math.max(1, chaves.length)) * 100}%` }} />
+                <div
+                  className="h-full bg-ok-barra transition-[width] duration-300"
+                  style={{
+                    width: `${(feitas / Math.max(1, chaves.length)) * 100}%`,
+                  }}
+                />
               </div>
             </div>
           </div>
@@ -372,20 +521,32 @@ export const AssistenteView: React.FC<Props> = ({
                       Cancelar
                     </Botao>
                   </div>
-                  <Aguardando desde={r.aguardando?.etapa === 'verificacao' ? r.aguardando.desde : undefined} lote={r.aguardando?.lote} retomavel={Boolean(r.aguardando?.loteId)} />
+                  <Aguardando
+                    desde={r.aguardando?.etapa === 'verificacao' ? r.aguardando.desde : undefined}
+                    lote={r.aguardando?.lote}
+                    retomavel={Boolean(r.aguardando?.loteId)}
+                  />
                 </>
               ) : verificacao.erro ? (
                 <>
                   <p className="mt-2 text-sm text-obice">{verificacao.erro}</p>
                   {verificador && (
-                    <Botao className="mt-3" tamanho="sm" onClick={onVerificar} disabled={semArquivos} title={semArquivos ? 'Os arquivos não ficam gravados: comece um novo exame com eles' : undefined}>
+                    <Botao
+                      className="mt-3"
+                      tamanho="sm"
+                      onClick={onVerificar}
+                      disabled={semArquivos}
+                      title={semArquivos ? 'Os arquivos não ficam gravados: comece um novo exame com eles' : undefined}
+                    >
                       <RotateCcw className="size-3.5" /> Tentar de novo
                     </Botao>
                   )}
                 </>
               ) : interrompido('verificacao') ? (
                 <>
-                  <p className="mt-2 text-sm text-atencao">A verificação foi enviada em {hora(r.aguardando!.desde)}, mas o retorno não chegou (a página foi fechada antes).</p>
+                  <p className="mt-2 text-sm text-atencao">
+                    A verificação foi enviada em {hora(r.aguardando!.desde)}, mas o retorno não chegou (a página foi fechada antes).
+                  </p>
                   {verificador && !semArquivos && (
                     <Botao className="mt-3" tamanho="sm" onClick={onVerificar}>
                       <RotateCcw className="size-3.5" /> Verificar de novo
@@ -403,7 +564,12 @@ export const AssistenteView: React.FC<Props> = ({
               ) : (
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
                   <p className="text-sm text-tinta-2">As respostas do pedido 3 ainda não foram conferidas pelo verificador ({verificador}).</p>
-                  <Botao tamanho="sm" onClick={onVerificar} disabled={semArquivos} title={semArquivos ? 'Os arquivos não ficam gravados: comece um novo exame com eles' : undefined}>
+                  <Botao
+                    tamanho="sm"
+                    onClick={onVerificar}
+                    disabled={semArquivos}
+                    title={semArquivos ? 'Os arquivos não ficam gravados: comece um novo exame com eles' : undefined}
+                  >
                     Verificar agora
                   </Botao>
                 </div>
@@ -427,7 +593,13 @@ export const AssistenteView: React.FC<Props> = ({
                   {c.tipo === 'select' ? (
                     <Selecao id={`d-${c.k}`} valor={r.dados[c.k]} opcoes={c.opcoes!} onChange={(v) => mudarDados(c.k, v)} />
                   ) : c.tipo === 'area' ? (
-                    <textarea id={`d-${c.k}`} value={r.dados[c.k]} rows={4} onChange={(e) => mudarDados(c.k, e.target.value)} className={`${campoArea} text-[14px]`} />
+                    <textarea
+                      id={`d-${c.k}`}
+                      value={r.dados[c.k]}
+                      rows={4}
+                      onChange={(e) => mudarDados(c.k, e.target.value)}
+                      className={`${campoArea} text-[14px]`}
+                    />
                   ) : (
                     <input id={`d-${c.k}`} value={r.dados[c.k]} onChange={(e) => mudarDados(c.k, e.target.value)} className={campo} />
                   )}
@@ -464,7 +636,11 @@ export const AssistenteView: React.FC<Props> = ({
                       />
                     </div>
                     <Marca tom={TOM_DESFECHO[des] ?? 'neutro'}>
-                      {des === 'ADMITIR' ? 'Admissível' : des === 'NEGAR_SEGUIMENTO' ? 'Negar seguimento (tema)' : `Inadmissível: ${obs.map((o) => o.fundamento).join('; ')}`}
+                      {des === 'ADMITIR'
+                        ? 'Admissível'
+                        : des === 'NEGAR_SEGUIMENTO'
+                          ? 'Negar seguimento (tema)'
+                          : `Inadmissível: ${obs.map((o) => o.fundamento).join('; ')}`}
                     </Marca>
                   </div>
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -472,13 +648,29 @@ export const AssistenteView: React.FC<Props> = ({
                       <label htmlFor={`q-${q.numero}-arg`} className="mb-1 block text-[13px] font-medium text-tinta-3">
                         Ao argumento de que…
                       </label>
-                      <textarea id={`q-${q.numero}-arg`} rows={2} value={q.argumento} onChange={(e) => mudarQuestao(q.numero, { argumento: e.target.value })} className={`${campoArea} text-[14px]`} />
+                      <textarea
+                        id={`q-${q.numero}-arg`}
+                        rows={2}
+                        value={q.argumento}
+                        onChange={(e) => mudarQuestao(q.numero, { argumento: e.target.value })}
+                        className={`${campoArea} text-[14px]`}
+                      />
                     </div>
                     <div>
                       <label htmlFor={`q-${q.numero}-disp`} className="mb-1 block text-[13px] font-medium text-tinta-3">
                         Artigos tidos por violados
                       </label>
-                      <textarea id={`q-${q.numero}-disp`} rows={2} value={q.dispositivos} onChange={(e) => mudarQuestao(q.numero, { dispositivos: e.target.value })} className={`${campoArea} text-[14px]`} />
+                      <textarea
+                        id={`q-${q.numero}-disp`}
+                        rows={2}
+                        value={q.dispositivos}
+                        onChange={(e) =>
+                          mudarQuestao(q.numero, {
+                            dispositivos: e.target.value,
+                          })
+                        }
+                        className={`${campoArea} text-[14px]`}
+                      />
                     </div>
                   </div>
                   <Trecho texto={q.argumentoTrecho} />
@@ -488,7 +680,10 @@ export const AssistenteView: React.FC<Props> = ({
                     const chave = `q${q.numero}.${c}`;
                     const def = CONCLUSOES[c];
                     const origem = c === 'tema' ? (q as Record<string, string>) : (req as unknown as Record<string, string>);
-                    const ia = c === 'tema' ? (iaQ.get(q.numero) as Record<string, string> | undefined) : (iaR.get(q.numero) as unknown as Record<string, string> | undefined);
+                    const ia =
+                      c === 'tema'
+                        ? (iaQ.get(q.numero) as Record<string, string> | undefined)
+                        : (iaR.get(q.numero) as unknown as Record<string, string> | undefined);
                     const valor = origem[c] ?? '';
                     const muda = (patch: Record<string, string>) => (c === 'tema' ? mudarQuestao(q.numero, patch) : mudarReq(q.numero, patch));
                     return (
@@ -505,9 +700,19 @@ export const AssistenteView: React.FC<Props> = ({
                           </div>
                           <Conferido marcado={Boolean(r.conferidos[chave])} quem={r.conferidos[chave]} onMarcar={(v) => conferir(chave, v)} />
                         </div>
-                        {(origem[`${c}Justificativa`] ?? '').trim() && <p className="mt-2 max-w-[75ch] text-[14px] leading-snug text-tinta-2">{origem[`${c}Justificativa`]}</p>}
-                        <Trecho texto={origem[`${c}Trecho`]} />
-                        {c !== 'tema' && <NotaVerificador item={ver.get(`${q.numero}.${c}`)} valor={valor} rotulos={def.valores as Record<string, string>} onUsar={(v) => muda({ [c]: v })} />}
+                        {(origem[`${c}Justificativa`] ?? '').trim() && (
+                          <p className="mt-2 max-w-[75ch] text-[14px] leading-snug text-tinta-2">{origem[`${c}Justificativa`]}</p>
+                        )}
+                        <Trecho texto={origem[`${c}Trecho`]} rotulo={c === 'fatos' && origem.fatosRecursoTrecho?.trim() ? 'Do acórdão' : undefined} />
+                        {c === 'fatos' && <Trecho texto={origem.fatosRecursoTrecho} rotulo="Das razões recursais (o que exigiria nova valoração)" />}
+                        {c !== 'tema' && (
+                          <NotaVerificador
+                            item={ver.get(`${q.numero}.${c}`)}
+                            valor={valor}
+                            rotulos={def.valores as Record<string, string>}
+                            onUsar={(v) => muda({ [c]: v })}
+                          />
+                        )}
                         {(EXTRAS[c] ?? []).length > 0 && (
                           <div className="mt-3 grid gap-3 sm:grid-cols-2">
                             {EXTRAS[c]!.map((x) => (
@@ -515,7 +720,12 @@ export const AssistenteView: React.FC<Props> = ({
                                 <label htmlFor={`${chave}-${x.k}`} className="mb-1 block text-[12px] font-medium text-tinta-3">
                                   {x.rotulo}
                                 </label>
-                                <input id={`${chave}-${x.k}`} value={origem[x.k] ?? ''} onChange={(e) => muda({ [x.k]: e.target.value })} className={`${campo} text-[13px]`} />
+                                <input
+                                  id={`${chave}-${x.k}`}
+                                  value={origem[x.k] ?? ''}
+                                  onChange={(e) => muda({ [x.k]: e.target.value })}
+                                  className={`${campo} text-[13px]`}
+                                />
                               </div>
                             ))}
                           </div>
@@ -539,40 +749,71 @@ export const AssistenteView: React.FC<Props> = ({
             <div>
               <TituloSecao id="minuta-titulo">Minuta</TituloSecao>
               <p className="mt-1 text-[13px] text-tinta-3">
-                {r.minutaEditada !== undefined ? 'Editada por você. As correções feitas depois na conferência não entram até você gerar a minuta de novo.' : 'Redigida pelo sistema a partir das conclusões acima. Você pode editar o texto.'}
+                {r.minutaEditada !== undefined
+                  ? 'Editada por você. As correções feitas depois na conferência não entram até você gerar a minuta de novo.'
+                  : minutaLiberada
+                    ? 'Redigida pelo sistema a partir das conclusões acima, no padrão do manual de redação da 1ª Vice-Presidência. Você pode editar o texto.'
+                    : 'Aguardando a conferência das conclusões acima.'}
               </p>
-              {passo === 'conferencia' && feitas < chaves.length && (
-                <p className="mt-1 text-[13px] text-atencao">
-                  {chaves.length - feitas} {chaves.length - feitas === 1 ? 'conclusão ainda não foi conferida' : 'conclusões ainda não foram conferidas'}.
-                </p>
-              )}
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              {r.minutaEditada !== undefined && (
-                <Botao tamanho="sm" variante="discreto" onClick={() => onChange({ ...r, minutaEditada: undefined })} title="Descartar a edição e gerar de novo a partir das conclusões">
-                  <RotateCcw className="size-3.5" /> Gerar de novo
+            {minutaLiberada && (
+              <div className="flex flex-wrap gap-1.5">
+                {r.minutaEditada !== undefined && (
+                  <Botao
+                    tamanho="sm"
+                    variante="discreto"
+                    onClick={() => onChange({ ...r, minutaEditada: undefined })}
+                    title="Descartar a edição e gerar de novo a partir das conclusões"
+                  >
+                    <RotateCcw className="size-3.5" /> Gerar de novo
+                  </Botao>
+                )}
+                <Botao tamanho="sm" onClick={copiar}>
+                  {copiado ? <Check className="size-4 text-ok" /> : <Copy className="size-3.5" />}
+                  {copiado ? 'Copiada' : 'Copiar'}
                 </Botao>
-              )}
-              <Botao tamanho="sm" onClick={copiar}>
-                {copiado ? <Check className="size-4 text-ok" /> : <Copy className="size-3.5" />}
-                {copiado ? 'Copiada' : 'Copiar'}
-              </Botao>
-              <Botao tamanho="sm" variante="primario" onClick={() => onWord(minuta)}>
-                <FileDown className="size-4" /> Baixar em Word
-              </Botao>
-            </div>
+                <Botao tamanho="sm" variante="primario" onClick={() => onWord(minuta)}>
+                  <FileDown className="size-4" /> Baixar em Word
+                </Botao>
+              </div>
+            )}
           </div>
-          <textarea
-            aria-label="Texto da minuta"
-            value={minuta}
-            onChange={(e) => onChange({ ...r, minutaEditada: e.target.value })}
-            rows={Math.min(40, Math.max(16, minuta.split('\n').length + 6))}
-            className={`${campoArea} mt-5 text-[15px] leading-[1.7]`}
-          />
+          {!minutaLiberada ? (
+            <div className="mt-4 border-l-2 border-atencao-barra bg-atencao-fundo px-4 py-3 text-[14px] text-tinta-2" role="status">
+              <p className="font-medium text-tinta">
+                A minuta é gerada quando todas as conclusões estiverem conferidas ou alteradas.{' '}
+                {pendentes.length === 1 ? 'Falta 1' : `Faltam ${pendentes.length}`}:
+              </p>
+              <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-[13px]">
+                {pendentes.slice(0, 8).map((k) => (
+                  <li key={k}>{rotuloChave(k)}</li>
+                ))}
+                {pendentes.length > 8 && <li>e mais {pendentes.length - 8}.</li>}
+              </ul>
+            </div>
+          ) : (
+            <textarea
+              aria-label="Texto da minuta"
+              value={minuta}
+              onChange={(e) => onChange({ ...r, minutaEditada: e.target.value })}
+              rows={Math.min(40, Math.max(16, minuta.split('\n').length + 6))}
+              className={`${campoArea} mt-5 text-[15px] leading-[1.7]`}
+            />
+          )}
           {r.decisaoPrejudicial === 'concordo' && (
             <p className="mt-3 text-[13px] text-tinta-3">
               Você concordou com a questão prejudicial.{' '}
-              <button type="button" className="font-medium text-toga underline-offset-2 hover:underline" onClick={() => onChange({ ...r, decisaoPrejudicial: undefined, minutaEditada: undefined })}>
+              <button
+                type="button"
+                className="font-medium text-toga underline-offset-2 hover:underline"
+                onClick={() =>
+                  onChange({
+                    ...r,
+                    decisaoPrejudicial: undefined,
+                    minutaEditada: undefined,
+                  })
+                }
+              >
                 Voltar à questão prejudicial
               </button>
             </p>
@@ -604,7 +845,9 @@ export const AssistenteView: React.FC<Props> = ({
                     <td className="py-1.5 pr-3">
                       {l.entrada.toLocaleString('pt-BR')} / {l.saida.toLocaleString('pt-BR')}
                     </td>
-                    <td className={`py-1.5 pr-3 ${l.ok && !l.detalhe ? 'text-ok' : 'text-atencao'}`}>{l.ok ? (l.detalhe ? l.detalhe : 'ok') : `falhou: ${l.detalhe}`}</td>
+                    <td className={`py-1.5 pr-3 ${l.ok && !l.detalhe ? 'text-ok' : 'text-atencao'}`}>
+                      {l.ok ? (l.detalhe ? l.detalhe : 'ok') : `falhou: ${l.detalhe}`}
+                    </td>
                   </tr>
                 ))}
               </tbody>

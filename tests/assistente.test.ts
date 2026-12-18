@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   arquivosNaoLidos,
+  chavesConferencia,
+  chavesPendentes,
+  complemento,
+  dataMinuta,
   CAMPOS_REQUISITOS,
   CAMPOS_TRIAGEM,
   desfechoQuestao,
@@ -138,7 +142,7 @@ describe('caso de exemplo e minuta', () => {
     expect(ResultadoAssistenteSchema.safeParse(r).success).toBe(true);
     expect(passoAtual(r)).toBe('conferencia');
     const m = redigirMinuta(r);
-    expect(m).toContain('Súmula 7/STJ');
+    expect(m).toContain('Súmula nº 7 do STJ');
     expect(m).toMatch(/III – DISPOSITIVO/);
     expect(m).toContain('Intimem-se.');
   });
@@ -148,5 +152,52 @@ describe('caso de exemplo e minuta', () => {
     const p = { ...r, questoes: qs, prejudicial: prejudicial(r.dados, qs), decisaoPrejudicial: 'concordo' as const };
     expect(passoAtual(p)).toBe('minuta');
     expect(redigirMinuta(p)).toMatch(/sobrest/i);
+  });
+});
+
+describe('minuta no padrão do manual', () => {
+  it('não repete a premissa quando a IA devolve a frase inteira', () => {
+    const t = 'O acórdão concluiu que a instauração da arbitragem em 2019 foi regular.';
+    expect(complemento(t)).toBe('a instauração da arbitragem em 2019 foi regular');
+    expect(complemento('a partir das provas, que o réu foi citado')).toBe('o réu foi citado');
+    const r = exemploAssistente();
+    const req = r.requisitos!.map((x) => (x.fatos !== 'nao' ? { ...x, premissaFatica: 'O acórdão concluiu que a arbitragem foi regular.' } : x));
+    const m = redigirMinuta({ ...r, requisitos: req });
+    expect(m).not.toMatch(/concluiu[^.]*que O acórdão/i);
+    expect(m).toContain('a partir do conjunto probatório, que a arbitragem foi regular.');
+  });
+  it('cita trechos do acórdão e das razões recursais', () => {
+    const m = redigirMinuta(exemploAssistente());
+    expect(m).toContain('Confira-se o trecho do acórdão:');
+    expect(m).toContain('Veja-se o trecho das razões recursais:');
+    expect(m).toContain('a prova testemunhal demonstra que a recorrida freou bruscamente');
+  });
+  it('segue regras de estilo do manual', () => {
+    const m = redigirMinuta(exemploAssistente());
+    expect(m).not.toMatch(/\b(foi|foram) (rejeitad|acolhid|interpost|apresentad)/i);
+    expect(m).not.toMatch(/e\/ou|\binclusive\b|\brestou\b/i);
+    expect(dataMinuta('2026-08-14')).toBe('14.8.2026');
+    expect(dataMinuta('2025-12-01')).toBe('1º.12.2025');
+  });
+  it('a minuta só fica liberada quando tudo está conferido ou alterado', () => {
+    const r = exemploAssistente();
+    const todas = chavesConferencia(r);
+    expect(chavesPendentes(r)).toEqual(todas);
+    const conferidos = Object.fromEntries(todas.slice(1).map((k) => [k, { por: 'x', em: '2026-01-01T00:00:00Z' }]));
+    const quaseTudo = { ...r, conferidos };
+    expect(chavesPendentes(quaseTudo)).toEqual([todas[0]]);
+    const alterado = { ...quaseTudo, dados: { ...r.dados, recorrente: r.dados.recorrente + ' Ltda.' } };
+    expect(chavesPendentes(alterado)).toEqual(todas[0] === 'dados' ? [] : [todas[0]]);
+  });
+});
+
+describe('citação de dispositivos', () => {
+  it('agrupa artigos do mesmo diploma e usa siglas', async () => {
+    const { comPreposicao } = await import('../shared/assistente');
+    expect(comPreposicao('art. 489, § 1º, IV, do Código de Processo Civil; art. 1.022, II, do Código de Processo Civil')).toBe(
+      'dos arts. 489, § 1º, IV, e 1.022, II, do CPC',
+    );
+    expect(comPreposicao('art. 186 do Código Civil; art. 945 do Código Civil')).toBe('dos arts. 186 e 945 do CC');
+    expect(comPreposicao('art. 398 do CC; Súmula 54/STJ')).toBe('do art. 398 do CC e da Súmula nº 54 do STJ');
   });
 });
