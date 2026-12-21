@@ -43,7 +43,8 @@ import { NIVEIS } from '../shared/modelos';
 import { baseStj, configurarBaseStj, statusBaseStj } from './temasStj';
 import { configurarFontesConfirmadas } from './fontesConfirmadas';
 import { atualizarSumulasStj, configurarSumulasStj } from './sumulasStj';
-import { atualizarJurisprudencia, configurarJurisprudenciaStj, situacaoJurisprudencia } from './jurisprudenciaStj';
+import { atualizarJurisprudencia, configurarJurisprudenciaStj, PesquisaInvalida, pesquisarJurisprudencia, situacaoJurisprudencia } from './jurisprudenciaStj';
+import { ORGAOS_JURIS } from '../shared/jurisprudenciaStj';
 import { sumulasStj } from '../shared/sumulasStj';
 import { buscarTemas, temaPorNumero } from '../shared/temasStj';
 import { especificacao } from './agente/especificacao';
@@ -202,6 +203,28 @@ export function createApp(store: Store) {
     const { em, lista } = sumulasStj();
     const doCliente = String(req.query.em ?? '');
     res.json(em > doCliente ? { em, sumulas: lista } : { em });
+  });
+
+  // Pesquisa de jurisprudência do STJ (tela "Pesquisa"): por dispositivo, com palavras, órgão e período opcionais.
+  const PesquisaJurisSchema = z.object({
+    dispositivos: z.string().trim().min(1, 'Informe ao menos um dispositivo.').max(500),
+    q: z.string().max(500).optional(),
+    orgao: z.enum(ORGAOS_JURIS).optional().or(z.literal('').transform(() => undefined)),
+    desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal('').transform(() => undefined)),
+    ate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal('').transform(() => undefined)),
+    limite: z.coerce.number().int().min(1).max(50).optional(),
+  });
+  app.get('/api/jurisprudencia-stj', autenticar, async (req: Request, res: Response) => {
+    const p = PesquisaJurisSchema.safeParse(req.query);
+    if (!p.success) return invalido(res, p.error);
+    try {
+      const r = await pesquisarJurisprudencia(p.data);
+      if (!r) return res.status(503).json({ error: 'A base de jurisprudência do STJ ainda não foi carregada. O administrador a carrega em Configurações → Bases do STJ.' });
+      res.json(r);
+    } catch (e) {
+      if (e instanceof PesquisaInvalida) return res.status(400).json({ error: e.message });
+      res.status(500).json({ error: 'Erro ao pesquisar a jurisprudência.' });
+    }
   });
 
   // --- Bases oficiais do STJ: situação e atualização pelo administrador ----------------------------------------------

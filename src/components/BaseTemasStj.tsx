@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ExternalLink, Loader2, Plus, Search } from 'lucide-react';
+import { Check, Copy, ExternalLink, Loader2, Plus, Search } from 'lucide-react';
 import type { SugestaoTemaStj } from '../../shared/schema';
 import { linkTema } from '../../shared/sobrestamento';
 import { ROTULO_FASE_STJ } from '../../shared/temasStj';
@@ -13,8 +13,19 @@ const ROTULO_SUSP: Record<SugestaoTemaStj['suspensao'], string> = {
 };
 
 /** Um tema da base oficial, com questão, situação, suspensão e tese (recolhível). */
-export const ItemTemaStj: React.FC<{ t: SugestaoTemaStj; incluido: boolean; onIncluir?: () => void }> = ({ t, incluido, onIncluir }) => {
+export const ItemTemaStj: React.FC<{ t: SugestaoTemaStj; incluido: boolean; onIncluir?: () => void; copiavel?: boolean }> = ({ t, incluido, onIncluir, copiavel }) => {
   const [tese, setTese] = useState(false);
+  const [copiado, setCopiado] = useState(false);
+  const copiar = () => {
+    const rotulo = `${t.especie === 'relevancia' ? 'Tema de relevância' : 'Tema'} ${Number(t.numero).toLocaleString('pt-BR')}/STJ`;
+    navigator.clipboard
+      .writeText(t.tese ? `${rotulo}: ${t.tese}` : `${rotulo} (pendente): ${t.questao}`)
+      .then(() => {
+        setCopiado(true);
+        setTimeout(() => setCopiado(false), 2000);
+      })
+      .catch(() => undefined);
+  };
   const sobrestaria = t.fase === 'pendente' && t.suspensao !== 'nao_determinada';
   return (
     <li className="py-3.5">
@@ -38,6 +49,11 @@ export const ItemTemaStj: React.FC<{ t: SugestaoTemaStj; incluido: boolean; onIn
           {tese && t.tese && <p className="mt-1.5 border-l-2 border-linha pl-3 font-serif text-[14px] leading-relaxed text-tinta-2">{t.tese}</p>}
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          {copiavel && (
+            <button type="button" onClick={copiar} title={t.tese ? 'Copiar a tese' : 'Copiar a questão'} aria-label={`Copiar o tema ${t.numero}`} className="rounded-md p-2 text-tinta-3 hover:bg-tinta/[0.05] hover:text-tinta">
+              {copiado ? <Check className="size-4 text-ok" /> : <Copy className="size-4" />}
+            </button>
+          )}
           <a href={linkTema({ tribunal: 'STJ', numero: t.numero })} target="_blank" rel="noopener noreferrer" title="Página do tema no STJ" aria-label={`Abrir o tema ${t.numero} no STJ`} className="rounded-md p-2 text-tinta-3 hover:bg-tinta/[0.05] hover:text-toga">
             <ExternalLink className="size-4" />
           </a>

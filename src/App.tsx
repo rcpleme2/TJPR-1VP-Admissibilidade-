@@ -47,7 +47,7 @@ const DashboardOverview = lazy(() => import('./components/DashboardOverview').th
 const ChecklistView = lazy(() => import('./components/ChecklistView').then((m) => ({ default: m.ChecklistView })));
 const PrecedentsView = lazy(() => import('./components/PrecedentsView').then((m) => ({ default: m.PrecedentsView })));
 const SobrestamentoView = lazy(() => import('./components/SobrestamentoView').then((m) => ({ default: m.SobrestamentoView })));
-const ConsultaPrecedentes = lazy(() => import('./components/ConsultaPrecedentes').then((m) => ({ default: m.ConsultaPrecedentes })));
+const PesquisaView = lazy(() => import('./components/PesquisaView').then((m) => ({ default: m.PesquisaView })));
 const TechnicalGuideModal = lazy(() => import('./components/TechnicalGuideModal').then((m) => ({ default: m.TechnicalGuideModal })));
 const PDFExportModal = lazy(() => import('./components/PDFExportModal').then((m) => ({ default: m.PDFExportModal })));
 const ResultadoAgenteView = lazy(() => import('./components/ResultadoAgenteView').then((m) => ({ default: m.ResultadoAgenteView })));
@@ -996,7 +996,7 @@ export default function App() {
         {bancoAberto ? (
           <BancoDecisoesView usuario={usuario ? { id: usuario.id, papel: usuario.papel } : null} onAbrirCaso={abrirCasoDaLista} onClose={() => setBancoAberto(false)} />
         ) : consultaAberta ? (
-          <ConsultaPrecedentes baseCustom={baseCustom} onBaseChange={handleBaseChange} onClose={() => setConsultaAberta(false)} />
+          <PesquisaView baseCustom={baseCustom} onBaseChange={handleBaseChange} onClose={() => setConsultaAberta(false)} />
         ) : !analysisResult ? (
           <>
           <FilaCopilotView exames={exames} semPermissao={semPermissao} onPermitir={permitirPasta} onAbrir={abrirExame} onRepetir={repetirExame} onRemover={removerDaFila} />

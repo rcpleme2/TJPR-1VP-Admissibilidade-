@@ -187,10 +187,10 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={onOpenConsulta}
             className={link}
-            aria-label="Consultar súmulas"
+            aria-label="Pesquisar súmulas, temas e jurisprudência"
           >
             <Search className="size-4" />
-            <span className="hidden sm:inline">Súmulas</span>
+            <span className="hidden sm:inline">Pesquisa</span>
           </button>
           {onOpenBanco && (
             <button

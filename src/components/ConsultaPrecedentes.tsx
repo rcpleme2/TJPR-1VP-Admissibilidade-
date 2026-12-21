@@ -8,7 +8,9 @@ import { Botao, campo, campoArea, campoSelect, Folha, Marca, TituloSecao, type T
 interface Props {
   baseCustom: EntradaBase[];
   onBaseChange: (b: EntradaBase[]) => void;
-  onClose: () => void;
+  onClose?: () => void;
+  /** Dentro da tela "Pesquisa": sem o botão de voltar e sem o título. */
+  embutido?: boolean;
 }
 
 const SIT: Record<EntradaBase['situacao'], { r: string; tom: Tom }> = {
@@ -19,7 +21,7 @@ const SIT: Record<EntradaBase['situacao'], { r: string; tom: Tom }> = {
 
 const VAZIO: EntradaBase = { tipo: 'sumula', tribunal: 'STJ', numero: '', enunciado: '', situacao: 'vigente', palavrasChave: [], fonte: 'usuario' };
 
-export const ConsultaPrecedentes: React.FC<Props> = ({ baseCustom, onBaseChange, onClose }) => {
+export const ConsultaPrecedentes: React.FC<Props> = ({ baseCustom, onBaseChange, onClose, embutido }) => {
   const [q, setQ] = useState('');
   const [tribunal, setTribunal] = useState<FiltroTribunal>('todos');
   const [tipo, setTipo] = useState<FiltroTipo>('todos');
@@ -52,6 +54,7 @@ export const ConsultaPrecedentes: React.FC<Props> = ({ baseCustom, onBaseChange,
 
   return (
     <div className="space-y-8">
+      {!embutido && (
       <div>
         <button type="button" onClick={onClose} className="-ml-1 inline-flex items-center gap-1.5 rounded px-1 text-[13px] text-tinta-3 hover:text-tinta">
           <ArrowLeft className="size-3.5" /> Voltar
@@ -59,6 +62,7 @@ export const ConsultaPrecedentes: React.FC<Props> = ({ baseCustom, onBaseChange,
         <h1 className="mt-3 font-serif text-[32px] font-semibold leading-[1.1] tracking-[-0.015em] text-tinta">Súmulas e precedentes</h1>
         <p className="mt-2 max-w-2xl text-[15px] text-tinta-2">Consulta direta à base local, sem IA e sem envio a terceiros. O que não constar dela deve ser conferido no portal do STJ ou do STF.</p>
       </div>
+      )}
 
       <div className="space-y-3">
         <div className="relative">
@@ -74,12 +78,12 @@ export const ConsultaPrecedentes: React.FC<Props> = ({ baseCustom, onBaseChange,
           />
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <select aria-label="Tribunal" value={tribunal} onChange={(e) => setTribunal(e.target.value as FiltroTribunal)} className={`${campoSelect} h-8 w-auto text-[13px]`}>
+          <select aria-label="Tribunal" value={tribunal} onChange={(e) => setTribunal(e.target.value as FiltroTribunal)} className={`${campoSelect} h-8 !w-auto text-[13px]`}>
             <option value="todos">STJ e STF</option>
             <option value="STJ">STJ</option>
             <option value="STF">STF</option>
           </select>
-          <select aria-label="Tipo" value={tipo} onChange={(e) => setTipo(e.target.value as FiltroTipo)} className={`${campoSelect} h-8 w-auto text-[13px]`}>
+          <select aria-label="Tipo" value={tipo} onChange={(e) => setTipo(e.target.value as FiltroTipo)} className={`${campoSelect} h-8 !w-auto text-[13px]`}>
             <option value="todos">Todos os tipos</option>
             <option value="sumula">Súmulas</option>
             <option value="sumula_vinculante">Súmulas vinculantes</option>

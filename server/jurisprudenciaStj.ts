@@ -128,6 +128,62 @@ export async function buscarJurisprudencia(
   return { em: base.em, porQuestao };
 }
 
+export interface FiltroPesquisaJuris {
+  dispositivos: string;
+  q?: string;
+  orgao?: string;
+  /** aaaa-mm-dd */
+  desde?: string;
+  ate?: string;
+  limite?: number;
+}
+
+export class PesquisaInvalida extends Error {}
+
+/**
+ * Pesquisa da tela "Pesquisa": acórdãos que aplicam os dispositivos informados (obrigatório), com palavras opcionais
+ * para ordenar, filtro por órgão e período. Lê no máximo 8 arquivos por pesquisa (os dos candidatos mais bem colocados).
+ */
+export async function pesquisarJurisprudencia(f: FiltroPesquisaJuris): Promise<{ em: string; chaves: string[]; acordaos: AcordaoEncontrado[] } | null> {
+  const base = await indiceJuris();
+  if (!base) return null;
+  const todas = chavesDoTexto(f.dispositivos);
+  const chaves = todas.filter((k) => !chaveGenerica(k));
+  if (!chaves.length)
+    throw new PesquisaInvalida(
+      todas.length
+        ? 'Os dispositivos informados tratam só do cabimento do recurso (ex.: arts. 489 e 1.022 do CPC) e não são indexados. Informe um dispositivo de mérito.'
+        : 'Informe ao menos um dispositivo, por exemplo "art. 51 da Lei 8.245/91" ou "arts. 186 e 927 do CC".',
+    );
+  const { indice } = base;
+  const desdeMes = f.desde?.replace(/-/g, '').slice(0, 6);
+  // o arquivo é mensal (aaaammdd = fim do mês de publicação); o filtro fino é pela data do julgamento, depois
+  // publicação costuma vir semanas depois do julgamento: até 3 meses além da data final ainda pode ter julgados do período
+  const ateMes = f.ate ? limiteMeses(new Date(`${f.ate.slice(0, 7)}-01T00:00:00Z`), -4).slice(0, 6) : undefined;
+  const aceita = (e: EntradaIndice) =>
+    (!f.orgao || e.orgao === f.orgao) && (!desdeMes || e.nome.slice(0, 6) >= desdeMes) && (!ateMes || e.nome.slice(0, 6) < ateMes);
+  const refs = candidatosPorDispositivos(indice, chaves, 400, aceita);
+  const arquivos: number[] = [];
+  for (const r of refs) {
+    const a = desempacotar(r)[0];
+    if (!arquivos.includes(a)) arquivos.push(a);
+    if (arquivos.length >= 8) break;
+  }
+  const candidatos = [];
+  for (const r of refs) {
+    const [a, i] = desempacotar(r);
+    if (!arquivos.includes(a)) continue;
+    const e = indice.entradas[a];
+    const reg = (await registrosDoArquivo(e.orgao, e.nome))[i];
+    if (!reg) continue;
+    if (f.desde && reg[3] && reg[3] < f.desde) continue;
+    if (f.ate && reg[3] && reg[3] > f.ate) continue;
+    candidatos.push({ registro: reg, orgao: e.orgao, pontosChave: reg[5].filter((k) => chaves.includes(k)).length });
+  }
+  const limite = Math.min(Math.max(f.limite ?? 20, 1), 50);
+  return { em: base.em, chaves, acordaos: escolherAcordaos(candidatos, [f.q ?? '', f.dispositivos].join(' '), chaves, limite) };
+}
+
 // --- Atualização ---------------------------------------------------------------------------------
 
 interface RecursoPortal {

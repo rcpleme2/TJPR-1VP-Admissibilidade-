@@ -10,7 +10,8 @@ import {
   registroDoEspelho,
   rotuloChave,
 } from '../shared/jurisprudenciaStj';
-import { atualizarJurisprudencia, buscarJurisprudencia, configurarJurisprudenciaStj, situacaoJurisprudencia } from '../server/jurisprudenciaStj';
+import { atualizarJurisprudencia, buscarJurisprudencia, configurarJurisprudenciaStj, pesquisarJurisprudencia, situacaoJurisprudencia } from '../server/jurisprudenciaStj';
+import { citacaoAcordao, nomeProprio } from '../shared/jurisprudenciaStj';
 import { jurisprudenciaDasQuestoes, textoJurisprudencia } from '../server/assistente';
 import { criarStoreMemoria } from '../server/store/memory';
 import { idArquivo } from '../server/store/firestore';
@@ -138,6 +139,16 @@ describe('base no servidor (portal de dados abertos simulado)', () => {
     expect(texto).toContain('JURISPRUDÊNCIA DO STJ');
     expect(texto).toContain('Súmula 83/STJ');
     expect(texto).toContain('AgInt no AREsp 1, Terceira Turma');
+
+    // tela de Pesquisa: dispositivo obrigatório, filtros de órgão e período
+    const p = await pesquisarJurisprudencia({ dispositivos: 'art. 186 do CC', q: 'dano moral' });
+    expect(p!.chaves).toEqual(['CC:186']);
+    expect(p!.acordaos.map((a) => a.processo)).toEqual(['AgInt no AREsp 1']);
+    expect((await pesquisarJurisprudencia({ dispositivos: 'art. 186 do CC', orgao: 'quarta-turma' }))!.acordaos).toEqual([]);
+    expect((await pesquisarJurisprudencia({ dispositivos: 'art. 186 do CC', desde: '2026-11-11' }))!.acordaos).toEqual([]);
+    expect((await pesquisarJurisprudencia({ dispositivos: 'art. 186 do CC', desde: '2026-11-01', ate: '2026-11-30' }))!.acordaos).toHaveLength(1);
+    await expect(pesquisarJurisprudencia({ dispositivos: 'arts. 489 e 1.022 do CPC' })).rejects.toThrow(/cabimento/);
+    await expect(pesquisarJurisprudencia({ dispositivos: 'dano moral' })).rejects.toThrow(/ao menos um dispositivo/);
   });
 
   it('sem acórdão pertinente, o bloco diz isso', () => {
@@ -150,5 +161,14 @@ describe('nome dos arquivos no Firestore', () => {
     expect(idArquivo('juris-stj/indice.json.gz')).toBe('juris-stj__indice.json.gz');
     expect(idArquivo('juris-stj/terceira-turma/20261130.json.gz')).toBe('juris-stj__terceira-turma__20261130.json.gz');
     expect(idArquivo('temas-stj.csv.gz')).toBe('temas-stj.csv.gz');
+  });
+});
+
+describe('citação do acórdão', () => {
+  it('segue o manual: relator em nome próprio e data d.m.aaaa', () => {
+    expect(nomeProprio('JOÃO OTÁVIO DE NORONHA')).toBe('João Otávio de Noronha');
+    expect(citacaoAcordao({ processo: 'AgInt no AREsp 3.121.492', relator: 'DANIELA TEIXEIRA', orgao: 'Terceira Turma', data: '2026-10-07' })).toBe(
+      'AgInt no AREsp 3.121.492, Rel. Min. Daniela Teixeira, Terceira Turma, julgado em 7.10.2026',
+    );
   });
 });

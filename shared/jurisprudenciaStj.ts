@@ -235,14 +235,17 @@ export interface AcordaoEncontrado {
  * Candidatos de uma questão: os acórdãos que citam os mesmos dispositivos (peso maior para os dispositivos raros),
  * do mais recente ao mais antigo. Devolve as referências na ordem de preferência.
  */
-export function candidatosPorDispositivos(ind: IndiceJuris, chaves: string[], limite = 40): number[] {
+export function candidatosPorDispositivos(ind: IndiceJuris, chaves: string[], limite = 40, aceitaArquivo?: (e: EntradaIndice) => boolean): number[] {
   const N = Math.max(1, ind.total);
   const pontos = new Map<number, number>();
   for (const k of chaves.filter((x) => !chaveGenerica(x))) {
     const refs = ind.porChave.get(k);
     if (!refs?.length) continue;
     const peso = Math.log(1 + N / refs.length);
-    for (const r of refs) pontos.set(r, (pontos.get(r) ?? 0) + peso);
+    for (const r of refs) {
+      if (aceitaArquivo && !aceitaArquivo(ind.entradas[desempacotar(r)[0]])) continue;
+      pontos.set(r, (pontos.get(r) ?? 0) + peso);
+    }
   }
   const nome = (r: number) => ind.entradas[desempacotar(r)[0]]?.nome ?? '';
   return [...pontos.entries()]
@@ -294,4 +297,22 @@ export function rotuloChave(k: string): string {
     return `art. ${a} da Lei ${milhar(n)}/${ano}`;
   }
   return `art. ${a} do ${d}`;
+}
+
+const MAIUSCULAS_RELATOR = /^(DA|DE|DO|DAS|DOS|E)$/;
+/** "DANIELA TEIXEIRA" → "Daniela Teixeira" (preposições em minúsculas). */
+export function nomeProprio(n: string): string {
+  return n
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((p, i) => (i > 0 && MAIUSCULAS_RELATOR.test(p.toUpperCase()) ? p : p.charAt(0).toUpperCase() + p.slice(1)))
+    .join(' ');
+}
+
+/** Citação no padrão do manual de redação: "AgInt no AREsp 3.121.492, Rel. Min. Daniela Teixeira, Terceira Turma, julgado em 27.10.2026". */
+export function citacaoAcordao(a: Pick<AcordaoEncontrado, 'processo' | 'relator' | 'orgao' | 'data'>): string {
+  const [ano, mes, dia] = a.data.split('-');
+  const data = ano && mes && dia ? `${Number(dia)}.${mes}.${ano}` : a.data;
+  return `${a.processo}, Rel. Min. ${nomeProprio(a.relator.replace(/^MIN(ISTR[OA])?\.?\s+/i, ''))}, ${a.orgao}${data ? `, julgado em ${data}` : ''}`;
 }

@@ -147,6 +147,10 @@ describe('API HTTP', () => {
     expect(atual.sumulas).toBeUndefined(); // o navegador já tem esta versão
     const velha = await (await fetch(`${base}/api/sumulas-stj?em=2000-01-01`, { headers: { cookie } })).json();
     expect(velha.sumulas.length).toBe(b.sumulas.total);
+    const j = await fetch(`${base}/api/jurisprudencia-stj?dispositivos=${encodeURIComponent('art. 186 do CC')}`, { headers: { cookie } });
+    expect(j.status).toBe(503); // base ainda não carregada
+    expect((await fetch(`${base}/api/jurisprudencia-stj?dispositivos=x&orgao=quinta-turma`, { headers: { cookie } })).status).toBe(400);
+    expect((await fetch(`${base}/api/jurisprudencia-stj?dispositivos=x`)).status).toBe(401);
   });
 
   it('serve o caso de exemplo do assistente (versão 3)', async () => {

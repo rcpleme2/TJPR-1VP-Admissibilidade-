@@ -237,12 +237,21 @@ cadastra a súmula/tema na **própria base** (exportável/importável em JSON) e
 (`shared/precedentesBase.ts`) é pequena e curada; ela não substitui o portal oficial, cujo link aparece em cada item.
 Temas repetitivos/de repercussão geral e acórdãos nunca são "confirmados" automaticamente.
 
-## Consulta de súmulas e precedentes vinculantes
+## Pesquisa (súmulas, temas e jurisprudência)
 
-O botão **Consultar Súmulas** (cabeçalho) abre um campo de consulta exclusivo à base local, sem IA e sem enviar dados a terceiros. Aceita
-número (`7`), citação (`súmula 7 stj`, `SV 10`, `tema 466 stf`) ou palavras do enunciado (`reexame de prova`), com filtros por tribunal e tipo.
-Para números fora da base indica se são plausíveis ou inexistentes e leva ao portal oficial; o usuário cadastra/corrige na própria base
-(exportável/importável).
+O botão **Pesquisa** (cabeçalho) abre uma tela separada da análise, sem IA e sem custo de API, com três abas:
+
+- **Súmulas** — consulta à base local de súmulas, súmulas vinculantes e temas. Aceita número (`7`), citação (`súmula 7 stj`, `SV 10`,
+  `tema 466 stf`) ou palavras do enunciado (`reexame de prova`), com filtros por tribunal e tipo. Para números fora da base indica se
+  são plausíveis ou inexistentes e leva ao portal oficial; o usuário cadastra/corrige na própria base (exportável/importável).
+- **Temas do STJ** — temas repetitivos e de relevância (dados abertos do STJ) por número ou por palavras da questão, com filtro "só
+  mérito pendente"; cada tema mostra situação, suspensão, questão e tese, com botão de copiar e link para o STJ (`GET /api/temas-stj`).
+- **Jurisprudência do STJ** — acórdãos da base da Súmula 83 que aplicam os **dispositivos** informados (obrigatório; ex.: "arts. 186
+  e 927 do CC"), ordenados pelas palavras opcionais, com filtros de órgão julgador e período do julgamento
+  (`GET /api/jurisprudencia-stj?dispositivos=&q=&orgao=&desde=&ate=`). Cada acórdão traz órgão, relator, data, dispositivos e a
+  ementa (até 1.200 caracteres), com botão que copia a citação no padrão do manual ("AgInt no AREsp 3.121.492, Rel. Min. Daniela
+  Teixeira, Terceira Turma, julgado em 27.10.2026"). Dispositivos só de cabimento (arts. 489 e 1.022 do CPC etc.) não são indexados;
+  pesquisa só por palavras exigiria um índice de texto, ainda não implementado.
 
 ## Prazos e relevância
 

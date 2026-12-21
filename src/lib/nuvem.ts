@@ -1,5 +1,6 @@
 import type { TemaEncontrado } from '../../shared/temasStj';
 import type { SumulaStj } from '../../shared/sumulasStj';
+import type { AcordaoEncontrado } from '../../shared/jurisprudenciaStj';
 import type { EntradaBase } from '../../shared/precedentesBase';
 import type { RelatorioDivergencias } from '../../shared/divergencias';
 import type { Decisao, EdicaoDecisao, FiltroDecisoes, IndiceDecisoes } from '../../shared/decisoes';
@@ -139,6 +140,12 @@ export const nuvem = {
 
   /** Súmulas do STJ atualizadas pelo administrador (só vem a lista se a do servidor for mais nova que `em`). */
   sumulasStj: (em: string) => req<{ em: string; sumulas?: SumulaStj[] }>('GET', `/api/sumulas-stj?em=${encodeURIComponent(em)}`),
+
+  jurisprudenciaStj: (p: { dispositivos: string; q?: string; orgao?: string; desde?: string; ate?: string }) =>
+    req<{ em: string; chaves: string[]; acordaos: AcordaoEncontrado[] }>(
+      'GET',
+      `/api/jurisprudencia-stj?${new URLSearchParams(Object.entries(p).filter(([, v]) => v) as Array<[string, string]>)}`,
+    ),
 
   basesStj: {
     situacao: () => req<SituacaoBasesStj>('GET', '/api/admin/bases-stj'),
