@@ -13,6 +13,7 @@
  * Assim o início de todos os pedidos de um exame é idêntico e as peças são lidas do cache dos provedores.
  */
 import { z } from 'zod';
+import { temaPorNumero, type IndiceTemas, type TemaStj } from './temasStj';
 
 // --- Prompts -------------------------------------------------------------------------------------
 
@@ -300,6 +301,72 @@ export function tribunalTema(q: Pick<Questao, 'temaNum' | 'temaJustificativa'> &
 /** Número do tema sem "Tema" nem o tribunal ("Tema 1.076/STJ" → "1.076"). */
 export const numeroDoTema = (s: string) => s.trim().replace(/^tema\s*/i, '').replace(/\s*\/?\s*\b(STJ|STF)\b\s*$/i, '').trim();
 export const rotuloTema = (q: Questao) => (numeroDoTema(q.temaNum) ? `Tema ${numeroDoTema(q.temaNum)}/${tribunalTema(q)}` : 'tema');
+
+// --- Conferência dos temas na base oficial do STJ (código, sem IA) ---------------------------------------
+
+/** Resultado da conferência do tema de uma questão na base de temas do STJ (dados abertos). */
+export const TemaBaseSchema = z.object({
+  questao: z.string().max(10),
+  tribunal: z.enum(['STJ', 'STF']),
+  numero: z.string().max(12),
+  /** true: achado na base; false: não consta; null: sem base local (tema do STF). */
+  encontrado: z.boolean().nullable(),
+  situacao: z.string().max(200).default(''),
+  /** Divergência entre a base e a conclusão da IA; vazio se tudo confere. */
+  aviso: z.string().max(600).default(''),
+});
+export type TemaBase = z.infer<typeof TemaBaseSchema>;
+
+const avisoFase = (q: Questao, t: TemaStj): string => {
+  const tema = temaDe(q);
+  if (t.fase === 'cancelado') return `A base do STJ indica que o Tema ${t.numero} foi cancelado (${t.situacao}). Confira se ele ainda se aplica.`;
+  if (t.fase === 'pendente' && (tema === 'conforme' || tema === 'contrario'))
+    return `A base do STJ indica que o Tema ${t.numero} ainda não foi julgado (${t.situacao}). Confira se o caso é de sobrestamento.`;
+  if (t.fase === 'julgado' && tema === 'afetado') return `A base do STJ indica que o Tema ${t.numero} já foi julgado (${t.situacao}). Confira se o acórdão está conforme ou contrário à tese.`;
+  return '';
+};
+
+/**
+ * Confere na base oficial do STJ o tema indicado em cada questão: número, situação e coerência com a conclusão da IA.
+ * Se o tema for achado, a tese (julgado) ou a questão submetida (pendente) passa a ser o texto oficial da base.
+ * Temas do STF não têm base local: ficam marcados para conferência no portal do STF.
+ */
+export function conferirTemasNaBase(questoes: Questao[], indice: IndiceTemas | null): { questoes: Questao[]; temasBase: TemaBase[] } {
+  const temasBase: TemaBase[] = [];
+  const out = questoes.map((q) => {
+    const numero = numeroDoTema(q.temaNum).replace(/\D/g, '');
+    if (!numero || temaDe(q) === 'nao' || !temaDe(q)) return q;
+    if (tribunalTema(q) === 'STJ' && !indice) return q;
+    const r = conferirTemaNaBase(q, indice ? temaPorNumero(indice, numero, 'repetitivo') : undefined);
+    if (r.temaBase) temasBase.push(r.temaBase);
+    return r.questao;
+  });
+  return { questoes: out, temasBase };
+}
+
+/** Confere o tema de uma questão com o registro achado na base do STJ (undefined: não consta). */
+export function conferirTemaNaBase(q: Questao, t: TemaStj | undefined): { questao: Questao; temaBase: TemaBase | null } {
+  const numero = numeroDoTema(q.temaNum).replace(/\D/g, '');
+  if (!numero) return { questao: q, temaBase: null };
+  const tribunal = tribunalTema(q);
+  if (tribunal === 'STF')
+    return {
+      questao: q,
+      temaBase: { questao: q.numero, tribunal, numero, encontrado: null, situacao: '', aviso: `Não há base local de temas do STF. Confira o Tema ${numero} no portal do STF.` },
+    };
+  if (!t) return { questao: q, temaBase: { questao: q.numero, tribunal, numero, encontrado: false, situacao: '', aviso: `O Tema ${numero} não consta da base oficial do STJ. Confira o número.` } };
+  const oficial = t.fase === 'julgado' ? t.tese || t.questao : t.questao;
+  return {
+    questao: oficial ? { ...q, temaNum: numero, temaTese: oficial.slice(0, 4000) } : { ...q, temaNum: numero },
+    temaBase: { questao: q.numero, tribunal, numero, encontrado: true, situacao: t.situacao.slice(0, 200), aviso: avisoFase(q, t) },
+  };
+}
+
+/** A conferência na base vale para o tema que está na questão agora (se a pessoa trocou o número, não vale mais). */
+export function temaBaseAtual(r: Pick<ResultadoAssistente, 'temasBase'>, q: Questao): TemaBase | undefined {
+  const numero = numeroDoTema(q.temaNum).replace(/\D/g, '');
+  return r.temasBase?.find((t) => t.questao === q.numero && t.numero === numero && t.tribunal === tribunalTema(q));
+}
 
 /**
  * Precedência (a primeira que se aplicar encerra o exame):
@@ -646,6 +713,10 @@ export const ResultadoAssistenteSchema = z.object({
   conferidos: z.record(z.string().max(40), Assinatura).default({}),
   minutaEditada: z.string().max(200_000).optional(),
   arquivosNaoLidos: z.array(z.string().max(300)).max(40).default([]),
+  /** Conferência dos temas na base oficial do STJ, feita pelo código logo depois da triagem. */
+  temasBase: z.array(TemaBaseSchema).max(60).optional(),
+  /** Versão (data) da base de temas do STJ usada na conferência. */
+  baseTemasEm: z.string().max(40).optional(),
   /** Verificação independente do pedido 3 (outro motor ou o mesmo, conforme as configurações). */
   verificacao: VerificacaoAssistenteSchema.optional(),
   /**

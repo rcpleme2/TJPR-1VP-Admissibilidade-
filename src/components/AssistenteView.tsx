@@ -9,6 +9,11 @@ import {
   passoAtual,
   redigirMinuta,
   chavesPendentes,
+  conferirTemaNaBase,
+  numeroDoTema,
+  temaBaseAtual,
+  tribunalTema,
+  type TemaBase,
   rotuloChave,
   ROTULO_DESTINO,
   type Conclusao,
@@ -18,6 +23,7 @@ import {
   type Requisitos,
   type ResultadoAssistente,
 } from '../../shared/assistente';
+import { nuvem } from '../lib/nuvem';
 import { Botao, campo, campoArea, campoSelect, Folha, Marca, Nota, TituloSecao, type Tom } from './ui';
 
 interface Props {
@@ -72,6 +78,50 @@ const Aguardando: React.FC<{
   ) : null;
 
 /** O que o verificador achou de uma conclusão do analista. */
+/** Resultado da conferência do tema na base oficial do STJ (feita pelo código, sem IA). */
+const NotaBaseTema: React.FC<{ item?: TemaBase; em?: string; temTema: boolean; stj: boolean; onConferir: () => Promise<void> }> = ({ item, em, temTema, stj, onConferir }) => {
+  const [estado, setEstado] = useState<{ andamento?: boolean; erro?: string }>({});
+  if (!temTema) return null;
+  const versao = em ? ` (versão de ${new Date(em).toLocaleDateString('pt-BR')})` : '';
+  if (!item && !em && !stj) return null;
+  if (!item)
+    return (
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-tinta-3">
+        <span>{stj ? 'Tema ainda não conferido na base oficial do STJ.' : 'Tema do STF: não há base local. Confira no portal do STF.'}</span>
+        {stj && (
+          <Botao
+            tamanho="sm"
+            disabled={estado.andamento}
+            onClick={() => {
+              setEstado({ andamento: true });
+              onConferir()
+                .then(() => setEstado({}))
+                .catch((e: Error) => setEstado({ erro: e.message }));
+            }}
+          >
+            {estado.andamento ? <Loader2 className="size-3.5 animate-spin" /> : <ShieldCheck className="size-3.5" />} Conferir na base do STJ
+          </Botao>
+        )}
+        {estado.erro && <span className="text-obice">{estado.erro}</span>}
+      </div>
+    );
+  if (item.encontrado && !item.aviso)
+    return (
+      <p className="mt-2 flex items-start gap-1.5 text-[13px] text-ok">
+        <ShieldCheck aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+        <span>
+          Conferido na base oficial do STJ{versao}: {item.situacao || 'situação não informada'}. A tese abaixo é o texto oficial.
+        </span>
+      </p>
+    );
+  return (
+    <div className="mt-2 border-l-2 border-atencao-barra bg-atencao-fundo px-3.5 py-2.5 text-[13px] text-tinta">
+      <p className="font-medium text-atencao">{item.encontrado === null ? 'Tema sem base local' : `Base oficial do STJ${versao}`}</p>
+      <p className="mt-1 text-tinta-2">{item.aviso}</p>
+    </div>
+  );
+};
+
 const NotaVerificador: React.FC<{
   item?: ItemVerificacao;
   valor: string;
@@ -338,6 +388,17 @@ export const AssistenteView: React.FC<Props> = ({
       ...r,
       questoes: r.questoes.map((q) => (q.numero === n ? { ...q, ...patch } : q)),
     });
+  /** Confere na base oficial do STJ o tema que está na questão (depois de a pessoa trocar o número). */
+  const conferirTema = async (q: Questao) => {
+    const { atualizadaEm, temas } = await nuvem.temasStj({ numero: numeroDoTema(q.temaNum).replace(/\D/g, '') });
+    const { questao, temaBase } = conferirTemaNaBase(q, temas.find((t) => t.especie === 'repetitivo') ?? temas[0]);
+    onChange({
+      ...r,
+      questoes: r.questoes.map((x) => (x.numero === q.numero ? questao : x)),
+      temasBase: [...(r.temasBase ?? []).filter((t) => t.questao !== q.numero), ...(temaBase ? [temaBase] : [])],
+      baseTemasEm: atualizadaEm,
+    });
+  };
   const mudarReq = (n: string, patch: Partial<Requisitos>) =>
     onChange({
       ...r,
@@ -705,6 +766,15 @@ export const AssistenteView: React.FC<Props> = ({
                         )}
                         <Trecho texto={origem[`${c}Trecho`]} rotulo={c === 'fatos' && origem.fatosRecursoTrecho?.trim() ? 'Do acórdão' : undefined} />
                         {c === 'fatos' && <Trecho texto={origem.fatosRecursoTrecho} rotulo="Das razões recursais (o que exigiria nova valoração)" />}
+                        {c === 'tema' && (
+                          <NotaBaseTema
+                            item={temaBaseAtual(r, q)}
+                            em={r.baseTemasEm}
+                            temTema={valor !== 'nao' && Boolean(numeroDoTema(q.temaNum))}
+                            stj={tribunalTema(q) === 'STJ'}
+                            onConferir={() => conferirTema(q)}
+                          />
+                        )}
                         {c !== 'tema' && (
                           <NotaVerificador
                             item={ver.get(`${q.numero}.${c}`)}

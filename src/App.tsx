@@ -698,6 +698,8 @@ export default function App() {
         prejudicial: prejudicial(r.dados, r.questoes),
         conferidos: {},
         arquivosNaoLidos: r.arquivosNaoLidos,
+        ...(r.baseTemasEm || r.temasBase?.length ? { temasBase: r.temasBase ?? [] } : {}),
+        ...(r.baseTemasEm ? { baseTemasEm: r.baseTemasEm } : {}),
         log: r.log,
         meta: { provedor: r.motor.provedor, modelo: r.motor.modelo.slice(0, 80), geradoEm: new Date().toISOString() },
       };

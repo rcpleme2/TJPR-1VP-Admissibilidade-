@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { buscarTemas, faseDaSituacao, indexar, lerCsv, lerTemasStj, suspensaoDoTexto, temaPorNumero, temasCitados } from '../shared/temasStj';
 import { sobrestamentoInicial } from '../shared/sobrestamento';
+import { conferirTemasNaBase, type Questao } from '../shared/assistente';
+import { textoTemasTriagem } from '../server/assistente';
 
 const CAB =
   'sequencialPrecedente,tipoPrecedente,numeroPrecedente,dataPrimeiraAfetacao,dataJulgamento,dataPublicacaoAcordao,situacao,informacoesComplementares,questaoSubmetidaAJulgamento,teseFirmada,anotacoesNUGEPNAC,delimitacaoJulgado,entendimentoAnterior,referenciaLegislativa,referenciaSumular,sumulaOriginada,audienciaPublica,dataAudienciaPublica,orgaoJulgador,Assuntos,numeroRepercussaoGeralSTF,descricaoRepercussaoGeral';
@@ -63,5 +65,39 @@ describe('base de temas do STJ', () => {
     expect(inexistente.temas[0].foraDaBase).toBe(true);
 
     expect(sobrestamentoInicial({ temasRepetitivos: [] }).conclusao).toBe('nao_ha_tema');
+  });
+});
+
+describe('conferência dos temas da triagem na base', () => {
+  const base = indexar(lerTemasStj(CSV));
+  const q = (o: Record<string, string>) =>
+    ({ numero: '1', titulo: 't', argumento: '', argumentoTrecho: '', dispositivos: '', tema: 'conforme', temaNum: '', temaTribunal: 'STJ', temaTese: 'tese inventada', temaSintese: '', temaJustificativa: '', temaTrecho: '', ...o }) as Questao;
+  it('tema julgado: confere e usa a tese oficial', () => {
+    const r = conferirTemasNaBase([q({ temaNum: 'Tema 466/STJ' })], base);
+    expect(r.questoes[0].temaTese).toBe('As instituições financeiras respondem objetivamente.');
+    expect(r.questoes[0].temaNum).toBe('466');
+    expect(r.temasBase[0]).toMatchObject({ encontrado: true, aviso: '' });
+  });
+  it('tema pendente marcado como conforme gera aviso; número inexistente também', () => {
+    const r = conferirTemasNaBase([q({ temaNum: '1300' }), q({ numero: '2', temaNum: '9999' })], base);
+    expect(r.temasBase[0].aviso).toMatch(/ainda não foi julgado/);
+    expect(r.questoes[0].temaTese).toMatch(/tarifa de cadastro/);
+    expect(r.temasBase[1]).toMatchObject({ encontrado: false });
+    expect(r.questoes[1].temaTese).toBe('tese inventada');
+  });
+  it('tema do STF fica para conferência no portal; questão sem tema é ignorada', () => {
+    const r = conferirTemasNaBase([q({ temaNum: '1046', temaTribunal: 'STF' }), q({ numero: '2', tema: 'nao', temaNum: '' })], base);
+    expect(r.temasBase).toHaveLength(1);
+    expect(r.temasBase[0]).toMatchObject({ tribunal: 'STF', encontrado: null });
+  });
+  it('sem base, nada muda nos temas do STJ', () => {
+    const r = conferirTemasNaBase([q({ temaNum: '466' })], null);
+    expect(r.temasBase).toEqual([]);
+    expect(r.questoes[0].temaTese).toBe('tese inventada');
+  });
+  it('o bloco da triagem diz que não há pesquisa e lista os candidatos', () => {
+    const t = textoTemasTriagem(buscarTemas(base, 'tarifa de cadastro contrato bancário'), '2026-12-19T10:00:00Z');
+    expect(t).toMatch(/Não há pesquisa na web/);
+    expect(t).toMatch(/Tema repetitivo 1300\/STJ/);
   });
 });

@@ -260,7 +260,8 @@ export function buscarTemas(
 export function temaPorNumero(indice: IndiceTemas, numero: string, especie?: TemaStj['especie']): TemaStj | undefined {
   const n = numero.replace(/\D/g, '');
   if (!n) return undefined;
-  return indice.temas.find((t) => t.numero === n && (!especie || t.especie === especie)) ?? indice.temas.find((t) => t.numero === n);
+  // sem espécie indicada, o repetitivo tem preferência (é o caso comum; os de relevância têm numeração própria)
+  return indice.temas.find((t) => t.numero === n && t.especie === (especie ?? 'repetitivo')) ?? indice.temas.find((t) => t.numero === n);
 }
 
 /** Números de temas do STJ citados no texto ("Tema 466/STJ", "Tema Repetitivo n. 1.076"). */

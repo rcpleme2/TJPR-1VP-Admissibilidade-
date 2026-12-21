@@ -2,7 +2,7 @@ import type { Nivel } from '../../shared/modelos';
 import type { AlertaInjecao } from '../../shared/injecao';
 import type { EntradasPrazo, Provedor, UploadedFileItem } from '../types/admissibility';
 import type { RegistroDados } from '../../shared/registro';
-import type { Dados, ItemVerificacao, LogEtapa, Prompts, Questao, Requisitos } from '../../shared/assistente';
+import type { Dados, ItemVerificacao, LogEtapa, Prompts, Questao, Requisitos, TemaBase } from '../../shared/assistente';
 
 function arquivoParaBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -229,6 +229,8 @@ export const assistente = {
       log: LogEtapa[];
       motor: { provedor: string; modelo: string };
       avisosSeguranca?: AlertaInjecao[];
+      temasBase?: TemaBase[];
+      baseTemasEm?: string;
     },
   /** Pedido 3, só para as questões indicadas. */
   requisitos: async (p: ParametrosAssistente) =>

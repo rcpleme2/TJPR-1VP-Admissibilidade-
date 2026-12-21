@@ -4,6 +4,9 @@
  *   requisitos  → pedido 3 (demais requisitos), só para as questões indicadas (no Claude, em lote por padrão)
  *   verificacao → conferência independente do pedido 3 pelo motor do verificador (no Claude, em lote por padrão)
  *
+ * Temas: a triagem recebe os candidatos da base oficial de temas do STJ e, com ela disponível, não pesquisa na web;
+ * depois da resposta, o código confere número e situação de cada tema na base (conferirTemasNaBase).
+ *
  * Cache: todos os pedidos de um exame começam igual (instruções comuns + peças, com ponto de cache no fim das peças);
  * a tarefa de cada um vem depois. Assim os pedidos seguintes (e as correções de formato) leem as peças do cache.
  */
@@ -12,6 +15,7 @@ import { z } from 'zod';
 import {
   arquivosNaoLidos,
   completarPrompts,
+  conferirTemasNaBase,
   DadosSchema,
   ItemVerificacaoIaSchema,
   MAX_INSTRUCOES_ASSISTENTE,
@@ -30,12 +34,14 @@ import {
   type Prompts,
   type Questao,
   type Requisitos,
+  type TemaBase,
 } from '../shared/assistente';
 import { AnalyzeRequestSchema, PROVEDORES } from '../shared/schema';
 import type { AlertaInjecao } from '../shared/injecao';
 import { USO_ZERO } from '../shared/custos';
 import { LOTE_PADRAO } from './config';
-import { candidatosStj, textoCandidatosStj, validarArquivos } from './analyze';
+import { candidatosStj, validarArquivos } from './analyze';
+import type { TemaEncontrado } from '../shared/temasStj';
 import { chamarModelo, custoDaResposta, extrairJson, resolverMotor, type Chamar, type Motor, type Pesquisa, type RespostaModelo } from './agente/orquestrar';
 import { ProviderError, type ParteEntrada } from './providers/types';
 import { ETAPAS_ASSISTENTE, type EtapaAssistente } from '../shared/modelos';
@@ -106,21 +112,38 @@ export function partesDosArquivos(files: PedidoAssistente['files'], avisos: Aler
   return partes;
 }
 
-/** Temas do STJ da base oficial parecidos com as peças (ajuda a triagem a não deixar tema de fora). */
-async function temasPreCarregados(files: PedidoAssistente['files']): Promise<ParteEntrada[]> {
+/**
+ * Temas do STJ da base oficial (dados abertos) parecidos com as peças, enviados junto com a triagem. Com a base
+ * disponível, a triagem não pesquisa na web: a IA escolhe entre os candidatos e o código confere o número depois.
+ */
+async function temasPreCarregados(files: PedidoAssistente['files']): Promise<{ partes: ParteEntrada[]; base: Awaited<ReturnType<typeof baseStj>> }> {
   const base = await baseStj(6000);
-  if (!base) return [];
+  if (!base) return { partes: [], base: null };
   const c = candidatosStj({ files, notes: '' } as unknown as Parameters<typeof candidatosStj>[0], base.indice);
-  const t = textoCandidatosStj(c, base.atualizadaEm);
-  return t
-    ? [{ kind: 'text', text: `\nApoio para a triagem (base oficial de temas do STJ, selecionados por semelhança de texto; podem não ter relação com o caso):\n${t}` }]
-    : [];
+  return { partes: [{ kind: 'text', text: textoTemasTriagem(c, base.atualizadaEm) }], base };
+}
+
+/** Bloco dos candidatos para a triagem do assistente (campos tema, temaNum, temaTribunal e temaTese). */
+export function textoTemasTriagem(c: TemaEncontrado[], atualizadaEm: string): string {
+  const data = atualizadaEm.slice(0, 10);
+  const regras = [
+    `\nBASE OFICIAL DE TEMAS DO STJ (dados abertos do STJ, versão de ${data}). Não há pesquisa na web neste pedido: use esta base.`,
+    'Os temas listados foram selecionados por semelhança de texto com as peças e podem não ter relação com o caso. Indique um deles só se a questão submetida a julgamento coincidir com a questão do recurso; copie o número e, em temaTese, o texto literal da tese (tema julgado) ou da questão (tema pendente).',
+    'A situação informada aqui é a oficial: tema com mérito pendente é "afetado"; tema com tese firmada é "conforme" ou "contrario".',
+    'Tema do STJ fora da lista ou tema de repercussão geral do STF: indique só se tiver certeza do número e da tese. O sistema confere os números do STJ na base depois da resposta.',
+  ];
+  if (!c.length) return [...regras, '(Nenhum tema da base pareceu próximo das peças.)'].join('\n');
+  const linhas = c.map(
+    (t) =>
+      `- ${t.especie === 'relevancia' ? 'Tema de relevância' : 'Tema repetitivo'} ${t.numero}/STJ (${t.situacao}). Questão: ${t.questao.slice(0, 600)}${t.tese ? ` Tese: ${t.tese.slice(0, 600)}` : ''}`,
+  );
+  return [...regras, ...linhas].join('\n');
 }
 
 const PESQUISA: Record<Pedido, Pesquisa> = {
   dados: { buscas: 0, paginas: 0, esforco: 'low' },
-  // no Claude, a triagem pode conferir os temas nos sites oficiais do STJ e do STF
-  triagem: { buscas: 5, paginas: 8, esforco: 'medium' },
+  // sem a base de temas do STJ (falha no download), a triagem no Claude confere os temas nos sites oficiais
+  triagem: { buscas: 3, paginas: 4, esforco: 'medium' },
   requisitos: { buscas: 0, paginas: 0, esforco: 'medium' },
   verificacao: { buscas: 0, paginas: 0, esforco: 'medium' },
 };
@@ -158,8 +181,10 @@ async function pedir<T>(
   log: LogEtapa[],
   etapa: (m: string) => void,
   chamar: Chamar,
+  /** Sem pesquisa na web mesmo no Claude (ex.: triagem com a base de temas do STJ). */
+  semPesquisa = false,
 ): Promise<T[]> {
-  const pesquisa = motor.provider === 'claude' ? PESQUISA[pedido] : { buscas: 0, paginas: 0, esforco: PESQUISA[pedido].esforco };
+  const pesquisa = motor.provider === 'claude' && !semPesquisa ? PESQUISA[pedido] : { buscas: 0, paginas: 0, esforco: PESQUISA[pedido].esforco };
   const uma = async (ps: ParteEntrada[], pq: Pesquisa, rotulo: string) => {
     const inicio = new Date();
     try {
@@ -210,6 +235,8 @@ export interface ResultadoInicio {
   log: LogEtapa[];
   motor: { provedor: string; modelo: string };
   avisosSeguranca: AlertaInjecao[];
+  temasBase: TemaBase[];
+  baseTemasEm?: string;
 }
 
 /** Pedidos 1 e 2 ao mesmo tempo, sempre por envio direto (são rápidos; o lote fica para a fase 3). */
@@ -225,17 +252,23 @@ export async function iniciarExame(p: PedidoAssistente, apiKey: string, etapa: (
   const marca = marcaDoExame(p.files);
   const sistema = montarSistemaComum(prompts, p.instrucoes, marca);
   const apoio = await temasPreCarregados(p.files);
+  const comBase = Boolean(apoio.base);
   const log: LogEtapa[] = [];
   etapa('Enviando os dois pedidos ao mesmo tempo: dados do processo e triagem das questões…');
   const [rDados, rTriagem] = await Promise.allSettled([
     pedir('dados', motorDados, sistema, [...partes, blocoTarefa(marca, montarTarefa('dados', prompts))], DadosSchema, log, etapa, chamar),
-    pedir('triagem', motorTriagem, sistema, [...partes, ...apoio, blocoTarefa(marca, montarTarefa('triagem', prompts))], QuestaoIaSchema, log, etapa, chamar),
+    pedir('triagem', motorTriagem, sistema, [...partes, ...apoio.partes, blocoTarefa(marca, montarTarefa('triagem', prompts))], QuestaoIaSchema, log, etapa, chamar, comBase),
   ]);
   if (signal?.aborted) throw new ProviderError('Análise cancelada pelo usuário.', 499, false);
   if (rDados.status === 'rejected') throw rDados.reason;
   if (rTriagem.status === 'rejected') throw rTriagem.reason;
   const dados = rDados.value[0]!;
-  const questoes = rTriagem.value.map((q, i) => ({ ...q, numero: String(i + 1) }));
+  // o código confere na base do STJ os temas indicados (número, situação e texto oficial da tese)
+  const conferidos = conferirTemasNaBase(
+    rTriagem.value.map((q, i) => ({ ...q, numero: String(i + 1) })),
+    apoio.base?.indice ?? null,
+  );
+  const questoes = conferidos.questoes;
   return {
     dados,
     questoes,
@@ -246,6 +279,8 @@ export async function iniciarExame(p: PedidoAssistente, apiKey: string, etapa: (
     log,
     motor: { provedor: p.provider, modelo: [...new Set([motorDados.model, motorTriagem.model])].join(' + ') },
     avisosSeguranca: avisos,
+    temasBase: conferidos.temasBase,
+    ...(apoio.base ? { baseTemasEm: apoio.base.atualizadaEm } : {}),
   };
 }
 
