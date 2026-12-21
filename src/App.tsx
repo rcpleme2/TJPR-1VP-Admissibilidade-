@@ -1,3 +1,4 @@
+import { definirSumulasStj, sumulasStj } from '../shared/sumulasStj';
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Header } from './components/Header';
 import { DocumentUploadSection } from './components/DocumentUploadSection';
@@ -118,6 +119,14 @@ export default function App() {
     if (isAnalyzing || configAberta) return;
     nuvem.chaveGeral.situacao().then(setUsoGeral, () => setUsoGeral(null));
   }, [usuario, temChaveGeral, isAnalyzing, configAberta, usoVersao]);
+  // súmulas do STJ atualizadas pelo administrador depois da publicação do sistema
+  useEffect(() => {
+    if (!usuario) return;
+    nuvem.sumulasStj(sumulasStj().em).then(
+      (r) => r.sumulas && definirSumulasStj(r.sumulas, r.em),
+      () => undefined,
+    );
+  }, [usuario]);
   const [autenticando, setAutenticando] = useState(true);
   const [contaAberta, setContaAberta] = useState(false);
   const [histAberto, setHistAberto] = useState(false);
@@ -480,10 +489,19 @@ export default function App() {
   const continuaNoLote = (e: Error, lote: string | null) => Boolean(lote) && e.name !== 'AbortError' && e.name !== 'ErroServidor';
 
   /** Aplica o resultado do pedido 3 (direto ou de um lote retomado). */
-  const aplicarRequisitos = (resp: { requisitos: Requisitos[]; log: LogEtapa[] }) =>
+  const aplicarRequisitos = (resp: { requisitos: Requisitos[]; log: LogEtapa[]; acordaosStj?: ResultadoAssistente['acordaosStj']; baseJurisEm?: string }) =>
     setAnalysisResult((prev) =>
       prev && ehAssistente(prev)
-        ? { ...prev, requisitos: resp.requisitos, ia: { ...prev.ia, requisitos: resp.requisitos }, verificacao: undefined, aguardando: undefined, log: [...prev.log, ...resp.log].slice(-40) }
+        ? {
+            ...prev,
+            requisitos: resp.requisitos,
+            ia: { ...prev.ia, requisitos: resp.requisitos },
+            // lote retomado não traz os acórdãos: mantém os do envio, se houver
+            ...(resp.baseJurisEm ? { acordaosStj: resp.acordaosStj ?? {}, baseJurisEm: resp.baseJurisEm } : {}),
+            verificacao: undefined,
+            aguardando: undefined,
+            log: [...prev.log, ...resp.log].slice(-40),
+          }
         : prev,
     );
   const aplicarVerificacao = (resp: { itens: ItemVerificacao[]; log: LogEtapa[]; motor: { provedor: string; modelo: string } }) =>

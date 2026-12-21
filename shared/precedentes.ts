@@ -1,6 +1,6 @@
 import { FAIXAS_SUMULAS } from './regras';
 import { BASE_INICIAL, type EntradaBase } from './precedentesBase';
-import { SUMULAS_STJ } from './sumulasStjDados';
+import { sumulasStj, versaoSumulasStj } from './sumulasStj';
 import type { AdmissibilityAnalysisResult, CitacaoPrecedente, ModelOutput } from './schema';
 
 type Tribunal = 'STJ' | 'STF';
@@ -243,20 +243,29 @@ function avaliarEntrada(e: EntradaBase, contexto: string): CitacaoPrecedente['ve
   };
 }
 
-/** Todas as súmulas do STJ, do PDF oficial de enunciados (situação e texto oficiais). */
-const OFICIAIS_STJ: EntradaBase[] = SUMULAS_STJ.map((x) => ({
-  tipo: 'sumula',
-  tribunal: 'STJ',
-  numero: String(x.numero),
-  enunciado: x.enunciado,
-  situacao: x.situacao,
-  palavrasChave: [],
-  fonte: 'base_oficial',
-}));
+/** Todas as súmulas do STJ, do PDF oficial de enunciados (situação e texto oficiais); refeito se a base mudar. */
+let oficiais: { versao: number; lista: EntradaBase[] } | null = null;
+function oficiaisStj(): EntradaBase[] {
+  if (oficiais?.versao !== versaoSumulasStj()) {
+    oficiais = {
+      versao: versaoSumulasStj(),
+      lista: sumulasStj().lista.map((x) => ({
+        tipo: 'sumula',
+        tribunal: 'STJ',
+        numero: String(x.numero),
+        enunciado: x.enunciado,
+        situacao: x.situacao,
+        palavrasChave: [],
+        fonte: 'base_oficial',
+      })),
+    };
+  }
+  return oficiais.lista;
+}
 
 export function montarBase(custom: EntradaBase[] = []): Map<string, EntradaBase> {
   const base = new Map<string, EntradaBase>();
-  for (const e of OFICIAIS_STJ) base.set(chaveBase(e), e);
+  for (const e of oficiaisStj()) base.set(chaveBase(e), e);
   // a base inicial traz as palavras-chave de contexto; texto e situação das súmulas do STJ vêm da base oficial
   for (const e of BASE_INICIAL) {
     const oficial = base.get(chaveBase(e));

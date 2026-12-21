@@ -2,7 +2,7 @@ import type { Nivel } from '../../shared/modelos';
 import type { AlertaInjecao } from '../../shared/injecao';
 import type { EntradasPrazo, Provedor, UploadedFileItem } from '../types/admissibility';
 import type { RegistroDados } from '../../shared/registro';
-import type { Dados, ItemVerificacao, LogEtapa, Prompts, Questao, Requisitos, TemaBase } from '../../shared/assistente';
+import type { Dados, ItemVerificacao, LogEtapa, Prompts, Questao, Requisitos, TemaBase, AcordaoStj } from '../../shared/assistente';
 
 function arquivoParaBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -238,6 +238,8 @@ export const assistente = {
       requisitos: Requisitos[];
       log: LogEtapa[];
       motor: { provedor: string; modelo: string };
+      acordaosStj?: Record<string, AcordaoStj[]>;
+      baseJurisEm?: string;
     },
   /** Verificação do pedido 3 pelo motor do verificador. */
   verificacao: async (p: ParametrosAssistente) =>

@@ -19,8 +19,7 @@ import { detectarInjecao, type AlertaInjecao } from '../../shared/injecao';
 import type { AnalyzeRequest, Provedor } from '../../shared/schema';
 import { linkTema } from '../../shared/sobrestamento';
 import { temaPorNumero, type IndiceTemas } from '../../shared/temasStj';
-import { SUMULAS_STJ, SUMULAS_STJ_EM } from '../../shared/sumulasStjDados';
-import type { SumulaStj } from '../../shared/sumulasStj';
+import { sumulasStj, type SumulaStj } from '../../shared/sumulasStj';
 import { linkOficial } from '../../shared/precedentes';
 import { candidatosStj, ROTULO_PAPEL, validarArquivos } from '../analyze';
 import { LOTE_PADRAO, MODELO_FIXO } from '../config';
@@ -115,10 +114,11 @@ export function sumulasStjCitadas(texto: string): number[] {
 export function blocoSumulasStj(req: AnalyzeRequest): string {
   const citadas = sumulasStjCitadas([req.notes ?? '', ...req.files.map((f) => f.textPreview ?? '')].join('\n').slice(0, 400_000));
   const nums = [...new Set([...SUMULAS_ADMISSIBILIDADE, ...citadas])].sort((a, b) => a - b);
-  const sumulas = nums.map((n) => SUMULAS_STJ.find((x) => x.numero === n)).filter((x): x is SumulaStj => Boolean(x));
+  const { lista, em } = sumulasStj();
+  const sumulas = nums.map((n) => lista.find((x) => x.numero === n)).filter((x): x is SumulaStj => Boolean(x));
   if (!sumulas.length) return '';
   return [
-    `FONTE OFICIAL PRÉ-CARREGADA: enunciados das súmulas do STJ (PDF oficial de enunciados do STJ, versão de ${SUMULAS_STJ_EM}).`,
+    `FONTE OFICIAL PRÉ-CARREGADA: enunciados das súmulas do STJ (PDF oficial de enunciados do STJ, versão de ${em}).`,
     'Para usar uma delas, registre a afirmação como WEB_OFICIAL com a URL indicada, a data_consulta acima e o trecho literal copiado deste bloco; o sistema confere o trecho na base, sem nova pesquisa. Não cite súmula cancelada como fundamento. Súmulas do STJ fora da lista: o sistema também confere o enunciado na base completa.',
     ...sumulas.map(
       (x) => `\n[Súmula ${x.numero}/STJ] URL: ${linkOficial('sumula', 'STJ', String(x.numero))}\nSituação: ${x.situacao === 'cancelada' ? `CANCELADA${x.cancelamento ? ` (${x.cancelamento})` : ''}` : 'vigente'}\nEnunciado: ${x.enunciado}`,
@@ -142,7 +142,7 @@ export function confirmadorBaseStj(indice: IndiceTemas | null | undefined): Conf
     // súmula só por página de súmula (a mesma frase pode estar numa súmula e na tese de um tema)
     if (tema || !/b=SUMU|sumstj|sumanot|s[uú]mula/i.test(decodeURIComponent(url))) return false;
     const num = decodeURIComponent(url).match(/@NUM\s*=\s*(\d+)/i)?.[1] ?? trecho.match(/s[úu]mula\s+(?:n[º°o.]*\s*)?(\d{1,3})/i)?.[1];
-    return SUMULAS_STJ.some((x) => x.situacao === 'vigente' && (!num || x.numero === Number(num)) && normalizar(x.enunciado).includes(alvo.replace(/^s[uú]mula\s+\S+\s*(?:\/\s*stj)?[:\s-]*/i, '')));
+    return sumulasStj().lista.some((x) => x.situacao === 'vigente' && (!num || x.numero === Number(num)) && normalizar(x.enunciado).includes(alvo.replace(/^s[uú]mula\s+\S+\s*(?:\/\s*stj)?[:\s-]*/i, '')));
   };
 }
 

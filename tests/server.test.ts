@@ -138,6 +138,17 @@ describe('API HTTP', () => {
     expect((await post(reqBase, { cookie: '' })).status).toBe(401);
   });
 
+  it('bases do STJ: súmulas para todos os usuários; situação só para o administrador', async () => {
+    expect((await fetch(`${base}/api/admin/bases-stj`)).status).toBe(401);
+    const b = await (await fetch(`${base}/api/admin/bases-stj`, { headers: { cookie } })).json();
+    expect(b.sumulas.total).toBeGreaterThan(600);
+    expect(b.jurisprudencia.disponivel).toBe(false);
+    const atual = await (await fetch(`${base}/api/sumulas-stj?em=${encodeURIComponent(b.sumulas.em)}`, { headers: { cookie } })).json();
+    expect(atual.sumulas).toBeUndefined(); // o navegador já tem esta versão
+    const velha = await (await fetch(`${base}/api/sumulas-stj?em=2000-01-01`, { headers: { cookie } })).json();
+    expect(velha.sumulas.length).toBe(b.sumulas.total);
+  });
+
   it('serve o caso de exemplo do assistente (versão 3)', async () => {
     const r = await (await fetch(`${base}/api/sample-case`, { headers: { cookie } })).json();
     expect(r.data.versao).toBe(3);

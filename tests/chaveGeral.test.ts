@@ -67,6 +67,9 @@ describe('chave geral: API', () => {
   it('só o administrador configura; a chave nunca volta ao navegador', async () => {
     expect((await pedir('PUT', '/api/admin/chave-geral', assessor, { habilitada: false })).status).toBe(403);
     expect((await pedir('GET', '/api/admin/chave-geral', assessor)).status).toBe(403);
+    expect((await pedir('GET', '/api/admin/bases-stj', assessor)).status).toBe(403);
+    expect((await pedir('POST', '/api/admin/sumulas-stj', assessor)).status).toBe(403);
+    expect((await pedir('POST', '/api/admin/jurisprudencia-stj', assessor)).status).toBe(403);
     const r = await pedir('PUT', '/api/admin/chave-geral', admin, { chaves: { gemini: 'AIzaChaveGeralDoTribunal9876' }, limiteIndividualUsd: 1, limiteGeralUsd: 10 });
     expect(r.status).toBe(200);
     const texto = await r.text();

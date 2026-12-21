@@ -1,4 +1,5 @@
 import type { TemaEncontrado } from '../../shared/temasStj';
+import type { SumulaStj } from '../../shared/sumulasStj';
 import type { EntradaBase } from '../../shared/precedentesBase';
 import type { RelatorioDivergencias } from '../../shared/divergencias';
 import type { Decisao, EdicaoDecisao, FiltroDecisoes, IndiceDecisoes } from '../../shared/decisoes';
@@ -78,6 +79,21 @@ async function req<T>(metodo: string, url: string, corpo?: unknown): Promise<T> 
   return json as T;
 }
 
+export interface SituacaoBasesStj {
+  temas: { disponivel: boolean; atualizadaEm?: string; temas: number; erro?: string };
+  sumulas: { em: string; total: number; canceladas: number; ultima: number };
+  jurisprudencia: { disponivel: boolean; em?: string; arquivos: number; acordaos: number; meses: number; maisRecente?: string; atualizando: boolean };
+}
+export interface ResultadoSumulas {
+  em: string;
+  total: number;
+  canceladas: number;
+  ultima: number;
+  novas: number[];
+  canceladasAgora: number[];
+  alteradas: number[];
+}
+
 export const nuvem = {
   temasStj: (p: { q?: string; numero?: string; pendentes?: boolean }) =>
     req<{ atualizadaEm: string; temas: TemaEncontrado[] }>(
@@ -119,6 +135,16 @@ export const nuvem = {
     atualizar: (id: string, e: EdicaoDecisao) => req<{ decisao: Decisao }>('PUT', `/api/decisoes/${id}`, e).then((r) => r.decisao),
     excluir: (id: string) => req<{ ok: true }>('DELETE', `/api/decisoes/${id}`),
     existe: (id: string) => req<{ decisao: Decisao }>('GET', `/api/decisoes/${id}`).then(() => true, (e: ErroApi) => (e.status === 404 ? false : Promise.reject(e))),
+  },
+
+  /** Súmulas do STJ atualizadas pelo administrador (só vem a lista se a do servidor for mais nova que `em`). */
+  sumulasStj: (em: string) => req<{ em: string; sumulas?: SumulaStj[] }>('GET', `/api/sumulas-stj?em=${encodeURIComponent(em)}`),
+
+  basesStj: {
+    situacao: () => req<SituacaoBasesStj>('GET', '/api/admin/bases-stj'),
+    atualizarSumulas: () => req<{ resultado: ResultadoSumulas; sumulas: SituacaoBasesStj['sumulas'] }>('POST', '/api/admin/sumulas-stj'),
+    atualizarJurisprudencia: () =>
+      req<{ processados: number; pendentes: number; falhas: string[]; situacao: SituacaoBasesStj['jurisprudencia'] }>('POST', '/api/admin/jurisprudencia-stj'),
   },
 
   chaveGeral: {

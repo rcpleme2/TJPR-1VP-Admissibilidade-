@@ -14,6 +14,7 @@ import {
   temaBaseAtual,
   tribunalTema,
   type TemaBase,
+  type AcordaoStj,
   rotuloChave,
   ROTULO_DESTINO,
   type Conclusao,
@@ -24,6 +25,7 @@ import {
   type ResultadoAssistente,
 } from '../../shared/assistente';
 import { nuvem } from '../lib/nuvem';
+import { rotuloChave as rotuloDispositivo } from '../../shared/jurisprudenciaStj';
 import { Botao, campo, campoArea, campoSelect, Folha, Marca, Nota, TituloSecao, type Tom } from './ui';
 
 interface Props {
@@ -119,6 +121,30 @@ const NotaBaseTema: React.FC<{ item?: TemaBase; em?: string; temTema: boolean; s
       <p className="font-medium text-atencao">{item.encontrado === null ? 'Tema sem base local' : `Base oficial do STJ${versao}`}</p>
       <p className="mt-1 text-tinta-2">{item.aviso}</p>
     </div>
+  );
+};
+
+/** Acórdãos do STJ (base de jurisprudência dos dados abertos) que o pedido 3 recebeu para a Súmula 83/STJ. */
+const AcordaosStj: React.FC<{ lista?: AcordaoStj[]; em?: string }> = ({ lista, em }) => {
+  if (!em) return null;
+  if (!lista?.length) return <p className="mt-2 text-[13px] text-tinta-3">Nenhum acórdão da base do STJ aplica os dispositivos indicados nesta questão.</p>;
+  return (
+    <details className="mt-2 text-[13px]">
+      <summary className="cursor-pointer text-tinta-2">
+        {lista.length} acórdão(s) do STJ com os mesmos dispositivos, enviados à IA (base de {new Date(em).toLocaleDateString('pt-BR')})
+      </summary>
+      <ul className="mt-2 space-y-2">
+        {lista.map((a) => (
+          <li key={`${a.processo}-${a.data}`} className="border-l-2 border-linha pl-3">
+            <p className="font-medium text-tinta">
+              {a.processo}, {a.orgao}, Rel. {a.relator}, julgado em {a.data}
+              {a.dispositivos.length ? <span className="font-normal text-tinta-3"> · {a.dispositivos.map(rotuloDispositivo).join('; ')}</span> : null}
+            </p>
+            <p className="mt-0.5 max-w-[80ch] leading-snug text-tinta-2">{a.ementa.length > 600 ? `${a.ementa.slice(0, 600)}…` : a.ementa}</p>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 };
 
@@ -775,6 +801,7 @@ export const AssistenteView: React.FC<Props> = ({
                             onConferir={() => conferirTema(q)}
                           />
                         )}
+                        {c === 'jurisprudencia' && <AcordaosStj lista={r.acordaosStj?.[q.numero]} em={r.baseJurisEm} />}
                         {c !== 'tema' && (
                           <NotaVerificador
                             item={ver.get(`${q.numero}.${c}`)}

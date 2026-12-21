@@ -42,6 +42,9 @@ import { niveisResolvidos, reserva } from './modelosNivel';
 import { NIVEIS } from '../shared/modelos';
 import { baseStj, configurarBaseStj, statusBaseStj } from './temasStj';
 import { configurarFontesConfirmadas } from './fontesConfirmadas';
+import { atualizarSumulasStj, configurarSumulasStj } from './sumulasStj';
+import { atualizarJurisprudencia, configurarJurisprudenciaStj, situacaoJurisprudencia } from './jurisprudenciaStj';
+import { sumulasStj } from '../shared/sumulasStj';
 import { buscarTemas, temaPorNumero } from '../shared/temasStj';
 import { especificacao } from './agente/especificacao';
 import { redigirSegredos } from './sanitize';
@@ -67,6 +70,8 @@ const hashIp = (ip: string | undefined) => crypto.createHash('sha256').update(ip
 export function createApp(store: Store) {
   configurarBaseStj(store);
   configurarFontesConfirmadas(store);
+  void configurarSumulasStj(store);
+  configurarJurisprudenciaStj(store);
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1); // Cloud Run encaminha o IP real via X-Forwarded-For
@@ -190,6 +195,42 @@ export function createApp(store: Store) {
         ? buscarTemas(base.indice, q, { limite: 12, fases: pendentes ? ['pendente'] : ['pendente', 'julgado'] })
         : [];
     res.json({ atualizadaEm: base.atualizadaEm, temas });
+  });
+
+  // Súmulas do STJ: o navegador recebe a base atualizada pelo administrador quando ela for mais nova que a sua.
+  app.get('/api/sumulas-stj', autenticar, (req: Request, res: Response) => {
+    const { em, lista } = sumulasStj();
+    const doCliente = String(req.query.em ?? '');
+    res.json(em > doCliente ? { em, sumulas: lista } : { em });
+  });
+
+  // --- Bases oficiais do STJ: situação e atualização pelo administrador ----------------------------------------------
+  const resumoSumulas = () => {
+    const { em, lista } = sumulasStj();
+    return { em, total: lista.length, canceladas: lista.filter((x) => x.situacao === 'cancelada').length, ultima: lista[lista.length - 1]?.numero ?? 0 };
+  };
+  app.get('/api/admin/bases-stj', autenticar, exigirAdmin, async (_req: Request, res: Response) => {
+    res.json({ temas: statusBaseStj(), sumulas: resumoSumulas(), jurisprudencia: await situacaoJurisprudencia() });
+  });
+  app.post('/api/admin/sumulas-stj', autenticar, exigirAdmin, async (req: Request, res: Response) => {
+    try {
+      const r = await atualizarSumulasStj();
+      auditar({ evento: 'sumulas_stj_atualizadas', usuario: req.usuario!.id, total: r.total, novas: r.novas.length });
+      res.json({ resultado: r, sumulas: resumoSumulas() });
+    } catch (e) {
+      auditar({ evento: 'sumulas_stj_atualizacao_falhou', usuario: req.usuario!.id, ok: false });
+      res.status(502).json({ error: redigirSegredos((e as Error).message || 'Não foi possível atualizar as súmulas.') });
+    }
+  });
+  app.post('/api/admin/jurisprudencia-stj', autenticar, exigirAdmin, async (req: Request, res: Response) => {
+    try {
+      const r = await atualizarJurisprudencia();
+      auditar({ evento: 'jurisprudencia_stj_atualizada', usuario: req.usuario!.id, processados: r.processados, pendentes: r.pendentes, falhas: r.falhas.length });
+      res.json(r);
+    } catch (e) {
+      auditar({ evento: 'jurisprudencia_stj_atualizacao_falhou', usuario: req.usuario!.id, ok: false });
+      res.status(502).json({ error: redigirSegredos((e as Error).message || 'Não foi possível atualizar a jurisprudência.') });
+    }
   });
 
   // Links de PDF arrastados de outro site, com o sistema aberto fora da extensão do Chrome: o servidor baixa (só links públicos).

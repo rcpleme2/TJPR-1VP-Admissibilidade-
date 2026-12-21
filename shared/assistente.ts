@@ -79,7 +79,7 @@ fundamentacao: "sim" se o recurso explica com clareza como os artigos foram viol
 prequestionamento: "sim" (todos os artigos foram debatidos no acórdão, ainda que sem citação expressa; na questão sobre os arts. 489/1.022 do CPC, use "sim"), "semEd" (algum não foi debatido e não houve embargos de declaração), "edSem1022" (não debatido, houve embargos, mas o recurso não alega violação ao art. 1.022 do CPC), "edCom1022" (não debatido, houve embargos e o recurso alega violação ao art. 1.022); naoPrequestionados (artigos não debatidos, separados por "; "); prequestionamentoJustificativa; prequestionamentoTrecho;
 fundamentos: "sim" (o recurso impugna todos os fundamentos suficientes do acórdão), "naoAtacou" (há fundamento autônomo não impugnado — Súmula 283/STF), "constitucional" (fundamento constitucional suficiente sem recurso extraordinário — Súmula 126/STJ); fundamentoNaoAtacado; fundamentosJustificativa; fundamentosTrecho (do acórdão);
 fatos: "nao" (questão só de direito ou mera revaloração de fatos incontroversos), "provas" (exige reexame de provas — Súmula 7/STJ), "contrato" (exige interpretação de cláusula contratual — Súmula 5/STJ), "ambos"; premissaFatica (o que o acórdão concluiu a partir das provas, em uma frase que complete "o órgão julgador concluiu, a partir do conjunto probatório, que…": comece em letra minúscula e não repita essas palavras); fatosJustificativa; fatosTrecho (do acórdão, o trecho em que ele valora as provas ou interpreta o contrato); fatosRecursoTrecho (do recurso, o trecho da argumentação que só se sustentaria com nova valoração das provas ou nova interpretação do contrato; vazio se fatos for "nao");
-jurisprudencia: "sim" se o acórdão está alinhado à jurisprudência dominante do STJ (Súmula 83/STJ), senão "nao"; use "sim" só se o acórdão citar precedentes do STJ no mesmo sentido ou se você conhecer essa orientação com segurança; precedentes (precedentes do STJ citados no acórdão, com classe, número, órgão e data; não invente precedentes); jurisprudenciaJustificativa; jurisprudenciaTrecho;
+jurisprudencia: "sim" se o acórdão está alinhado à jurisprudência dominante do STJ (Súmula 83/STJ), senão "nao"; use "sim" só se o acórdão citar precedentes do STJ no mesmo sentido, se um dos acórdãos da base de jurisprudência do STJ enviada decidir a mesma questão no mesmo sentido, ou se você conhecer essa orientação com segurança; precedentes (precedentes do STJ que fundamentam a conclusão, citados no acórdão ou na base enviada, com classe, número, órgão e data; não invente precedentes); jurisprudenciaJustificativa; jurisprudenciaTrecho;
 divergencia: "nao" (não alega dissídio), "ok" (alega com cotejo analítico e paradigma de outro tribunal), "deficiente" (só transcreve ementas, sem cotejo, ou paradigma do próprio TJPR — Súmula 13/STJ); divergenciaJustificativa; divergenciaTrecho (do recurso).
 As justificativas devem ser curtas (no máximo 2 frases).`,
   verificacao: `Campos do formato: numero, conclusao, avaliacao, valorSugerido, justificativa, trecho.
@@ -687,6 +687,17 @@ export function normalizarVerificacao(itens: Array<Record<string, string>>, nume
 }
 const QuestaoSchema = QuestaoIaSchema.extend({ numero: z.string().max(10) });
 
+/** Acórdão do STJ da base de jurisprudência (dados abertos) enviado ao pedido 3 para a conclusão da Súmula 83/STJ. */
+export const AcordaoStjSchema = z.object({
+  processo: z.string().max(80),
+  orgao: z.string().max(60),
+  relator: z.string().max(200),
+  data: z.string().max(20),
+  ementa: z.string().max(1500),
+  dispositivos: z.array(z.string().max(40)).max(20),
+});
+export type AcordaoStj = z.infer<typeof AcordaoStjSchema>;
+
 export const ResultadoAssistenteSchema = z.object({
   versao: z.literal(3),
   documentos: z.array(z.object({ nome: z.string().max(300), tipo: z.string().max(40), paginas: z.number().int().min(0).optional() })).max(40),
@@ -717,6 +728,10 @@ export const ResultadoAssistenteSchema = z.object({
   temasBase: z.array(TemaBaseSchema).max(60).optional(),
   /** Versão (data) da base de temas do STJ usada na conferência. */
   baseTemasEm: z.string().max(40).optional(),
+  /** Acórdãos do STJ (base de jurisprudência) enviados ao pedido 3, por número da questão. */
+  acordaosStj: z.record(z.string().max(10), z.array(AcordaoStjSchema).max(8)).optional(),
+  /** Versão (data) da base de jurisprudência do STJ usada no pedido 3. */
+  baseJurisEm: z.string().max(40).optional(),
   /** Verificação independente do pedido 3 (outro motor ou o mesmo, conforme as configurações). */
   verificacao: VerificacaoAssistenteSchema.optional(),
   /**

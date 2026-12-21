@@ -7,6 +7,9 @@
  * Temas: a triagem recebe os candidatos da base oficial de temas do STJ e, com ela disponível, não pesquisa na web;
  * depois da resposta, o código confere número e situação de cada tema na base (conferirTemasNaBase).
  *
+ * Jurisprudência: o pedido 3 e a verificação recebem, por questão, acórdãos do STJ (espelhos dos dados abertos) que
+ * aplicam os mesmos dispositivos do recurso, para a conclusão sobre a Súmula 83/STJ (jurisprudencia/precedentes).
+ *
  * Cache: todos os pedidos de um exame começam igual (instruções comuns + peças, com ponto de cache no fim das peças);
  * a tarefa de cada um vem depois. Assim os pedidos seguintes (e as correções de formato) leem as peças do cache.
  */
@@ -37,6 +40,8 @@ import {
   type TemaBase,
 } from '../shared/assistente';
 import { AnalyzeRequestSchema, PROVEDORES } from '../shared/schema';
+import { rotuloChave, type AcordaoEncontrado } from '../shared/jurisprudenciaStj';
+import { buscarJurisprudencia } from './jurisprudenciaStj';
 import type { AlertaInjecao } from '../shared/injecao';
 import { USO_ZERO } from '../shared/custos';
 import { LOTE_PADRAO } from './config';
@@ -138,6 +143,45 @@ export function textoTemasTriagem(c: TemaEncontrado[], atualizadaEm: string): st
       `- ${t.especie === 'relevancia' ? 'Tema de relevância' : 'Tema repetitivo'} ${t.numero}/STJ (${t.situacao}). Questão: ${t.questao.slice(0, 600)}${t.tese ? ` Tese: ${t.tese.slice(0, 600)}` : ''}`,
   );
   return [...regras, ...linhas].join('\n');
+}
+
+/** Acórdãos do STJ por questão (base de jurisprudência); sem a base ou se demorar, segue sem eles. */
+export async function jurisprudenciaDasQuestoes(
+  questoes: Array<Pick<Questao, 'numero' | 'titulo' | 'argumento' | 'dispositivos' | 'temaSintese'>>,
+  esperaMs = 10_000,
+): Promise<{ partes: ParteEntrada[]; acordaosStj: Record<string, AcordaoEncontrado[]>; em?: string }> {
+  const vazio = { partes: [], acordaosStj: {} };
+  try {
+    const busca = buscarJurisprudencia(
+      questoes.map((q) => ({ numero: q.numero, dispositivos: q.dispositivos ?? '', texto: [q.titulo, q.argumento, q.temaSintese].filter(Boolean).join(' ') })),
+    );
+    const r = await Promise.race([busca, new Promise<null>((ok) => setTimeout(() => ok(null), esperaMs).unref?.())]);
+    if (!r) return vazio;
+    return { partes: [{ kind: 'text', text: textoJurisprudencia(r.porQuestao, r.em) }], acordaosStj: r.porQuestao, em: r.em };
+  } catch (e) {
+    console.log(JSON.stringify({ severity: 'WARNING', evento: 'juris_stj_busca_falhou', erro: (e as Error).message?.slice(0, 200) }));
+    return vazio;
+  }
+}
+
+/** Bloco dos acórdãos para o pedido 3 e a verificação (campos jurisprudencia e precedentes). */
+export function textoJurisprudencia(porQuestao: Record<string, AcordaoEncontrado[]>, em: string): string {
+  const regras = [
+    `\nJURISPRUDÊNCIA DO STJ (espelhos de acórdãos dos dados abertos do STJ, base de ${em.slice(0, 10)}). Não há pesquisa na web neste pedido.`,
+    'Para cada questão, acórdãos recentes do STJ que aplicam os mesmos dispositivos legais indicados no recurso, escolhidos pelo sistema por coincidência de dispositivos e semelhança de texto: podem tratar de outra tese.',
+    'Use-os no campo "jurisprudencia" (Súmula 83/STJ): responda "sim" só se o acórdão recorrido decidiu a mesma questão jurídica no mesmo sentido de um desses acórdãos (ou de precedentes do STJ citados no próprio acórdão recorrido). Em "precedentes", cite só os que fundamentam a conclusão, com classe, número, órgão, relator e data, copiados daqui ou do acórdão recorrido; não invente precedentes.',
+  ];
+  const blocos = Object.entries(porQuestao).map(([n, lista]) =>
+    [
+      `Questão ${n}:`,
+      ...lista.map(
+        (a) =>
+          `- ${a.processo}, ${a.orgao}, Rel. ${a.relator}, julgado em ${a.data}${a.dispositivos.length ? ` (aplica ${a.dispositivos.map(rotuloChave).join('; ')})` : ''}. Ementa: ${a.ementa.slice(0, 700)}`,
+      ),
+    ].join('\n'),
+  );
+  if (!blocos.length) return [...regras, '(Nenhum acórdão da base aplica os dispositivos indicados nas questões.)'].join('\n');
+  return [...regras, ...blocos].join('\n');
 }
 
 const PESQUISA: Record<Pedido, Pesquisa> = {
@@ -301,17 +345,23 @@ export async function examinarRequisitos(
   signal?: AbortSignal,
   chamar: Chamar = chamarModelo,
   aoCriarLote?: (id: string, modelo: string) => void,
-): Promise<{ requisitos: Requisitos[]; log: LogEtapa[]; motor: { provedor: string; modelo: string } }> {
+): Promise<{ requisitos: Requisitos[]; log: LogEtapa[]; motor: { provedor: string; modelo: string }; acordaosStj?: Record<string, AcordaoEncontrado[]>; baseJurisEm?: string }> {
   validarArquivos(p.files);
   const questoes = p.questoes ?? [];
   if (!questoes.length) throw new ProviderError('Nenhuma questão para examinar.', 400, false);
+  const juris = await jurisprudenciaDasQuestoes(questoes);
   const motor = retomavel(await resolverMotor(p.provider, p.modelos?.requisitos ?? p.model, apiKey, signal, p.lote ?? LOTE_PADRAO), aoCriarLote);
   const prompts = completarPrompts(p.prompts);
   const marca = marcaDoExame(p.files);
-  const partes = [...partesDosArquivos(p.files, []), blocoTarefa(marca, montarTarefa('requisitos', prompts, questoes))];
+  const partes = [...partesDosArquivos(p.files, []), ...juris.partes, blocoTarefa(marca, montarTarefa('requisitos', prompts, questoes))];
   const log: LogEtapa[] = [];
   const itens = await pedir('requisitos', motor, montarSistemaComum(prompts, p.instrucoes, marca), partes, RequisitosSchema, log, etapa, chamar);
-  return { requisitos: porQuestao(itens, questoes.map((q) => q.numero)), log, motor: { provedor: motor.provider, modelo: motor.model } };
+  return {
+    requisitos: porQuestao(itens, questoes.map((q) => q.numero)),
+    log,
+    motor: { provedor: motor.provider, modelo: motor.model },
+    ...(juris.em ? { acordaosStj: juris.acordaosStj, baseJurisEm: juris.em } : {}),
+  };
 }
 
 /**
@@ -333,7 +383,8 @@ export async function verificarRequisitos(
   const motor = retomavel(await resolverMotor(p.provider, p.modelos?.requisitos ?? p.model, apiKey, signal, p.lote ?? LOTE_PADRAO), aoCriarLote);
   const prompts = completarPrompts(p.prompts);
   const marca = marcaDoExame(p.files);
-  const partes = [...partesDosArquivos(p.files, []), blocoTarefa(marca, montarTarefa('verificacao', prompts, questoes, respostas))];
+  const juris = await jurisprudenciaDasQuestoes(questoes);
+  const partes = [...partesDosArquivos(p.files, []), ...juris.partes, blocoTarefa(marca, montarTarefa('verificacao', prompts, questoes, respostas))];
   const log: LogEtapa[] = [];
   const brutos = await pedir('verificacao', motor, montarSistemaComum(prompts, p.instrucoes, marca), partes, ItemVerificacaoIaSchema, log, etapa, chamar);
   const itens = normalizarVerificacao(brutos as Array<Record<string, string>>, questoes.map((q) => q.numero));
