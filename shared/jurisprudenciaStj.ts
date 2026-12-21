@@ -134,8 +134,14 @@ export function chavesDasReferencias(refs: unknown): string[] {
 
 // --- Registro compacto de um acórdão --------------------------------------------------------------
 
-/** [id, rótulo do processo, relator, data (aaaa-mm-dd), ementa, chaves] */
-export type RegistroAcordao = [string, string, string, string, string, string[]];
+/**
+ * [id, rótulo do processo, relator, data do julgamento (aaaa-mm-dd), ementa, chaves, número de registro, publicação
+ * ("DJEN 03/11/2026")]. Os dois últimos faltam nos arquivos do formato 1 (reprocessados na próxima atualização).
+ */
+export type RegistroAcordao = [string, string, string, string, string, string[], string?, string?];
+
+/** Formato dos registros guardados: muda a versão dos arquivos e força o reprocessamento na atualização. */
+export const FORMATO_REGISTRO = 2;
 
 export interface ArquivoJurisprudencia {
   orgao: string;
@@ -143,7 +149,7 @@ export interface ArquivoJurisprudencia {
   registros: RegistroAcordao[];
 }
 
-export const MAX_EMENTA = 1200;
+export const MAX_EMENTA = 8000;
 
 const milhar = (n: string) => n.replace(/^0+/, '').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 
@@ -160,7 +166,8 @@ export function registroDoEspelho(x: Record<string, unknown>): RegistroAcordao |
   const d = s('dataDecisao');
   const data = /^\d{8}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : '';
   const rotulo = `${s('siglaClasse')} ${milhar(s('numeroProcesso'))}`.trim();
-  return [s('id'), rotulo, s('ministroRelator'), data, ementa.slice(0, MAX_EMENTA), chaves];
+  const pub = s('dataPublicacao').match(/^\s*([A-Za-z]+)\s+DATA:\s*(\d{2}\/\d{2}\/\d{4})/);
+  return [s('id'), rotulo, s('ministroRelator'), data, ementa.slice(0, MAX_EMENTA), chaves, s('numeroRegistro').replace(/\D/g, ''), pub ? `${pub[1].toUpperCase().replace('DJE', 'DJe').replace('DJeN', 'DJEN')} ${pub[2]}` : ''];
 }
 
 // --- Índice e busca --------------------------------------------------------------------------------
@@ -229,6 +236,10 @@ export interface AcordaoEncontrado {
   data: string;
   ementa: string;
   dispositivos: string[];
+  /** Número de registro no STJ (12 dígitos), para o link do inteiro teor. */
+  registro?: string;
+  /** Diário e data da publicação: "DJEN 03/11/2026". */
+  publicacao?: string;
 }
 
 /**
@@ -283,6 +294,8 @@ export function escolherAcordaos(
       data: c.registro[3],
       ementa: c.registro[4],
       dispositivos: c.registro[5].filter((k) => chavesQuestao.includes(k)),
+      ...(c.registro[6] ? { registro: c.registro[6] } : {}),
+      ...(c.registro[7] ? { publicacao: c.registro[7] } : {}),
     });
     if (out.length >= limite) break;
   }
@@ -311,8 +324,19 @@ export function nomeProprio(n: string): string {
 }
 
 /** Citação no padrão do manual de redação: "AgInt no AREsp 3.121.492, Rel. Min. Daniela Teixeira, Terceira Turma, julgado em 27.10.2026". */
-export function citacaoAcordao(a: Pick<AcordaoEncontrado, 'processo' | 'relator' | 'orgao' | 'data'>): string {
+export function citacaoAcordao(a: Pick<AcordaoEncontrado, 'processo' | 'relator' | 'orgao' | 'data' | 'publicacao'>): string {
   const [ano, mes, dia] = a.data.split('-');
   const data = ano && mes && dia ? `${Number(dia)}.${mes}.${ano}` : a.data;
-  return `${a.processo}, Rel. Min. ${nomeProprio(a.relator.replace(/^MIN(ISTR[OA])?\.?\s+/i, ''))}, ${a.orgao}${data ? `, julgado em ${data}` : ''}`;
+  const pub = a.publicacao?.match(/^(\S+) (\d{2})\/(\d{2})\/(\d{4})$/);
+  return `${a.processo}, Rel. Min. ${nomeProprio(a.relator.replace(/^MIN(ISTR[OA])?\.?\s+/i, ''))}, ${a.orgao}${data ? `, julgado em ${data}` : ''}${pub ? `, ${pub[1]} de ${Number(pub[2])}.${pub[3]}.${pub[4]}` : ''}`;
+}
+
+/** Ementa seguida da referência entre parênteses, como se transcreve em decisão. */
+export const ementaComReferencia = (a: Parameters<typeof citacaoAcordao>[0] & { ementa: string }) => `${a.ementa}\n(${citacaoAcordao(a)})`;
+
+/** Inteiro teor (PDF) no site do STJ: precisa do número de registro e da data de publicação; senão, null. */
+export function linkInteiroTeor(a: Pick<AcordaoEncontrado, 'registro' | 'publicacao'>): string | null {
+  const data = a.publicacao?.match(/(\d{2}\/\d{2}\/\d{4})$/)?.[1];
+  if (!a.registro || !/^\d{12}$/.test(a.registro) || !data) return null;
+  return `https://scon.stj.jus.br/SCON/GetInteiroTeorDoAcordao?num_registro=${a.registro}&dt_publicacao=${data}`;
 }

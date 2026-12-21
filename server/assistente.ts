@@ -157,7 +157,9 @@ export async function jurisprudenciaDasQuestoes(
     );
     const r = await Promise.race([busca, new Promise<null>((ok) => setTimeout(() => ok(null), esperaMs).unref?.())]);
     if (!r) return vazio;
-    return { partes: [{ kind: 'text', text: textoJurisprudencia(r.porQuestao, r.em) }], acordaosStj: r.porQuestao, em: r.em };
+    // no registro do exame, a ementa fica resumida (a íntegra está na Pesquisa e no inteiro teor)
+    const acordaosStj = Object.fromEntries(Object.entries(r.porQuestao).map(([n, l]) => [n, l.map((a) => ({ ...a, ementa: a.ementa.slice(0, 1500) }))]));
+    return { partes: [{ kind: 'text', text: textoJurisprudencia(r.porQuestao, r.em) }], acordaosStj, em: r.em };
   } catch (e) {
     console.log(JSON.stringify({ severity: 'WARNING', evento: 'juris_stj_busca_falhou', erro: (e as Error).message?.slice(0, 200) }));
     return vazio;

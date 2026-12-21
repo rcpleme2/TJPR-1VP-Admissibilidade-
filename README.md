@@ -128,8 +128,8 @@ Espelhos de acórdãos dos dados abertos do STJ (grupo "jurisprudência": um arq
 Turmas). Em Configurações → **Bases do STJ**, o administrador clica em "Atualizar jurisprudência": o servidor lista os arquivos
 no portal (`STJ_JURIS_URL`), baixa os que faltam ou mudaram, dos mais recentes aos mais antigos, até 6 por chamada (a tela repete
 as chamadas até acabar; a primeira carga, de 24 meses × 7 órgãos, leva alguns minutos), e guarda de cada acórdão só o registro
-compacto (processo, relator, data, ementa e dispositivos aplicados), sem os acórdãos que citam apenas dispositivos de cabimento
-(arts. 489, 932 e 994 a 1.044 do CPC; arts. 102 e 105 da CF). Cada arquivo ocupa cerca de 0,6 MB compactado no armazenamento
+compacto (processo, número de registro, relator, data do julgamento e da publicação, ementa e dispositivos aplicados), sem os acórdãos que citam apenas dispositivos de cabimento
+(arts. 489, 932 e 994 a 1.044 do CPC; arts. 102 e 105 da CF). Cada arquivo ocupa cerca de 1 MB compactado no armazenamento
 (`arquivos/juris-stj/...`), e o índice "dispositivo → acórdãos" fica na memória (poucos MB); as ementas são lidas só quando uma
 questão as pede. `STJ_JURIS_MESES` define o período mantido (padrão 24 meses; os mais antigos saem do índice). A base nova sai mês
 a mês: basta atualizar uma vez por mês. Sem a base, o pedido 3 funciona como antes.
@@ -249,8 +249,9 @@ O botão **Pesquisa** (cabeçalho) abre uma tela separada da análise, sem IA e 
 - **Jurisprudência do STJ** — acórdãos da base da Súmula 83 que aplicam os **dispositivos** informados (obrigatório; ex.: "arts. 186
   e 927 do CC"), ordenados pelas palavras opcionais, com filtros de órgão julgador e período do julgamento
   (`GET /api/jurisprudencia-stj?dispositivos=&q=&orgao=&desde=&ate=`). Cada acórdão traz órgão, relator, data, dispositivos e a
-  ementa (até 1.200 caracteres), com botão que copia a citação no padrão do manual ("AgInt no AREsp 3.121.492, Rel. Min. Daniela
-  Teixeira, Terceira Turma, julgado em 27.10.2026"). Dispositivos só de cabimento (arts. 489 e 1.022 do CPC etc.) não são indexados;
+  ementa inteira, com os botões "Copiar ementa e referência" (ementa seguida da referência entre parênteses), "Copiar só a
+  referência" (padrão do manual: "AREsp 3.192.635, Rel. Min. Nancy Andrighi, Terceira Turma, julgado em 27.10.2026, DJEN de
+  3.11.2026") e "Inteiro teor (STJ)", que abre o PDF do acórdão no site do STJ pelo número de registro e pela data de publicação. Dispositivos só de cabimento (arts. 489 e 1.022 do CPC etc.) não são indexados;
   pesquisa só por palavras exigiria um índice de texto, ainda não implementado.
 
 ## Prazos e relevância

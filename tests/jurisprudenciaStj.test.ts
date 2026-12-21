@@ -11,7 +11,7 @@ import {
   rotuloChave,
 } from '../shared/jurisprudenciaStj';
 import { atualizarJurisprudencia, buscarJurisprudencia, configurarJurisprudenciaStj, pesquisarJurisprudencia, situacaoJurisprudencia } from '../server/jurisprudenciaStj';
-import { citacaoAcordao, nomeProprio } from '../shared/jurisprudenciaStj';
+import { citacaoAcordao, ementaComReferencia, linkInteiroTeor, nomeProprio } from '../shared/jurisprudenciaStj';
 import { jurisprudenciaDasQuestoes, textoJurisprudencia } from '../server/assistente';
 import { criarStoreMemoria } from '../server/store/memory';
 import { idArquivo } from '../server/store/firestore';
@@ -44,6 +44,8 @@ const espelho = (id: string, numero: string, ementa: string, refs: string[] = []
   dataDecisao: data,
   ementa,
   referenciasLegislativas: refs,
+  numeroRegistro: '202600643328',
+  dataPublicacao: 'DJEN       DATA:03/11/2026',
 });
 
 const EMENTA_DANO =
@@ -58,6 +60,10 @@ describe('registro, índice e escolha', () => {
     expect(r[1]).toBe('AgInt no AREsp 2.345.678');
     expect(r[3]).toBe('2026-11-10');
     expect(r[5].sort()).toEqual(['CC:186', 'CC:927']);
+    expect(r.slice(6)).toEqual(['202600643328', 'DJEN 03/11/2026']);
+    // a ementa é guardada inteira (para copiar)
+    const longa = registroDoEspelho(espelho('3', '9', `${EMENTA_DANO} ${'x '.repeat(1500)}`))!;
+    expect(longa[4].length).toBeGreaterThan(3000);
   });
 
   it('acha pelos dispositivos e ordena pela semelhança com a questão', () => {
@@ -170,5 +176,10 @@ describe('citação do acórdão', () => {
     expect(citacaoAcordao({ processo: 'AgInt no AREsp 3.121.492', relator: 'DANIELA TEIXEIRA', orgao: 'Terceira Turma', data: '2026-10-07' })).toBe(
       'AgInt no AREsp 3.121.492, Rel. Min. Daniela Teixeira, Terceira Turma, julgado em 7.10.2026',
     );
+    const a = { processo: 'AREsp 3.192.635', relator: 'NANCY ANDRIGHI', orgao: 'Terceira Turma', data: '2026-10-27', publicacao: 'DJEN 03/11/2026', registro: '202600643328', ementa: 'EMENTA.' };
+    expect(citacaoAcordao(a)).toBe('AREsp 3.192.635, Rel. Min. Nancy Andrighi, Terceira Turma, julgado em 27.10.2026, DJEN de 3.11.2026');
+    expect(ementaComReferencia(a)).toBe('EMENTA.\n(AREsp 3.192.635, Rel. Min. Nancy Andrighi, Terceira Turma, julgado em 27.10.2026, DJEN de 3.11.2026)');
+    expect(linkInteiroTeor(a)).toBe('https://scon.stj.jus.br/SCON/GetInteiroTeorDoAcordao?num_registro=202600643328&dt_publicacao=03/11/2026');
+    expect(linkInteiroTeor({ registro: undefined, publicacao: 'DJEN 03/11/2026' })).toBeNull();
   });
 });

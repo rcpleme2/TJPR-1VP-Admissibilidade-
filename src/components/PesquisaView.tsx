@@ -2,11 +2,20 @@ import React, { useState } from 'react';
 import { ArrowLeft, Check, Copy, ExternalLink, Loader2, Search } from 'lucide-react';
 import type { EntradaBase } from '../../shared/precedentesBase';
 import type { SugestaoTemaStj } from '../../shared/schema';
-import { citacaoAcordao, nomeProprio, ORGAOS_JURIS, ROTULO_ORGAO, rotuloChave, type AcordaoEncontrado } from '../../shared/jurisprudenciaStj';
+import {
+  citacaoAcordao,
+  ementaComReferencia,
+  linkInteiroTeor,
+  nomeProprio,
+  ORGAOS_JURIS,
+  ROTULO_ORGAO,
+  rotuloChave,
+  type AcordaoEncontrado,
+} from '../../shared/jurisprudenciaStj';
 import { nuvem } from '../lib/nuvem';
 import { ConsultaPrecedentes } from './ConsultaPrecedentes';
 import { ItemTemaStj } from './BaseTemasStj';
-import { Abas, Botao, campo, campoSelect, Folha } from './ui';
+import { Abas, Botao, botao, campo, campoSelect, Folha } from './ui';
 
 type Aba = 'sumulas' | 'temas' | 'jurisprudencia';
 
@@ -236,35 +245,14 @@ const PesquisaJurisprudencia: React.FC = () => {
             {estado.acordaos.map((a) => {
               const id = `${a.processo}-${a.data}`;
               const citacao = citacaoAcordao(a);
+              const link = linkInteiroTeor(a);
               const aberto = abertos.has(id);
               return (
                 <li key={id} className="px-5 py-5 sm:px-6">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                    <h3 className="font-serif text-[17px] font-semibold text-tinta">{a.processo}</h3>
-                    <div className="flex items-center gap-0.5 text-tinta-3">
-                      <button
-                        type="button"
-                        onClick={() => copiar(id, citacao)}
-                        title="Copiar a citação"
-                        aria-label={`Copiar a citação de ${a.processo}`}
-                        className="rounded-md p-1.5 hover:bg-papel hover:text-tinta"
-                      >
-                        {copiado === id ? <Check className="size-4 text-ok" /> : <Copy className="size-4" />}
-                      </button>
-                      <a
-                        href={`https://scon.stj.jus.br/SCON/pesquisar.jsp?b=ACOR&livre=${encodeURIComponent(a.processo.replace(/^.*?(\d[\d.]*)$/, '$1').replace(/\./g, ''))}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title="Pesquisar no portal do STJ"
-                        aria-label={`Pesquisar ${a.processo} no portal do STJ`}
-                        className="rounded-md p-1.5 hover:bg-papel hover:text-toga"
-                      >
-                        <ExternalLink className="size-4" />
-                      </a>
-                    </div>
-                  </div>
+                  <h3 className="font-serif text-[17px] font-semibold text-tinta">{a.processo}</h3>
                   <p className="mt-0.5 text-[13px] text-tinta-3">
                     {a.orgao} · Rel. Min. {nomeProprio(a.relator)} · julgado em {dataBr(a.data)}
+                    {a.publicacao ? ` · ${a.publicacao.replace(' ', ' de ')}` : ''}
                     {a.dispositivos.length ? ` · ${a.dispositivos.map(rotuloChave).join('; ')}` : ''}
                   </p>
                   <p className="mt-2 max-w-[80ch] font-serif text-[15px] leading-[1.6] text-tinta">
@@ -280,6 +268,29 @@ const PesquisaJurisprudencia: React.FC = () => {
                       {aberto ? 'Mostrar menos' : 'Ver a ementa inteira'}
                     </button>
                   )}
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <Botao
+                      tamanho="sm"
+                      onClick={() => copiar(`${id}-e`, ementaComReferencia(a))}
+                      aria-label={`Copiar a ementa e a referência de ${a.processo}`}
+                    >
+                      {copiado === `${id}-e` ? <Check className="size-3.5 text-ok" /> : <Copy className="size-3.5" />} Copiar ementa e referência
+                    </Botao>
+                    <Botao tamanho="sm" variante="discreto" onClick={() => copiar(`${id}-r`, citacao)} aria-label={`Copiar só a referência de ${a.processo}`}>
+                      {copiado === `${id}-r` ? <Check className="size-3.5 text-ok" /> : <Copy className="size-3.5" />} Copiar só a referência
+                    </Botao>
+                    {link && (
+                      <a
+                        href={link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={botao('discreto', 'sm')}
+                        aria-label={`Abrir o inteiro teor de ${a.processo} no site do STJ`}
+                      >
+                        <ExternalLink className="size-3.5" /> Inteiro teor (STJ)
+                      </a>
+                    )}
+                  </div>
                 </li>
               );
             })}
@@ -288,8 +299,9 @@ const PesquisaJurisprudencia: React.FC = () => {
       )}
       <p className="text-[12px] text-tinta-3">
         Espelhos de acórdãos dos dados abertos do STJ (Corte Especial, Seções e Turmas)
-        {estado.em ? `, base de ${new Date(estado.em).toLocaleDateString('pt-BR')}` : ''}. A ementa guardada tem até 1.200 caracteres; a íntegra está no portal
-        do STJ. Dispositivos só de cabimento do recurso (arts. 489 e 1.022 do CPC, por exemplo) não são indexados.
+        {estado.em ? `, base de ${new Date(estado.em).toLocaleDateString('pt-BR')}` : ''}. O inteiro teor abre em PDF no site do STJ; acórdãos carregados antes
+        desta versão só ganham o link depois da próxima atualização da base. Dispositivos só de cabimento do recurso (arts. 489 e 1.022 do CPC, por exemplo) não
+        são indexados.
       </p>
     </div>
   );

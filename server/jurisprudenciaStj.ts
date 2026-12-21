@@ -16,6 +16,7 @@ import {
   desempacotar,
   entradaDoArquivo,
   escolherAcordaos,
+  FORMATO_REGISTRO,
   montarIndice,
   ORGAOS_JURIS,
   registroDoEspelho,
@@ -216,7 +217,7 @@ export async function listarRecursos(): Promise<RecursoPortal[]> {
     for (const r of p.result.resources) {
       const m = r.name.match(/^(\d{8})\.json$/);
       if (!m || m[1] < limite) continue;
-      out.push({ orgao, nome: m[1], versao: `${r.id}@${r.last_modified ?? r.metadata_modified ?? ''}`, url: r.url });
+      out.push({ orgao, nome: m[1], versao: `${r.id}@${r.last_modified ?? r.metadata_modified ?? ''}#${FORMATO_REGISTRO}`, url: r.url });
     }
   }
   return out;

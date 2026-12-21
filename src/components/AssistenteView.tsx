@@ -25,7 +25,7 @@ import {
   type ResultadoAssistente,
 } from '../../shared/assistente';
 import { nuvem } from '../lib/nuvem';
-import { rotuloChave as rotuloDispositivo } from '../../shared/jurisprudenciaStj';
+import { linkInteiroTeor, rotuloChave as rotuloDispositivo } from '../../shared/jurisprudenciaStj';
 import { Botao, campo, campoArea, campoSelect, Folha, Marca, Nota, TituloSecao, type Tom } from './ui';
 
 interface Props {
@@ -141,6 +141,11 @@ const AcordaosStj: React.FC<{ lista?: AcordaoStj[]; em?: string }> = ({ lista, e
               {a.dispositivos.length ? <span className="font-normal text-tinta-3"> · {a.dispositivos.map(rotuloDispositivo).join('; ')}</span> : null}
             </p>
             <p className="mt-0.5 max-w-[80ch] leading-snug text-tinta-2">{a.ementa.length > 600 ? `${a.ementa.slice(0, 600)}…` : a.ementa}</p>
+            {linkInteiroTeor(a) && (
+              <a href={linkInteiroTeor(a)!} target="_blank" rel="noopener noreferrer" className="mt-0.5 inline-block text-toga underline-offset-2 hover:underline">
+                Inteiro teor no site do STJ
+              </a>
+            )}
           </li>
         ))}
       </ul>

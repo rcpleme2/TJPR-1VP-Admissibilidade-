@@ -695,6 +695,8 @@ export const AcordaoStjSchema = z.object({
   data: z.string().max(20),
   ementa: z.string().max(1500),
   dispositivos: z.array(z.string().max(40)).max(20),
+  registro: z.string().max(20).optional(),
+  publicacao: z.string().max(40).optional(),
 });
 export type AcordaoStj = z.infer<typeof AcordaoStjSchema>;
 
