@@ -27,17 +27,18 @@ export const ConfiguracoesModal: React.FC<Props> = ({ onClose, onEsquecerChaves,
       titulo="Configurações"
       subtitulo="Valem para as análises feitas neste navegador."
       onClose={onClose}
-      largura={aba === 'instrucoes' ? 'max-w-4xl' : aba === 'admin' || aba === 'bases' ? 'max-w-2xl' : 'max-w-lg'}
+      largura="max-w-3xl"
       cabecalhoExtra={
         <Abas
           rotulo="Seções das configurações"
           ativa={aba}
           onChange={setAba}
           className="mt-3"
+          quebrar
           itens={[
             { id: 'motor', rotulo: 'Motor de IA' },
-            { id: 'instrucoes', rotulo: personalizado ? 'Instruções (personalizadas)' : 'Instruções' },
-            { id: 'extensao', rotulo: 'Extensão do Chrome' },
+            { id: 'instrucoes', rotulo: personalizado ? 'Instruções (editadas)' : 'Instruções' },
+            { id: 'extensao', rotulo: 'Extensão' },
             ...(admin ? [{ id: 'admin' as const, rotulo: 'Chave geral' }, { id: 'bases' as const, rotulo: 'Bases do STJ' }] : []),
           ]}
         />

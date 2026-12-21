@@ -20,6 +20,12 @@ const pad = (n: number) => String(n).padStart(6, '0');
  *  arquivos/{nome} e arquivos/{nome}/partes/{6 dígitos}  (cópia da base de temas do STJ)
  *  sistema/{nome}  (configuração pequena, ex.: chave geral cifrada e consumo do mês; conteúdo em `dadosJson`, sem índice)
  */
+/**
+ * Id do documento de um arquivo: o Firestore lê "/" como separador de coleção e documento, então "juris-stj/indice.json.gz"
+ * vira "juris-stj__indice.json.gz". Nomes sem barra (ex.: "temas-stj.csv.gz") não mudam.
+ */
+export const idArquivo = (nome: string) => nome.replace(/\//g, '__');
+
 export async function criarStoreFirestore(projectId?: string): Promise<Store> {
   const { Firestore } = await import('@google-cloud/firestore');
   const db: Firestore = new Firestore({ projectId, ignoreUndefinedProperties: true });
@@ -149,7 +155,7 @@ export async function criarStoreFirestore(projectId?: string): Promise<Store> {
     // (limite de 1 MiB por documento). Tudo é gravado num único lote, para nunca misturar versões.
     arquivos: {
       async ler(nome) {
-        const ref = db.collection('arquivos').doc(nome);
+        const ref = db.collection('arquivos').doc(idArquivo(nome));
         const meta = await ref.get();
         if (!meta.exists) return null;
         const { em, partes } = meta.data() as { em: string; partes: number };
@@ -164,7 +170,7 @@ export async function criarStoreFirestore(projectId?: string): Promise<Store> {
         return { dados: Buffer.concat(pedacos), em };
       },
       async gravar(nome, dados, em) {
-        const ref = db.collection('arquivos').doc(nome);
+        const ref = db.collection('arquivos').doc(idArquivo(nome));
         const PARTE = 900 * 1024;
         const n = Math.max(1, Math.ceil(dados.length / PARTE));
         const existentes = await ref.collection('partes').get();

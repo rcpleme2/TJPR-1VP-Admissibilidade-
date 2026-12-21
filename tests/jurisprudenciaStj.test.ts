@@ -13,6 +13,7 @@ import {
 import { atualizarJurisprudencia, buscarJurisprudencia, configurarJurisprudenciaStj, situacaoJurisprudencia } from '../server/jurisprudenciaStj';
 import { jurisprudenciaDasQuestoes, textoJurisprudencia } from '../server/assistente';
 import { criarStoreMemoria } from '../server/store/memory';
+import { idArquivo } from '../server/store/firestore';
 
 describe('dispositivos citados', () => {
   it('lê artigos e diplomas do texto livre, sem confundir parágrafos', () => {
@@ -141,5 +142,13 @@ describe('base no servidor (portal de dados abertos simulado)', () => {
 
   it('sem acórdão pertinente, o bloco diz isso', () => {
     expect(textoJurisprudencia({}, '2026-12-01T00:00:00Z')).toContain('Nenhum acórdão da base');
+  });
+});
+
+describe('nome dos arquivos no Firestore', () => {
+  it('a barra não vira separador de coleção; nomes antigos não mudam', () => {
+    expect(idArquivo('juris-stj/indice.json.gz')).toBe('juris-stj__indice.json.gz');
+    expect(idArquivo('juris-stj/terceira-turma/20261130.json.gz')).toBe('juris-stj__terceira-turma__20261130.json.gz');
+    expect(idArquivo('temas-stj.csv.gz')).toBe('temas-stj.csv.gz');
   });
 });

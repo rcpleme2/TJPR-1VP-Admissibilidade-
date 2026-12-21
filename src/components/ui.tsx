@@ -95,19 +95,22 @@ export function Abas<T extends string>({
   onChange,
   rotulo,
   className = '',
+  quebrar = false,
 }: {
   itens: Array<{ id: T; rotulo: React.ReactNode; contagem?: number; alerta?: boolean }>;
   ativa: T;
   onChange: (id: T) => void;
   rotulo: string;
   className?: string;
+  /** Quebra em mais de uma linha quando não couber (em vez de deslizar): todas as abas ficam visíveis. */
+  quebrar?: boolean;
 }) {
   return (
     <div
       role="tablist"
       aria-label={rotulo}
       // rolagem só na horizontal e sem barra visível (em telas estreitas as abas deslizam)
-      className={`flex min-w-0 gap-6 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${className}`}
+      className={`flex min-w-0 ${quebrar ? 'flex-wrap gap-x-5' : 'gap-6 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'} ${className}`}
       onKeyDown={(e) => {
         const passo = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
         if (!passo) return;
