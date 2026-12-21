@@ -10,7 +10,7 @@ export interface EntradaBase {
   /** Termos (sem acento, minúsculos) esperados no contexto em que a súmula é citada. */
   palavrasChave: string[];
   /** Origem do registro. Entradas do usuário recebem "usuario". */
-  fonte: 'base_inicial' | 'usuario';
+  fonte: 'base_inicial' | 'base_oficial' | 'usuario';
 }
 
 /**

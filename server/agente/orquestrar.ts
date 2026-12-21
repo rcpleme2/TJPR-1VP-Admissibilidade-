@@ -19,6 +19,9 @@ import { detectarInjecao, type AlertaInjecao } from '../../shared/injecao';
 import type { AnalyzeRequest, Provedor } from '../../shared/schema';
 import { linkTema } from '../../shared/sobrestamento';
 import { temaPorNumero, type IndiceTemas } from '../../shared/temasStj';
+import { SUMULAS_STJ, SUMULAS_STJ_EM } from '../../shared/sumulasStjDados';
+import type { SumulaStj } from '../../shared/sumulasStj';
+import { linkOficial } from '../../shared/precedentes';
 import { candidatosStj, ROTULO_PAPEL, validarArquivos } from '../analyze';
 import { LOTE_PADRAO, MODELO_FIXO } from '../config';
 import { conferirNivelPermitido, resolverModelo } from '../modelosNivel';
@@ -96,17 +99,50 @@ function blocoBaseStj(indice: IndiceTemas, req: AnalyzeRequest, em: string): str
   ].join('\n');
 }
 
-/** Confere por código, na base de temas do STJ, uma afirmação web que aponta para a página de um tema. */
-export function confirmadorBaseStj(indice: IndiceTemas | null | undefined): ConfirmarBaseStj | undefined {
-  if (!indice) return undefined;
+/** Súmulas do STJ mais usadas no juízo de admissibilidade: vão sempre no bloco pré-carregado. */
+const SUMULAS_ADMISSIBILIDADE = [5, 7, 13, 83, 86, 115, 123, 126, 187, 203, 207, 211, 284, 315, 320, 418, 518, 568, 579];
+
+/** Números das súmulas do STJ citadas no texto ("Súmula 7/STJ", "Súmulas n. 5 e 7 do STJ", "enunciado 83 da súmula do STJ"). */
+export function sumulasStjCitadas(texto: string): number[] {
+  const out = new Set<number>();
+  for (const m of texto.matchAll(/s[úu]mulas?\s+(?:n[º°o.]*\s*)?((?:\d{1,3}(?:\s*(?:,|e)\s*(?:n[º°o.]*\s*)?)?)+)\s*(?:\/\s*|d[oa]\s+(?:colendo\s+|egr[ée]gio\s+)?)(?:STJ|Superior Tribunal de Justi[çc]a)/gi)) {
+    for (const n of m[1].match(/\d{1,3}/g) ?? []) out.add(Number(n));
+  }
+  return [...out];
+}
+
+/** Bloco com as súmulas do STJ (citadas nas peças + as de admissibilidade), do PDF oficial de enunciados. */
+export function blocoSumulasStj(req: AnalyzeRequest): string {
+  const citadas = sumulasStjCitadas([req.notes ?? '', ...req.files.map((f) => f.textPreview ?? '')].join('\n').slice(0, 400_000));
+  const nums = [...new Set([...SUMULAS_ADMISSIBILIDADE, ...citadas])].sort((a, b) => a - b);
+  const sumulas = nums.map((n) => SUMULAS_STJ.find((x) => x.numero === n)).filter((x): x is SumulaStj => Boolean(x));
+  if (!sumulas.length) return '';
+  return [
+    `FONTE OFICIAL PRÉ-CARREGADA: enunciados das súmulas do STJ (PDF oficial de enunciados do STJ, versão de ${SUMULAS_STJ_EM}).`,
+    'Para usar uma delas, registre a afirmação como WEB_OFICIAL com a URL indicada, a data_consulta acima e o trecho literal copiado deste bloco; o sistema confere o trecho na base, sem nova pesquisa. Não cite súmula cancelada como fundamento. Súmulas do STJ fora da lista: o sistema também confere o enunciado na base completa.',
+    ...sumulas.map(
+      (x) => `\n[Súmula ${x.numero}/STJ] URL: ${linkOficial('sumula', 'STJ', String(x.numero))}\nSituação: ${x.situacao === 'cancelada' ? `CANCELADA${x.cancelamento ? ` (${x.cancelamento})` : ''}` : 'vigente'}\nEnunciado: ${x.enunciado}`,
+    ),
+  ].join('\n');
+}
+
+/**
+ * Confere por código uma afirmação web do STJ: na base de temas (página de um tema) ou na base de súmulas (trecho
+ * literal de um enunciado vigente; se a URL ou o trecho indicarem o número, ele precisa bater).
+ */
+export function confirmadorBaseStj(indice: IndiceTemas | null | undefined): ConfirmarBaseStj {
   return (url, trecho) => {
-    const m = url.match(/cod_tema_inicial=(\d+)/) ?? (/stj\.jus\.br/.test(url) ? url.match(/tema[^\d]{0,12}(\d{1,4})/i) : null);
-    if (!m) return false;
-    const t = temaPorNumero(indice, m[1]);
-    if (!t) return false;
-    const base = normalizar([t.situacao, t.questao, t.tese, t.textoSuspensao].join(' '));
     const alvo = normalizar(trecho).replace(/^["'.…\s]+|["'.…\s]+$/g, '');
-    return alvo.length >= 20 && base.includes(alvo);
+    if (alvo.length < 20 || !/stj\.jus\.br/.test(url)) return false;
+    const tema = url.match(/cod_tema_inicial=(\d+)/) ?? url.match(/tema[^\d]{0,12}(\d{1,4})/i);
+    if (tema && indice) {
+      const t = temaPorNumero(indice, tema[1]);
+      if (t && normalizar([t.situacao, t.questao, t.tese, t.textoSuspensao].join(' ')).includes(alvo)) return true;
+    }
+    // súmula só por página de súmula (a mesma frase pode estar numa súmula e na tese de um tema)
+    if (tema || !/b=SUMU|sumstj|sumanot|s[uú]mula/i.test(decodeURIComponent(url))) return false;
+    const num = decodeURIComponent(url).match(/@NUM\s*=\s*(\d+)/i)?.[1] ?? trecho.match(/s[úu]mula\s+(?:n[º°o.]*\s*)?(\d{1,3})/i)?.[1];
+    return SUMULAS_STJ.some((x) => x.situacao === 'vigente' && (!num || x.numero === Number(num)) && normalizar(x.enunciado).includes(alvo.replace(/^s[uú]mula\s+\S+\s*(?:\/\s*stj)?[:\s-]*/i, '')));
   };
 }
 
@@ -293,6 +329,8 @@ export async function prepararContexto(req: AnalyzeRequest): Promise<Contexto> {
     const bloco = blocoBaseStj(base.indice, req, base.atualizadaEm);
     if (bloco) preCarregadas.push({ kind: 'text', text: `\n${bloco}` });
   }
+  const sumulas = blocoSumulasStj(req);
+  if (sumulas) preCarregadas.push({ kind: 'text', text: `\n${sumulas}` });
   const confirmadas = await fontesConfirmadas();
   const relevantes = fontesRelevantes(confirmadas, req.files.map((f) => f.textPreview ?? '').join('\n'));
   if (relevantes.length) preCarregadas.push({ kind: 'text', text: `\n${blocoFontesConfirmadas(relevantes)}` });

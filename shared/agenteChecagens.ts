@@ -164,7 +164,7 @@ export function estadoAfirmacoes(a: Analise, ch: ChecagensCodigo, v: Verificacao
       continue;
     }
     if (c.baseStj) {
-      out[af.id] = { utilizavel: true, motivo: 'confirmada na base oficial de temas do STJ (dados abertos)' };
+      out[af.id] = { utilizavel: true, motivo: 'confirmada na base oficial do STJ (temas dos dados abertos ou enunciados de súmulas)' };
       continue;
     }
     if (c.fonteConfirmada) {

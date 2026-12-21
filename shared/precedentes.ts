@@ -1,5 +1,6 @@
 import { FAIXAS_SUMULAS } from './regras';
 import { BASE_INICIAL, type EntradaBase } from './precedentesBase';
+import { SUMULAS_STJ } from './sumulasStjDados';
 import type { AdmissibilityAnalysisResult, CitacaoPrecedente, ModelOutput } from './schema';
 
 type Tribunal = 'STJ' | 'STF';
@@ -171,7 +172,7 @@ export function linkOficial(tipo: Tipo, tribunal: Tribunal | null, numero: strin
   }
   return tribunal === 'STF'
     ? `https://jurisprudencia.stf.jus.br/pages/search?base=sumulas&queryString=${q('súmula ' + numero)}`
-    : 'https://scon.stj.jus.br/SCON/sumanot/';
+    : `https://scon.stj.jus.br/SCON/pesquisar.jsp?b=SUMU&livre=${q('@NUM=' + numero.replace(/\D/g, ''))}`;
 }
 
 export function verificarUma(
@@ -242,9 +243,25 @@ function avaliarEntrada(e: EntradaBase, contexto: string): CitacaoPrecedente['ve
   };
 }
 
+/** Todas as súmulas do STJ, do PDF oficial de enunciados (situação e texto oficiais). */
+const OFICIAIS_STJ: EntradaBase[] = SUMULAS_STJ.map((x) => ({
+  tipo: 'sumula',
+  tribunal: 'STJ',
+  numero: String(x.numero),
+  enunciado: x.enunciado,
+  situacao: x.situacao,
+  palavrasChave: [],
+  fonte: 'base_oficial',
+}));
+
 export function montarBase(custom: EntradaBase[] = []): Map<string, EntradaBase> {
   const base = new Map<string, EntradaBase>();
-  for (const e of BASE_INICIAL) base.set(chaveBase(e), e);
+  for (const e of OFICIAIS_STJ) base.set(chaveBase(e), e);
+  // a base inicial traz as palavras-chave de contexto; texto e situação das súmulas do STJ vêm da base oficial
+  for (const e of BASE_INICIAL) {
+    const oficial = base.get(chaveBase(e));
+    base.set(chaveBase(e), oficial ? { ...oficial, palavrasChave: e.palavrasChave } : e);
+  }
   for (const e of custom) base.set(chaveBase(e), { ...e, fonte: 'usuario' });
   return base;
 }

@@ -98,7 +98,8 @@ describe('consulta de súmulas', () => {
     const r = consultarBase('súmula 999 stf');
     expect(r.resultados).toHaveLength(0);
     expect(r.naoEncontrados[0].verificacao.status).toBe('inexistente');
-    expect(consultarBase('súmula 300 stj').naoEncontrados[0].verificacao.status).toBe('nao_encontrada_na_base');
+    expect(consultarBase('súmula 700 stj').naoEncontrados[0].verificacao.status).toBe('nao_encontrada_na_base');
+    expect(consultarBase('súmula 300 stj').resultados[0].entrada).toMatchObject({ fonte: 'base_oficial', situacao: 'vigente' });
   });
   it('inclui a base do usuário e respeita filtros', () => {
     const custom = [{ tipo: 'tema' as const, tribunal: 'STJ' as const, numero: '466', enunciado: 'Tese de teste', situacao: 'vigente' as const, palavrasChave: [], fonte: 'usuario' as const }];

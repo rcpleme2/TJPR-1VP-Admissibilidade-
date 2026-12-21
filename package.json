@@ -11,7 +11,8 @@
     "test": "vitest run",
     "lint": "tsc --noEmit",
     "clean": "rm -rf dist dist-server",
-    "build:extensao": "tsx scripts/empacotar-extensao.ts"
+    "build:extensao": "tsx scripts/empacotar-extensao.ts",
+    "sumulas:stj": "tsx scripts/atualizar-sumulas-stj.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

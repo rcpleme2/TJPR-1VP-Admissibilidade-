@@ -134,3 +134,21 @@ describe('agente no Claude: custo e tempo', () => {
     expect(r.data.verificacao!.afirmacoes.filter((x) => x.id === 'A001')).toHaveLength(1);
   });
 });
+
+describe('súmulas do STJ no exame completo', () => {
+  it('pré-carrega as citadas e as de admissibilidade, e confirma só por página de súmula', async () => {
+    const { blocoSumulasStj, confirmadorBaseStj, sumulasStjCitadas } = await import('../server/agente/orquestrar');
+    expect(sumulasStjCitadas('incidem as Súmulas n. 5 e 7 do STJ e a Súmula 479/STJ')).toEqual([5, 7, 479]);
+    const bloco = blocoSumulasStj({ notes: '', files: [{ name: 'a', role: 'acordao', textPreview: 'aplica-se a Súmula 479/STJ' }] } as never);
+    expect(bloco).toMatch(/\[Súmula 479\/STJ\]/);
+    expect(bloco).toMatch(/\[Súmula 7\/STJ\]/);
+    const conf = confirmadorBaseStj(null);
+    const url7 = 'https://scon.stj.jus.br/SCON/pesquisar.jsp?b=SUMU&livre=%40NUM%3D7';
+    expect(conf(url7, 'A pretensão de simples reexame de prova não enseja recurso especial.')).toBe(true);
+    expect(conf(url7, 'A pretensão de simples reexame de prova não enseja recurso extraordinário.')).toBe(false);
+    // texto da Súmula 479 numa página de tema: não confirma
+    expect(conf('https://processo.stj.jus.br/repetitivos/temas_repetitivos/pesquisa.jsp?cod_tema_inicial=466', 'As instituições financeiras respondem objetivamente pelos danos gerados por fortuito interno')).toBe(false);
+    // súmula cancelada (222) não confirma
+    expect(conf('https://scon.stj.jus.br/SCON/pesquisar.jsp?b=SUMU&livre=%40NUM%3D222', 'Compete à Justiça Comum processar e julgar as ações relativas à contribuição sindical')).toBe(false);
+  });
+});

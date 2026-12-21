@@ -207,6 +207,10 @@ regras estruturais), e o resultado traz um destaque pedindo a conferência das f
 
 ## Verificação de precedentes
 
+**Base de súmulas do STJ:** todas as súmulas do STJ (enunciado, situação, órgão e data; hoje até a 676, com 29 canceladas) ficam em `shared/sumulasStjDados.ts`, gerado a partir do PDF oficial de enunciados do STJ por `npm run sumulas:stj` (requer `pdftotext`; aceita o caminho de um PDF já baixado). Rode de novo quando o STJ editar ou cancelar súmula. As súmulas do STF ainda vêm só da base inicial (as mais usadas na admissibilidade) e da base do usuário.
+
+No exame completo, o analista recebe já carregados os enunciados das súmulas do STJ citadas nas peças e das mais usadas na admissibilidade; a afirmação que cita uma página de súmula do STJ com trecho literal de enunciado vigente é confirmada pelo código e não vai ao verificador da web (página de tema nunca é confirmada pelo texto de súmula).
+
 `shared/precedentes.ts` extrai súmulas, súmulas vinculantes, temas e números de acórdãos da minuta, do checklist e do diagnóstico, e classifica:
 
 | Situação | Significado |

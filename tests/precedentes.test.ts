@@ -48,7 +48,11 @@ describe('verificação', () => {
   it('detecta súmula inexistente, cancelada e fora da base', () => {
     expect(v('Súmula 999/STF')[0].verificacao.status).toBe('inexistente');
     expect(v('Súmula 418/STJ')[0].verificacao.status).toBe('cancelada_ou_superada');
-    expect(v('Súmula 300/STJ')[0].verificacao.status).toBe('nao_encontrada_na_base');
+    // a base oficial traz todas as súmulas do STJ; acima da última, o número pode ser mais novo que a base
+    expect(v('Súmula 300/STJ')[0].verificacao.status).toBe('confirmada');
+    expect(v('Súmula 222/STJ')[0].verificacao.status).toBe('cancelada_ou_superada');
+    expect(v('Súmula 700/STJ')[0].verificacao.status).toBe('nao_encontrada_na_base');
+    expect(v('Súmula 500/STF')[0].verificacao.status).toBe('nao_encontrada_na_base');
     expect(v('Súmula 7')[0].verificacao.status).toBe('tribunal_indefinido');
   });
 
@@ -98,5 +102,35 @@ describe('regressões da extração', () => {
       { origem: 'b', texto: 'Incide a Súmula 7/STJ porque exigiria reexame de provas.' },
     ]);
     expect(r.find((c) => c.numero === '7')!.verificacao.coerencia).toBe('ok');
+  });
+});
+
+describe('súmulas do STJ (PDF oficial)', () => {
+  it('lê enunciado, órgão, data e cancelamento, sem o rodapé da página', async () => {
+    const { lerSumulasStj } = await import('../shared/sumulasStj');
+    const texto = [
+      '● SÚMULA 7                                    VEJA MAIS',
+      '',
+      '   A pretensão de simples reexame de prova não enseja recurso especial. (SÚMULA 7 , CORTE ESPECIAL, julgado em',
+      '   28/06/1990, DJ 03/07/1990, p. 6478)',
+      'scon.stj.jus.br/SCON/sumstj/                                  20',
+      '\f● SÚMULA 152 (SÚMULA CANCELADA)              VEJA MAIS',
+      '   Na venda pelo segurador, de bens salvados de sinistros, incide o ICMS. (SÚMULA 152, PRIMEIRA',
+      '   SEÇÃO, DJ 14/03/1996, p. 7115) SÚMULA CANCELADA: A Primeira Seção determinou o CANCELAMENTO.',
+      '● SÚMULA 676                                  VEJA MAIS',
+      '   Em razão da Lei n. 13.964/2019, não é mais possível ao juiz, de ofício, decretar prisão. (TERCEIRA SEÇÃO, julgado em 11/12/2024, DJe de 17/12/2024)',
+    ].join('\n');
+    const r = lerSumulasStj(texto);
+    expect(r.map((x) => x.numero)).toEqual([7, 152, 676]);
+    expect(r[0]).toMatchObject({ situacao: 'vigente', orgao: 'CORTE ESPECIAL', julgamento: '28/06/1990', enunciado: 'A pretensão de simples reexame de prova não enseja recurso especial.' });
+    expect(r[1]).toMatchObject({ situacao: 'cancelada', orgao: 'PRIMEIRA SEÇÃO', enunciado: 'Na venda pelo segurador, de bens salvados de sinistros, incide o ICMS.' });
+    expect(r[1].cancelamento).toMatch(/CANCELAMENTO/);
+    expect(r[2]).toMatchObject({ orgao: 'TERCEIRA SEÇÃO', julgamento: '11/12/2024' });
+  });
+  it('a base gerada cobre todas as súmulas até a última', async () => {
+    const { SUMULAS_STJ } = await import('../shared/sumulasStjDados');
+    const ult = SUMULAS_STJ[SUMULAS_STJ.length - 1].numero;
+    expect(SUMULAS_STJ).toHaveLength(ult);
+    expect(SUMULAS_STJ.every((s) => s.enunciado.length > 20 && !/VEJA MAIS|scon\.stj/.test(s.enunciado))).toBe(true);
   });
 });
