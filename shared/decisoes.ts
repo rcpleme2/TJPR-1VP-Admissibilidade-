@@ -4,7 +4,7 @@
  * Só entram registros do assistente (versão 3); registros antigos ficam de fora.
  */
 import { z } from 'zod';
-import { chavesPendentes, desfechoQuestao, obicesDaQuestao, passoAtual, redigirMinuta, resultadoProposto, ROTULO_DESTINO, tribunalTema, type Destino, type ResultadoAssistente } from './assistente';
+import { chavesPendentes, desfechoQuestao, obicesDaQuestao, obicesQueImpedem, passoAtual, redigirMinuta, resultadoProposto, ROTULO_DESTINO, tribunalTema, type Destino, type ResultadoAssistente } from './assistente';
 import { atende, compararArtigos, interpretarDispositivos, NOME_DIPLOMA, type Dispositivo } from './dispositivos';
 import type { Autor } from './registro';
 
@@ -92,7 +92,7 @@ export function anonimizar(texto: string, partes: { recorrente: string; recorrid
 export function exameCompleto(r: ResultadoAssistente): boolean {
   if (r.prejudicial && r.decisaoPrejudicial !== 'discordo') return true;
   const reqs = new Map((r.requisitos ?? []).map((x) => [x.numero.trim(), x]));
-  return r.questoes.length > 0 && r.questoes.every((q) => desfechoQuestao(q, reqs.get(q.numero)) !== 'NAO_EXAMINADA');
+  return r.questoes.length > 0 && r.questoes.every((q) => desfechoQuestao(q, reqs.get(q.numero), r.dados.alineas) !== 'NAO_EXAMINADA');
 }
 
 /** Por que a análise ainda não pode ser aprovada; vazio se pode. */
@@ -122,16 +122,22 @@ export function montarDecisao(casoId: string, numeroProcesso: string, r: Resulta
   const anon = (s: string) => anonimizar(s, partes);
   const reqs = new Map((r.requisitos ?? []).map((x) => [x.numero.trim(), x]));
   const pre = r.prejudicial && r.decisaoPrejudicial !== 'discordo' ? r.prejudicial : null;
+  const admitido = !pre && r.questoes.some((q) => desfechoQuestao(q, reqs.get(q.numero), r.dados.alineas) === 'ADMITIR');
   const questoes: QuestaoDecisao[] = r.questoes.map((q) => {
     const req = reqs.get(q.numero);
-    const desfecho = pre ? pre.destino : desfechoQuestao(q, req);
+    const proprio = pre ? pre.destino : desfechoQuestao(q, req, r.dados.alineas);
+    // com outra questão admitida, a que tem óbice segue por arrastamento: a decisão não aplica o óbice
+    const arrastada = admitido && proprio === 'INADMITIR';
+    const desfecho = arrastada ? 'ADMITIR' : proprio;
     if (desfecho === 'NAO_EXAMINADA') throw new Error('Exame incompleto: a decisão não pode entrar no banco.');
     const trib = tribunalTema(q);
     const fundamentos = pre
       ? [pre.fundamento]
       : q.tema.trim() === 'conforme'
         ? [numeroTema(q.temaNum) ? `Tema ${numeroTema(q.temaNum)}/${trib}` : trib === 'STF' ? 'Tema de repercussão geral' : 'Tema repetitivo']
-        : obicesDaQuestao(q, req).map((o) => o.fundamento);
+        : arrastada
+          ? ['Súmulas 292 e 528/STF (arrastamento)']
+          : obicesQueImpedem(obicesDaQuestao(q, req), r.dados.alineas).map((o) => o.fundamento);
     return {
       numero: q.numero,
       titulo: anon(q.titulo).slice(0, 300),

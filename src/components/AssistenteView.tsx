@@ -740,7 +740,8 @@ export const AssistenteView: React.FC<Props> = ({
 
           {r.questoes.map((q) => {
             const req = reqs.get(q.numero);
-            const des = desfechoQuestao(q, req);
+            const des = desfechoQuestao(q, req, r.dados.alineas);
+            const arrastada = des === 'INADMITIR' && r.questoes.some((x) => desfechoQuestao(x, reqs.get(x.numero), r.dados.alineas) === 'ADMITIR');
             const obs = obicesDaQuestao(q, req);
             const temRequisitos = Boolean(req);
             const conclusoes: Conclusao[] = ['tema', ...(req ? CONCLUSOES_REQUISITOS.filter((c) => c !== 'norma' || req.norma.trim()) : [])];
@@ -758,14 +759,16 @@ export const AssistenteView: React.FC<Props> = ({
                         className="-ml-2 mt-0.5 h-9 w-full border border-transparent bg-transparent px-2 text-[18px] font-semibold text-tinta hover:border-linha-forte focus:border-linha-forte focus:bg-folha focus:outline-none"
                       />
                     </div>
-                    <Marca tom={TOM_DESFECHO[des] ?? 'neutro'}>
+                    <Marca tom={arrastada ? 'neutro' : (TOM_DESFECHO[des] ?? 'neutro')}>
                       {des === 'ADMITIR'
-                        ? 'Admissível'
+                        ? obs.length
+                          ? 'Admissível pela alínea "a"'
+                          : 'Admissível'
                         : des === 'NEGAR_SEGUIMENTO'
                           ? 'Negar seguimento (tema)'
                           : des === 'NAO_EXAMINADA'
                             ? 'Exame incompleto'
-                          : `Inadmissível: ${obs.map((o) => o.fundamento).join('; ')}`}
+                          : `${arrastada ? 'Segue por arrastamento, apesar de' : 'Inadmissível'}: ${obs.map((o) => o.fundamento).join('; ')}`}
                     </Marca>
                   </div>
                   <div className="mt-3 grid gap-3 sm:grid-cols-2">

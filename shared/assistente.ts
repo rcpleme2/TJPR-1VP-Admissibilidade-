@@ -40,7 +40,7 @@ export const MAX_PROMPT = 12_000;
 /** Critério da divergência jurisprudencial (art. 1.029, § 1º, do CPC): vale no pedido 3 e na verificação. */
 const CRITERIO_DIVERGENCIA = `divergencia: "nao" (não alega dissídio), "ok" (faz o cotejo analítico com paradigma de outro tribunal), "semCotejo" (alega o dissídio sem o cotejo analítico), "paradigmaProprio" (o paradigma é do próprio TJPR — Súmula 13/STJ), "deficiente" (outro defeito na demonstração do dissídio). O cotejo analítico exige que o PRÓPRIO RECURSO descreva os fatos do acórdão recorrido e os do paradigma, mostre que são idênticos ou semelhantes e aponte as soluções jurídicas opostas dadas à mesma questão. Só use "ok" se os três elementos estiverem nas razões. Use "semCotejo" se o recurso apenas transcrever ementas ou trechos dos julgados, ou apenas afirmar que a divergência é evidente, notória ou dispensa comentários. Não supra a falta: não faça no lugar do recorrente a comparação que ele não fez`;
 const CAMPOS_COTEJO = `paradigma (julgado paradigma: tribunal, classe e número; vazio se não alega dissídio); similitudeFatica (só se "ok": a identidade ou semelhança de fatos entre os dois casos que o recurso demonstrou, em uma ou duas frases que completem "nos dois casos,": comece em letra minúscula e não repita essas palavras); solucaoDivergente (só se "ok": a solução do acórdão recorrido e a solução oposta do paradigma, em uma frase completa); divergenciaJustificativa (se "ok", como o recurso fez a comparação; se "semCotejo" ou "deficiente", o que concretamente faltou); divergenciaTrecho (do recurso, a passagem em que os casos são comparados ou, se não houver comparação, a passagem em que a divergência é afirmada)`;
-const CAMPO_MOTIVO = `motivoAdmissao: só se nenhuma das conclusões acima impedir a admissão da questão; de 2 a 4 frases completas, específicas do caso, que fundamentem por que ela deve ser submetida ao STJ: qual é a questão de direito federal controvertida, o que o acórdão decidiu e por que a violação alegada é plausível. Não afirme que o recurso será provido, não repita fórmulas genéricas ("estão presentes os requisitos") e não mencione os nomes dos campos; vazio nos demais casos`;
+const CAMPO_MOTIVO = `motivoAdmissao: só se nenhuma das conclusões acima impedir a admissão da questão (a falha só na divergência não impede a admissão pela violação de lei federal, alínea "a"); de 2 a 4 frases completas, específicas do caso, que fundamentem por que ela deve ser submetida ao STJ: qual é a questão de direito federal controvertida, o que o acórdão decidiu e por que a violação alegada é plausível. Não afirme que o recurso será provido, não repita fórmulas genéricas ("estão presentes os requisitos") e não mencione os nomes dos campos; vazio nos demais casos`;
 const REGRA_JUSTIFICATIVAS = `As justificativas devem ser curtas (no máximo 2 frases) e específicas do caso. Elas são aproveitadas na minuta da decisão: escreva frases completas e impessoais, sem gerúndio e sem mencionar os nomes ou os valores dos campos.`;
 
 export const PROMPTS_PADRAO: Prompts = {
@@ -718,11 +718,22 @@ export function obicesDaQuestao(q: Questao, r: Requisitos | undefined, justifica
   return out;
 }
 
+const alineasDe = (a: string) => [...new Set((a.match(/\b[abc]\b/gi) ?? []).map((x) => x.toLowerCase()))];
+
+/**
+ * Óbices que impedem a admissão da questão. A falha só na divergência (alínea "c") não impede a admissão pela violação de
+ * lei federal (alínea "a"), salvo se o recurso foi interposto só pela "c". Sem as alíneas identificadas, presume-se a "a".
+ */
+export function obicesQueImpedem(obs: Obice[], alineas: string): Obice[] {
+  const as = alineasDe(alineas);
+  return obs.every((o) => o.conclusao === 'divergencia') && (!as.length || as.includes('a')) ? [] : obs;
+}
+
 /** NAO_EXAMINADA: falta alguma conclusão (ou o tema) e nenhum óbice foi encontrado; não se presume a admissão. */
 export type DesfechoQuestao = 'NEGAR_SEGUIMENTO' | 'INADMITIR' | 'ADMITIR' | 'NAO_EXAMINADA';
-export function desfechoQuestao(q: Questao, r: Requisitos | undefined): DesfechoQuestao {
+export function desfechoQuestao(q: Questao, r: Requisitos | undefined, alineas = ''): DesfechoQuestao {
   if (temaDe(q) === 'conforme') return 'NEGAR_SEGUIMENTO';
-  if (obicesDaQuestao(q, r).length) return 'INADMITIR';
+  if (obicesQueImpedem(obicesDaQuestao(q, r), alineas).length) return 'INADMITIR';
   return !(temaDe(q) in CONCLUSOES.tema.valores) || conclusoesSemResposta(q, r).length ? 'NAO_EXAMINADA' : 'ADMITIR';
 }
 
@@ -962,7 +973,7 @@ const EXTENSO = ['', 'uma', 'duas', 'três', 'quatro', 'cinco', 'seis', 'sete', 
 const numeroExtenso = (n: number) => (EXTENSO[n] ? `${n} (${EXTENSO[n]})` : String(n));
 
 const alineasTexto = (a: string) => {
-  const u = [...new Set((a.match(/\b[abc]\b/gi) ?? []).map((x) => `"${x.toLowerCase()}"`))];
+  const u = alineasDe(a).map((x) => `"${x}"`);
   return u.length ? `, ${u.length > 1 ? `${u.slice(0, -1).join(', ')} e ${u[u.length - 1]}` : u[0]}` : '';
 };
 
@@ -1102,7 +1113,10 @@ const frases = (...xs: string[]) =>
 
 /** Dissídio demonstrado: paradigma, semelhança de fatos e soluções opostas (art. 1.029, § 1º, do CPC). */
 function paragrafosDissidio(r: Requisitos, just: Justificar): string[] {
-  if (r.divergencia.trim() !== 'ok') return [];
+  const div = r.divergencia.trim();
+  if (div !== 'ok' && div in CONCLUSOES.divergencia.valores && div !== 'nao')
+    return ['Admitido o recurso pela violação de lei federal (alínea "a"), a alegação de divergência jurisprudencial também segue ao exame do STJ (Súmula nº 292 do STF, por analogia).'];
+  if (div !== 'ok') return [];
   const paradigma = semPonto(r.paradigma);
   const fatos = complemento(r.similitudeFatica.replace(/^\s*nos dois casos,?\s*/i, ''));
   const out = [
@@ -1149,7 +1163,8 @@ export function redigirMinuta(r: Pick<ResultadoAssistente, 'dados' | 'questoes' 
     partes.push(f.fundamentacao, 'III – DISPOSITIVO', f.dispositivo);
   } else {
     const reqs = new Map((r.requisitos ?? []).map((x) => [x.numero.trim(), x]));
-    const desf = qs.map((q) => ({ q, req: reqs.get(q.numero), d: desfechoQuestao(q, reqs.get(q.numero)) }));
+    const desf = qs.map((q) => ({ q, req: reqs.get(q.numero), d: desfechoQuestao(q, reqs.get(q.numero), d.alineas) }));
+    const adm = desf.filter((x) => x.d === 'ADMITIR');
     const varias = qs.length > 1;
     const daIa = new Map((r.ia?.requisitos ?? []).map((x) => [x.numero.trim(), x as unknown as Record<string, string>]));
     const justificar =
@@ -1162,29 +1177,33 @@ export function redigirMinuta(r: Pick<ResultadoAssistente, 'dados' | 'questoes' 
         return atual && ia && (atual[c] === ia[c] || editada) ? (atual[`${c}Justificativa`] ?? '') : '';
       };
     for (const { q, req, d: des } of desf) {
+      // admitida uma questão, as que têm óbice seguem por arrastamento: a minuta não examina os óbices delas
+      if (des === 'INADMITIR' && adm.length) continue;
       if (des === 'NEGAR_SEGUIMENTO') {
         partes.push(paragrafoConforme(q));
         continue;
       }
       const just = justificar(q);
-      const obs = obicesDaQuestao(q, req, just);
+      const obs = obicesQueImpedem(obicesDaQuestao(q, req, just), d.alineas);
       const titulo = `Quanto a "${q.titulo.trim()}"`;
       if (des === 'NAO_EXAMINADA') partes.push(`${titulo}: [requisitos não examinados].`);
       else if (obs.length) partes.push(...paragrafosObices(q, obs, varias));
       else if ((req?.omissao ?? '').trim() === 'omisso') partes.push(...paragrafosOmissao(q, req!, varias, just));
       else partes.push(...paragrafosAdmissao(q, req!, varias, just));
     }
-    const adm = desf.filter((x) => x.d === 'ADMITIR');
     const neg = desf.filter((x) => x.d === 'NEGAR_SEGUIMENTO');
-    const lista = (xs: typeof desf) => xs.map((x) => `"${x.q.titulo.trim()}"`).join(', ');
+    const lista = (xs: typeof desf) => xs.map((x) => `"${x.q.titulo.trim()}"`).join(', ').replace(/, (?="[^"]*"$)/, ' e ');
     const inad = desf.filter((x) => x.d === 'INADMITIR');
-    const devolve = inad.length ? ` A admissão quanto a ${lista(adm)} devolve ao STJ o exame ${inad.length > 1 ? 'das questões relativas' : 'da questão relativa'} a ${lista(inad)} (Súmulas nº 292 e nº 528 do STF, aplicadas por analogia).` : '';
+    if (adm.length && inad.length)
+      partes.push(
+        `Admitido o recurso quanto a ${lista(adm)}, dispensa-se o exame de admissibilidade ${inad.length > 1 ? 'das questões relativas' : 'da questão relativa'} a ${lista(inad)}, que ${inad.length > 1 ? 'seguem' : 'segue'} por arrastamento ao STJ (Súmulas nº 292 e nº 528 do STF, por analogia).`,
+      );
     let disp: string;
     if (!desf.length || desf.some((x) => x.d === 'NAO_EXAMINADA')) disp = '[dispositivo pendente: há questão sem exame completo]';
     else if (adm.length && neg.length)
-      disp = `Diante do exposto, nego seguimento ao recurso especial quanto a ${lista(neg)} (art. 1.030, I, "b", do CPC). Admito-o quanto a ${lista(adm)} (art. 1.030, V, do CPC).${devolve}`;
+      disp = `Diante do exposto, nego seguimento ao recurso especial quanto a ${lista(neg)} (art. 1.030, I, "b", do CPC). Admito-o quanto ${inad.length ? 'às demais questões' : `a ${lista(adm)}`} (art. 1.030, V, do CPC).`;
     else if (adm.length)
-      disp = `Diante do exposto, admito o recurso especial (art. 1.030, V, do CPC).${devolve}`;
+      disp = `Diante do exposto, admito o recurso especial (art. 1.030, V, do CPC).`;
     else if (neg.length && neg.length === desf.length) disp = 'Diante do exposto, nego seguimento ao recurso especial (art. 1.030, I, "b", do CPC).';
     else if (neg.length) disp = `Diante do exposto, nego seguimento ao recurso especial quanto a ${lista(neg)} (art. 1.030, I, "b", do CPC). Inadmito-o quanto ao restante (art. 1.030, V, do CPC).`;
     else disp = 'Diante do exposto, inadmito o recurso especial (art. 1.030, V, do CPC).';
@@ -1243,7 +1262,7 @@ export function resultadoProposto(r: ResultadoAssistente): string {
   if (r.prejudicial && r.decisaoPrejudicial !== 'discordo') return `${ROTULO_DESTINO[r.prejudicial.destino]} (${r.prejudicial.fundamento})`;
   if (!r.requisitos && questoesParaRequisitos(r.questoes, r.decisaoPrejudicial === 'discordo').length) return 'Exame em andamento';
   const reqs = new Map((r.requisitos ?? []).map((x) => [x.numero.trim(), x]));
-  const des = r.questoes.map((q) => desfechoQuestao(q, reqs.get(q.numero)));
+  const des = r.questoes.map((q) => desfechoQuestao(q, reqs.get(q.numero), r.dados.alineas));
   if (!des.length || des.includes('NAO_EXAMINADA')) return 'Exame incompleto';
   if (des.includes('ADMITIR')) return des.includes('NEGAR_SEGUIMENTO') ? 'Negar seguimento em parte e admitir' : 'Admitir';
   if (des.length && des.every((x) => x === 'NEGAR_SEGUIMENTO')) return 'Negar seguimento';

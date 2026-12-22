@@ -123,7 +123,7 @@ export function compararCaso(c: CasoAvaliacao, o: { dados: Dados; questoes: Ques
       const nome = (v: string) => (CONCLUSOES[k].valores as Record<string, string>)[v] ?? (v || 'sem resposta');
       out.push({ chave: `requisitos.${k}`, rotulo: CONCLUSOES[k].rotulo, onde, esperado: nome(ve), obtido: nome(vo), ok: ve === vo });
     }
-    const [de, dob] = [desfechoQuestao(q, e), desfechoQuestao(q, r)];
+    const [de, dob] = [desfechoQuestao(q, e, g.dados.alineas), desfechoQuestao(q, r, o.dados.alineas)];
     out.push({ chave: 'desfecho', rotulo: 'Resultado da questão', onde, esperado: ROTULO_DESFECHO[de], obtido: ROTULO_DESFECHO[dob], ok: de === dob });
   }
   return out;

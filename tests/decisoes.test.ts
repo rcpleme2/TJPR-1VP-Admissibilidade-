@@ -44,10 +44,14 @@ describe('banco de decisões', () => {
 
   it('sistematiza questões, dispositivos, súmulas e desfechos', () => {
     expect(dec.questoes).toHaveLength(3);
-    expect(dec.questoes[1]).toMatchObject({ desfecho: 'INADMITIR', fundamentos: ['Súmula 7/STJ'] });
+    // há questão admitida: a que tem óbice segue por arrastamento, e o banco não registra a Súmula 7 como aplicada
+    expect(dec.questoes[1]).toMatchObject({ desfecho: 'ADMITIR', fundamentos: ['Súmulas 292 e 528/STF (arrastamento)'] });
+    const inad = montarDecisao('c3', '0004521-56.2022.8.16.0014', { ...r, questoes: r.questoes.slice(0, 2) }, autor, '2026-12-10T10:00:00Z');
+    expect(inad.questoes[1]).toMatchObject({ desfecho: 'INADMITIR', fundamentos: ['Súmula 7/STJ'] });
     expect(dec.questoes[0].normas.some((n) => n.diploma === 'CPC' && n.artigo === '1022')).toBe(true);
-    expect(dec.sumulas).toContain('Súmula 7/STJ');
-    expect(dec.desfechos).toEqual(expect.arrayContaining(['INADMITIR', 'ADMITIR']));
+    expect(inad.sumulas).toContain('Súmula 7/STJ');
+    expect(dec.sumulas).toEqual(['Súmula 292/STF', 'Súmula 528/STF']);
+    expect(dec.desfechos).toEqual(['ADMITIR']);
     expect(sumulasDe('Súmulas 282 e 356/STF; Súmula 13/STJ')).toEqual(['Súmula 282/STF', 'Súmula 356/STF', 'Súmula 13/STJ']);
   });
 
@@ -75,14 +79,14 @@ describe('banco de decisões', () => {
     expect(filtrarDecisoes(lista, { lei: 'CPC', artigo: '85', paragrafo: '11' }).map((d) => d.id)).toEqual(['c2']);
     expect(filtrarDecisoes(lista, { lei: 'CPC' })).toHaveLength(2);
     expect(filtrarDecisoes(lista, { dispositivo: 'texto sem artigo' })).toHaveLength(0);
-    expect(filtrarDecisoes(lista, { sumula: 'Súmula 7/STJ' }).map((d) => d.id)).toEqual(['c1']);
+    expect(filtrarDecisoes(lista, { sumula: 'Súmula 528/STF' }).map((d) => d.id)).toEqual(['c1']);
     expect(filtrarDecisoes(lista, { desfecho: 'NEGAR_SEGUIMENTO' }).map((d) => d.id)).toEqual(['c2']);
     expect(filtrarDecisoes(lista, { q: 'juros MORA' }).length).toBe(2);
     expect(filtrarDecisoes(lista, { de: '2026-12-01' }).map((d) => d.id)).toEqual(['c1']);
     const ind = indiceDecisoes(lista);
     expect(ind.total).toBe(2);
     expect(ind.leis.find((l) => l.diploma === 'CPC')?.n).toBe(2);
-    expect(ind.sumulas).toEqual([{ sumula: 'Súmula 7/STJ', n: 1 }]);
+    expect(ind.sumulas).toEqual([{ sumula: 'Súmula 292/STF', n: 1 }, { sumula: 'Súmula 528/STF', n: 1 }]);
   });
 
   it('edição reinterpreta os dispositivos e registra quem editou', () => {

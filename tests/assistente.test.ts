@@ -133,11 +133,13 @@ describe('óbices e desfecho por questão', () => {
     expect(omissao).toContain('não examinou');
     expect(omissao).toContain('admito o recurso especial');
     const misto = m([q('1', { tema: 'conforme', temaNum: '5' }), q('2'), q('3')], [completo('2'), completo('3', { fatos: 'provas' })]);
-    expect(misto).toContain('Admito-o quanto a "Questão 2"');
-    expect(misto).toContain('o exame da questão relativa a "Questão 3"');
+    expect(misto).toContain('Admito-o quanto às demais questões');
+    expect(misto).toContain('dispensa-se o exame de admissibilidade da questão relativa a "Questão 3", que segue por arrastamento');
+    expect(misto).not.toContain('Súmula nº 7 do STJ. ');
+    expect(misto).not.toContain('Incide');
     expect(misto).not.toContain('Admito-o quanto ao restante');
-    expect(m([q('1')], [completo('1', { divergencia: 'semCotejo' })])).not.toContain('Súmula nº 13');
-    expect(m([q('1')], [completo('1', { divergencia: 'paradigmaProprio' })])).not.toContain('cotejo');
+    expect(m([q('1')], [completo('1', { divergencia: 'semCotejo', fatos: 'provas' })])).not.toContain('Súmula nº 13');
+    expect(m([q('1')], [completo('1', { divergencia: 'paradigmaProprio', fatos: 'provas' })])).not.toContain('cotejo');
   });
   it('admissão fundamentada no caso, sem usar a justificativa da IA para um valor trocado pela pessoa', () => {
     const base = exemploAssistente();
@@ -163,7 +165,19 @@ describe('óbices e desfecho por questão', () => {
   it('divergência: exige semelhança de fatos e soluções opostas; prompt personalizado antigo recebe o critério', () => {
     expect(cotejoIncompleto(completo('1', { divergencia: 'ok', paradigma: 'x' }))).toBe(true);
     expect(cotejoIncompleto(completo('1', { divergencia: 'ok', paradigma: 'x', similitudeFatica: 'y', solucaoDivergente: 'z' }))).toBe(false);
-    const semCotejo = redigirMinuta({ ...exemploAssistente(), questoes: [q('1')], requisitos: [completo('1', { divergencia: 'semCotejo' })], prejudicial: null });
+    const minuta = (alineas: string, extra: Partial<Requisitos> = {}) => {
+      const ex = exemploAssistente();
+      return redigirMinuta({ ...ex, dados: { ...ex.dados, alineas }, questoes: [q('1')], requisitos: [completo('1', { divergencia: 'semCotejo', ...extra })], prejudicial: null });
+    };
+    // a falha só na alínea "c" não impede a admissão pela "a"
+    for (const a of ['"a" e "c"', 'a, c', '']) {
+      expect(desfechoQuestao(q('1'), completo('1', { divergencia: 'semCotejo' }), a)).toBe('ADMITIR');
+      expect(minuta(a)).toContain('também segue ao exame do STJ (Súmula nº 292');
+      expect(minuta(a)).not.toContain('cotejo analítico');
+    }
+    expect(desfechoQuestao(q('1'), completo('1', { divergencia: 'semCotejo' }), '"c"')).toBe('INADMITIR');
+    expect(minuta('"a" e "c"', { fatos: 'provas' })).toContain('cotejo analítico');
+    const semCotejo = minuta('"c"');
     expect(semCotejo).toContain('demonstrar a semelhança entre eles');
     expect(montarTarefa('requisitos', PROMPTS_PADRAO, [q('1')]).match(/O cotejo analítico exige/g)).toHaveLength(1);
     const antigo = { ...PROMPTS_PADRAO, requisitos: 'Examine {QUESTOES}', verificacao: 'Confira' };
@@ -232,13 +246,22 @@ describe('cache e verificação do pedido 3', () => {
   });
 });
 
+/** O exemplo sem a questão admitida: a minuta examina os óbices das outras duas. */
+const soObices = () => {
+  const r = exemploAssistente();
+  return { ...r, questoes: r.questoes.slice(0, 2), requisitos: r.requisitos!.slice(0, 2) };
+};
+
 describe('caso de exemplo e minuta', () => {
   it('o exemplo é válido, vai direto à conferência e a minuta reflete as conclusões', () => {
     const r = exemploAssistente();
     expect(ResultadoAssistenteSchema.safeParse(r).success).toBe(true);
     expect(passoAtual(r)).toBe('conferencia');
     const m = redigirMinuta(r);
-    expect(m).toContain('Súmula nº 7 do STJ');
+    expect(m).toContain('a "Negativa de prestação jurisdicional" e "Responsabilidade pelo acidente", que seguem por arrastamento');
+    expect(m).toContain('admito o recurso especial');
+    expect(m).not.toContain('Incide');
+    expect(redigirMinuta(soObices())).toContain('Incide, assim, a Súmula nº 7 do STJ');
     expect(m).toMatch(/III – DISPOSITIVO/);
     expect(m).toContain('Intimem-se.');
   });
@@ -256,14 +279,14 @@ describe('minuta no padrão do manual', () => {
     const t = 'O acórdão concluiu que a instauração da arbitragem em 2019 foi regular.';
     expect(complemento(t)).toBe('a instauração da arbitragem em 2019 foi regular');
     expect(complemento('a partir das provas, que o réu foi citado')).toBe('o réu foi citado');
-    const r = exemploAssistente();
-    const req = r.requisitos!.map((x) => (x.fatos !== 'nao' ? { ...x, premissaFatica: 'O acórdão concluiu que a arbitragem foi regular.' } : x));
+    const r = soObices();
+    const req = r.requisitos.map((x) => (x.fatos !== 'nao' ? { ...x, premissaFatica: 'O acórdão concluiu que a arbitragem foi regular.' } : x));
     const m = redigirMinuta({ ...r, requisitos: req });
     expect(m).not.toMatch(/concluiu[^.]*que O acórdão/i);
     expect(m).toContain('a partir do conjunto probatório, que a arbitragem foi regular.');
   });
   it('cita trechos do acórdão e das razões recursais', () => {
-    const m = redigirMinuta(exemploAssistente());
+    const m = redigirMinuta(soObices());
     expect(m).toContain('Confira-se o trecho do acórdão:');
     expect(m).toContain('Veja-se o trecho das razões recursais:');
     expect(m).toContain('a prova testemunhal demonstra que a recorrida freou bruscamente');
