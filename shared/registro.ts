@@ -54,6 +54,8 @@ export const RegistroNovoSchema = z.object({
   incluirNoBanco: z.boolean().optional(),
   /** Já existe registro deste processo: grava como outro recurso do mesmo processo (2º, 3º…). */
   outroRecurso: z.boolean().optional(),
+  /** Só na criação: o registro já nasce restrito a quem o criou e aos administradores. */
+  restrito: z.boolean().optional(),
 });
 export const RegistroAtualizacaoSchema = RegistroNovoSchema.extend({
   baseVersao: z.number().int().min(1),

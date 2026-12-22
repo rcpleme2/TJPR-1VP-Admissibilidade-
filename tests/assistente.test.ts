@@ -5,7 +5,7 @@ import {
   chavesPendentes,
   classificarNorma,
   complemento,
-  dataMinuta,
+  cotejoIncompleto,
   CAMPOS_REQUISITOS,
   CAMPOS_TRIAGEM,
   desfechoQuestao,
@@ -139,6 +139,37 @@ describe('óbices e desfecho por questão', () => {
     expect(m([q('1')], [completo('1', { divergencia: 'semCotejo' })])).not.toContain('Súmula nº 13');
     expect(m([q('1')], [completo('1', { divergencia: 'paradigmaProprio' })])).not.toContain('cotejo');
   });
+  it('admissão fundamentada no caso, sem usar a justificativa da IA para um valor trocado pela pessoa', () => {
+    const base = exemploAssistente();
+    const questao = q('1', { titulo: 'Juros', temaSintese: 'O acórdão concluiu que os juros correm da citação.', dispositivos: 'art. 398 do Código Civil' });
+    const r = completo('1', {
+      prequestionamentoJustificativa: 'O órgão julgador fixou o termo inicial dos juros',
+      fatosJustificativa: 'A natureza extracontratual é incontroversa.',
+      motivoAdmissao: 'Discute-se o termo inicial dos juros na responsabilidade extracontratual.',
+      divergencia: 'ok',
+      paradigma: 'TJSP, Apelação 1',
+      similitudeFatica: 'Nos dois casos, discute-se acidente de trânsito.',
+      solucaoDivergente: 'o recorrido adotou a citação e o paradigma, o evento danoso',
+    });
+    const caso = { ...base, questoes: [questao], prejudicial: null };
+    const m = redigirMinuta({ ...caso, requisitos: [r], ia: { ...base.ia, questoes: [questao], requisitos: [r] } });
+    for (const x of ['O acórdão recorrido concluiu que os juros correm da citação.', 'O órgão julgador debateu o conteúdo do art. 398 do CC. O órgão julgador fixou', 'incontroversa.', 'Discute-se o termo inicial', 'o julgado TJSP, Apelação 1', 'nos dois casos, discute-se acidente', 'opostas. O recorrido adotou a citação', 'Impõe-se, assim, a admissão']) expect(m).toContain(x);
+    const trocado = redigirMinuta({ ...caso, requisitos: [r], ia: { ...base.ia, questoes: [questao], requisitos: [{ ...r, fatos: 'provas' }] } });
+    expect(trocado).not.toContain('incontroversa');
+    // registro antigo, sem os campos novos
+    expect(m.length).toBeGreaterThan(redigirMinuta({ ...caso, requisitos: [completo('1')] }).length);
+    expect(redigirMinuta({ ...caso, requisitos: [completo('1')] })).toContain('É plausível, em princípio, a alegada violação do art. 398 do CC');
+  });
+  it('divergência: exige semelhança de fatos e soluções opostas; prompt personalizado antigo recebe o critério', () => {
+    expect(cotejoIncompleto(completo('1', { divergencia: 'ok', paradigma: 'x' }))).toBe(true);
+    expect(cotejoIncompleto(completo('1', { divergencia: 'ok', paradigma: 'x', similitudeFatica: 'y', solucaoDivergente: 'z' }))).toBe(false);
+    const semCotejo = redigirMinuta({ ...exemploAssistente(), questoes: [q('1')], requisitos: [completo('1', { divergencia: 'semCotejo' })], prejudicial: null });
+    expect(semCotejo).toContain('demonstrar a semelhança entre eles');
+    expect(montarTarefa('requisitos', PROMPTS_PADRAO, [q('1')]).match(/O cotejo analítico exige/g)).toHaveLength(1);
+    const antigo = { ...PROMPTS_PADRAO, requisitos: 'Examine {QUESTOES}', verificacao: 'Confira' };
+    expect(montarTarefa('requisitos', antigo, [q('1')])).toContain('O cotejo analítico exige');
+    expect(montarTarefa('verificacao', antigo, [q('1')], [])).toContain('O cotejo analítico exige');
+  });
 });
 
 describe('arquivos e respostas da IA', () => {
@@ -241,8 +272,7 @@ describe('minuta no padrão do manual', () => {
     const m = redigirMinuta(exemploAssistente());
     expect(m).not.toMatch(/\b(foi|foram) (rejeitad|acolhid|interpost|apresentad)/i);
     expect(m).not.toMatch(/e\/ou|\binclusive\b|\brestou\b/i);
-    expect(dataMinuta('2026-08-14')).toBe('14.8.2026');
-    expect(dataMinuta('2025-12-01')).toBe('1º.12.2025');
+    expect(m).toContain('julgado em 14-08-2026');
   });
   it('a minuta só fica liberada quando tudo está conferido ou alterado', () => {
     const r = exemploAssistente();

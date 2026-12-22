@@ -141,6 +141,17 @@ async function rodadaEmLote(
   return null;
 }
 
+/** Corpo comum das requisições. O sistema é estável entre as análises e fica em cache. */
+const parametros = (model: string, system: string, messages: Anthropic.Messages.MessageParam[], esforco?: ChamadaClaude['esforco'], cache = true): Anthropic.Messages.MessageCreateParamsNonStreaming => ({
+  model,
+  max_tokens: 64000,
+  system: [{ type: 'text', text: system, ...(cache ? { cache_control: { type: 'ephemeral' as const } } : {}) }],
+  messages,
+  // cache automático da conversa: nas continuações da pesquisa, as peças já enviadas saem por ~1/10 do preço
+  ...(cache ? { cache_control: { type: 'ephemeral' as const } } : {}),
+  ...(esforco ? { output_config: { effort: esforco } } : {}),
+});
+
 export async function chamarClaude(c: ChamadaClaude): Promise<RespostaClaude> {
   const client = new Anthropic({ apiKey: c.apiKey, timeout: PROVIDER_TIMEOUT_MS, maxRetries: 2 });
   const tools = ferramentas(c.model, c.buscas, c.paginas);
@@ -151,21 +162,10 @@ export async function chamarClaude(c: ChamadaClaude): Promise<RespostaClaude> {
   let usd: number | null = 0;
   let rodadasEmLote = 0;
   let lote = Boolean(c.lote);
-  // o sistema é estável entre as análises: fica em cache
-  const system: Anthropic.Messages.TextBlockParam[] = [{ type: 'text', text: c.system, cache_control: { type: 'ephemeral' } }];
   for (let volta = 0; volta < 8; volta++) {
     let msg: Anthropic.Messages.Message | null = null;
     let estaEmLote = false;
-    const params: Anthropic.Messages.MessageCreateParamsNonStreaming = {
-      model: c.model,
-      max_tokens: 64000,
-      system,
-      messages,
-      // cache automático da conversa: nas continuações da pesquisa, as peças já enviadas saem por ~1/10 do preço
-      cache_control: { type: 'ephemeral' },
-      ...(c.esforco ? { output_config: { effort: c.esforco } } : {}),
-      ...(tools ? { tools } : {}),
-    };
+    const params = { ...parametros(c.model, c.system, messages, c.esforco), ...(tools ? { tools } : {}) };
     try {
       if (lote) {
         c.aoPesquisar?.('enviado em lote (metade do preço; pode levar alguns minutos)');
@@ -232,37 +232,70 @@ export type SituacaoLote =
   | { situacao: 'pronto'; resposta: RespostaClaude }
   | { situacao: 'falhou'; motivo: string };
 
-/** Busca o resultado de um lote retomável (pedido sem pesquisa na web: uma só rodada). */
-export async function resultadoDoLote(apiKey: string, id: string, model: string): Promise<SituacaoLote> {
+/** Resposta de um pedido do lote, com o custo já com o desconto. */
+function lerResultado(r: Anthropic.Messages.MessageBatchIndividualResponse['result'], model: string): Exclude<SituacaoLote, { situacao: 'processando' }> {
+  if (r.type === 'errored') return { situacao: 'falhou', motivo: `o fornecedor recusou o pedido (${redigirSegredos(r.error.error.message).slice(0, 200)})` };
+  if (r.type === 'expired') return { situacao: 'falhou', motivo: 'o lote expirou sem ser processado (24 horas)' };
+  if (r.type === 'canceled') return { situacao: 'falhou', motivo: 'o lote foi cancelado' };
+  const msg = r.message;
+  if (msg.stop_reason === 'refusal') return { situacao: 'falhou', motivo: 'o modelo recusou a solicitação' };
+  if (msg.stop_reason === 'max_tokens') return { situacao: 'falhou', motivo: 'a resposta foi truncada por limite de tokens' };
+  const texto = msg.content
+    .filter((x): x is Anthropic.Messages.TextBlock => x.type === 'text')
+    .map((x) => x.text)
+    .join('');
+  if (!texto.trim()) return { situacao: 'falhou', motivo: 'a resposta veio vazia' };
+  const u = msg.usage;
+  const prompt = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
+  const uso: Uso = {
+    entrada: u.input_tokens ?? 0,
+    saida: u.output_tokens ?? 0,
+    cacheGravado: u.cache_creation_input_tokens ?? 0,
+    cacheLido: u.cache_read_input_tokens ?? 0,
+    buscas: u.server_tool_use?.web_search_requests ?? 0,
+    paginas: u.server_tool_use?.web_fetch_requests ?? 0,
+  };
+  return { situacao: 'pronto', resposta: { texto, pesquisas: 0, uso, maiorPrompt: prompt, usd: custoUsd(model, uso, prompt, true), rodadasEmLote: 1 } };
+}
+
+/** Resultados de um lote, por pedido (custom_id); null enquanto processa. `modelos`: o modelo de cada pedido. */
+export async function resultadosDoLote(apiKey: string, id: string, modelos: Record<string, string>): Promise<Record<string, Exclude<SituacaoLote, { situacao: 'processando' }>> | null> {
   const client = new Anthropic({ apiKey, timeout: PROVIDER_TIMEOUT_MS, maxRetries: 2 });
   try {
     const b = await client.messages.batches.retrieve(id);
-    if (b.processing_status !== 'ended') return { situacao: 'processando' };
-    for await (const r of await client.messages.batches.results(id)) {
-      if (r.result.type === 'errored') return { situacao: 'falhou', motivo: `o fornecedor recusou o pedido (${redigirSegredos(r.result.error.error.message).slice(0, 200)})` };
-      if (r.result.type === 'expired') return { situacao: 'falhou', motivo: 'o lote expirou sem ser processado (24 horas)' };
-      if (r.result.type === 'canceled') return { situacao: 'falhou', motivo: 'o lote foi cancelado' };
-      const msg = r.result.message;
-      if (msg.stop_reason === 'refusal') return { situacao: 'falhou', motivo: 'o modelo recusou a solicitação' };
-      if (msg.stop_reason === 'max_tokens') return { situacao: 'falhou', motivo: 'a resposta foi truncada por limite de tokens' };
-      const texto = msg.content
-        .filter((x): x is Anthropic.Messages.TextBlock => x.type === 'text')
-        .map((x) => x.text)
-        .join('');
-      if (!texto.trim()) return { situacao: 'falhou', motivo: 'a resposta veio vazia' };
-      const u = msg.usage;
-      const prompt = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
-      const uso: Uso = {
-        entrada: u.input_tokens ?? 0,
-        saida: u.output_tokens ?? 0,
-        cacheGravado: u.cache_creation_input_tokens ?? 0,
-        cacheLido: u.cache_read_input_tokens ?? 0,
-        buscas: u.server_tool_use?.web_search_requests ?? 0,
-        paginas: u.server_tool_use?.web_fetch_requests ?? 0,
-      };
-      return { situacao: 'pronto', resposta: { texto, pesquisas: 0, uso, maiorPrompt: prompt, usd: custoUsd(model, uso, prompt, true), rodadasEmLote: 1 } };
-    }
-    return { situacao: 'falhou', motivo: 'o lote terminou sem resultado' };
+    if (b.processing_status !== 'ended') return null;
+    const out: Record<string, Exclude<SituacaoLote, { situacao: 'processando' }>> = {};
+    for await (const r of await client.messages.batches.results(id)) if (modelos[r.custom_id]) out[r.custom_id] = lerResultado(r.result, modelos[r.custom_id]!);
+    for (const k of Object.keys(modelos)) out[k] ??= { situacao: 'falhou', motivo: 'o lote terminou sem resultado' };
+    return out;
+  } catch (e) {
+    throw erroAmigavel(e);
+  }
+}
+
+/** Busca o resultado de um lote retomável (pedido sem pesquisa na web: uma só rodada). */
+export async function resultadoDoLote(apiKey: string, id: string, model: string): Promise<SituacaoLote> {
+  return (await resultadosDoLote(apiKey, id, { pedido: model }))?.pedido ?? { situacao: 'processando' };
+}
+
+/** Pedido de um lote criado de uma vez (lote por pasta): sem pesquisa na web e sem espera pelo resultado. */
+export interface PedidoDeLote {
+  id: string;
+  model: string;
+  system: string;
+  partes: ParteEntrada[];
+  esforco?: 'low' | 'medium' | 'high';
+}
+
+/**
+ * Cria um lote com um ou mais pedidos e devolve o número dele; o resultado é buscado depois (resultadosDoLote).
+ * Sem cache: os pedidos correm juntos ou com horas de intervalo, e a gravação (25% a mais) quase nunca seria aproveitada.
+ */
+export async function criarLote(apiKey: string, pedidos: PedidoDeLote[]): Promise<string> {
+  const client = new Anthropic({ apiKey, timeout: PROVIDER_TIMEOUT_MS, maxRetries: 0 });
+  try {
+    const lote = await client.messages.batches.create({ requests: pedidos.map((p) => ({ custom_id: p.id, params: parametros(p.model, p.system, [{ role: 'user', content: conteudo(p.partes.map(({ cache: _, ...x }) => x)) }], p.esforco, false) })) });
+    return lote.id;
   } catch (e) {
     throw erroAmigavel(e);
   }

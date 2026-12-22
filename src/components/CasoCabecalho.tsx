@@ -3,7 +3,8 @@ import { History, Loader2, Lock } from 'lucide-react';
 import { ehAgente, ehAssistente, numeroDe, rotuloRecurso, STATUS_CASO, validarCNJ, type RegistroDados, type StatusCaso } from '../../shared/registro';
 import { ROTULO_TIPO_RECURSO } from '../../shared/agente';
 import { exameCompleto } from '../../shared/decisoes';
-import { nuvem } from '../lib/nuvem';
+import { dataBr } from '../../shared/datas';
+import { OpcaoBanco, useNoBanco } from './AprovarAnalise';
 import { Botao, dataHora } from './ui';
 
 export type EstadoSalvamento = 'exemplo' | 'novo' | 'salvando' | 'salvo' | 'erro' | 'conflito' | 'numero_invalido';
@@ -46,20 +47,9 @@ export const CasoCabecalho: React.FC<Props> = (p) => {
   // concluir um exame do assistente: a pessoa escolhe se a decisão entra no banco
   const [concluindo, setConcluindo] = useState(false);
   const [incluir, setIncluir] = useState(true);
-  const [noBanco, setNoBanco] = useState<boolean | null>(null);
   const ehAssist = Boolean(assist);
   const completo = !assist || (exameCompleto(assist) && !p.restrito);
-  useEffect(() => {
-    if (!ehAssist || !p.casoId) return setNoBanco(null);
-    let vivo = true;
-    nuvem.decisoes.existe(p.casoId).then(
-      (x) => vivo && setNoBanco(x),
-      () => vivo && setNoBanco(null),
-    );
-    return () => {
-      vivo = false;
-    };
-  }, [ehAssist, p.casoId, p.versao]);
+  const noBanco = useNoBanco(ehAssist ? p.casoId : undefined, p.versao);
   const mudarStatus = (s: StatusCaso) => {
     if (s === 'concluido' && assist && p.estado !== 'exemplo') {
       setIncluir(true);
@@ -110,21 +100,21 @@ export const CasoCabecalho: React.FC<Props> = (p) => {
   const dados: Array<[string, string]> = assist
     ? [
         ['Órgão julgador', assist.dados.orgao || 'Não identificado'],
-        ['Data do acórdão', assist.dados.dataAcordao || 'Não identificada'],
+        ['Data do acórdão', dataBr(assist.dados.dataAcordao) || 'Não identificada'],
         ['Embargos de declaração', assist.dados.embargos || 'Não identificado'],
         ['Recorrente', assist.dados.recorrente || 'Não identificado'],
       ]
     : agente
     ? [
         ['Órgão julgador', ficha?.orgao_julgador || 'Não identificado'],
-        ['Publicação do acórdão', ficha?.data_publicacao_acordao || 'Não identificada'],
-        ['Acórdão dos embargos', ficha?.data_publicacao_acordao_embargos ? `Publicado em ${ficha.data_publicacao_acordao_embargos}` : 'Não houve ou não identificado'],
+        ['Publicação do acórdão', dataBr(ficha?.data_publicacao_acordao) || 'Não identificada'],
+        ['Acórdão dos embargos', ficha?.data_publicacao_acordao_embargos ? `Publicado em ${dataBr(ficha.data_publicacao_acordao_embargos)}` : 'Não houve ou não identificado'],
         ['Recorrente', recorrentes || 'Não identificado'],
       ]
     : [
         ['Órgão julgador', v1!.processo.origemOrgao || 'Não identificado'],
-        ['Publicação do acórdão', v1!.processo.dataPublicacaoAcordao || 'Não identificada'],
-        ['Embargos de declaração', v1!.processo.houveEmbargosDeclaracao ? `Opostos${v1!.processo.dataPublicacaoEmbargos ? `, publicados em ${v1!.processo.dataPublicacaoEmbargos}` : ''}` : 'Não opostos'],
+        ['Publicação do acórdão', dataBr(v1!.processo.dataPublicacaoAcordao) || 'Não identificada'],
+        ['Embargos de declaração', v1!.processo.houveEmbargosDeclaracao ? `Opostos${v1!.processo.dataPublicacaoEmbargos ? `, publicados em ${dataBr(v1!.processo.dataPublicacaoEmbargos)}` : ''}` : 'Não opostos'],
         ['Valor da causa', v1!.processo.valorCausa || 'Não informado'],
       ];
   const titulo = assist
@@ -222,23 +212,7 @@ export const CasoCabecalho: React.FC<Props> = (p) => {
           <p id="concluir-titulo" className="text-[15px] font-semibold text-tinta">
             Concluir o exame
           </p>
-          <label className="flex cursor-pointer items-start gap-2.5 text-sm text-tinta-2">
-            <input type="checkbox" checked={incluir && completo} disabled={!completo} onChange={(e) => setIncluir(e.target.checked)} className="mt-0.5 size-4 accent-acento" />
-            <span>
-              {noBanco ? 'Atualizar a decisão no banco de decisões' : 'Incluir a decisão no banco de decisões'}
-              <span className="block text-[13px] text-tinta-3">
-                {!completo
-                  ? p.restrito
-                    ? 'Registro restrito: a decisão não entra no banco, que é aberto a toda a equipe.'
-                    : 'Há questão sem exame completo: a decisão não pode entrar no banco.'
-                  : noBanco
-                  ? incluir
-                    ? 'A versão incluída antes é substituída por esta, inclusive as edições feitas no banco.'
-                    : 'A decisão incluída antes continua no banco, como está.'
-                  : 'Sem o nome das partes. A decisão fica disponível para consulta por toda a equipe.'}
-              </span>
-            </span>
-          </label>
+          <OpcaoBanco completo={!assist || exameCompleto(assist)} restrito={p.restrito} noBanco={noBanco} incluir={incluir} onIncluir={setIncluir} />
           <div className="flex flex-wrap gap-2">
             <Botao
               tamanho="sm"

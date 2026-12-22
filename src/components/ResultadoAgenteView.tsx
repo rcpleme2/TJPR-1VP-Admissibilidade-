@@ -1,3 +1,4 @@
+import { dataHoraBr } from '../../shared/datas';
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Check, CheckCircle2, Copy, Download, ExternalLink, FileDown, Pencil, Plus, RotateCcw, ShieldAlert, XCircle } from 'lucide-react';
 import {
@@ -132,7 +133,7 @@ const ComNota: React.FC<{ rotulo: string; variante?: 'primario' | 'secundario' |
   );
 };
 
-const quando = (em: string) => new Date(em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+const quando = dataHoraBr;
 
 const BARRA_TOM: Record<Tom, string> = { ok: 'bg-ok-barra', atencao: 'bg-atencao-barra', obice: 'bg-obice-barra', neutro: 'bg-neutro-barra' };
 const SELO_SITUACAO = {

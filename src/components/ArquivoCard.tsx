@@ -5,6 +5,7 @@ import { estimarTokensPdf, estimarTokensTexto } from '../../shared/textoPdf';
 import { movimentoCompativel } from '../../shared/protocolo';
 import type { UploadedFileItem } from '../types/admissibility';
 import { campoArea } from './ui';
+import { dataBr } from '../../shared/datas';
 import { ehPdf } from '../lib/lerPeca';
 import { AlertasInjecaoLista } from './AlertasSeguranca';
 
@@ -48,7 +49,7 @@ export const ArquivoCard: React.FC<Props> = ({ file, papeis, onUpdateRole, onRem
 
           {file.protocolo && (
             <p className="mt-1 text-[13px] text-ok">
-              Protocolado em <span className="num font-medium">{file.protocolo.data}</span> (p. {file.protocolo.pagina}
+              Protocolado em <span className="num font-medium">{dataBr(file.protocolo.data)}</span> (p. {file.protocolo.pagina}
               {file.protocolo.sistema === 'projudi' ? ', carimbo do Projudi' : ''})
               {file.protocolo.movimento && <span className="text-tinta-3">, {file.protocolo.movimento}</span>}
             </p>

@@ -1,3 +1,4 @@
+import { dataBr } from '../../shared/datas';
 import React, { useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import type { EntradasPrazo } from '../types/admissibility';
@@ -74,12 +75,12 @@ export const PrazoForm: React.FC<Props> = ({ value, onChange, idPrefix = 'pz' })
                 {value.feriados.map((f) => (
                   <li key={f.data} className="flex items-center justify-between gap-2 text-sm text-tinta-2">
                     <span>
-                      <span className="num font-medium text-tinta">{f.data.split('-').reverse().join('/')}</span>
+                      <span className="num font-medium text-tinta">{dataBr(f.data)}</span>
                       {f.descricao ? `, ${f.descricao}` : ''}
                     </span>
                     <button
                       type="button"
-                      aria-label={`Remover ${f.data}`}
+                      aria-label={`Remover ${dataBr(f.data)}`}
                       onClick={() => set({ feriados: value.feriados.filter((x) => x.data !== f.data), feriadosRespondido: value.feriados.length > 1 })}
                       className="rounded p-1 text-tinta-3 hover:text-obice"
                     >

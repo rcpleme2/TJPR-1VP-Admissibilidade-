@@ -1,3 +1,4 @@
+import { dataBr } from '../../shared/datas';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import {
@@ -78,7 +79,7 @@ export function gerarPdfAgente(d: ResultadoAgente, o: OpcoesPdfAgente = {}) {
   doc.text('TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ', M.esq, y, { charSpace: 0.3 });
   fonte('helvetica', 'normal', 8, TINTA_3);
   doc.text('1ª Vice-Presidência', M.esq, y + 4.2);
-  doc.text(new Date().toLocaleDateString('pt-BR'), W - M.dir, y, { align: 'right' });
+  doc.text(dataBr(new Date()), W - M.dir, y, { align: 'right' });
   y += 8;
   filete(y, [160, 167, 178]);
   y += 13;

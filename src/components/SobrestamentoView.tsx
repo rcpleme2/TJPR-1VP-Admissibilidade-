@@ -130,7 +130,7 @@ export const SobrestamentoView: React.FC<Props> = ({ valor, avisos, usuarioNome,
               rows={3}
               value={valor.fundamentacao ?? ''}
               onChange={(e) => set({ fundamentacao: e.target.value })}
-              placeholder="Ex.: a controvérsia sobre a cobrança da tarifa foi afetada no Tema X, com suspensão nacional determinada em dd/mm/aaaa."
+              placeholder="Ex.: a controvérsia sobre a cobrança da tarifa foi afetada no Tema X, com suspensão nacional determinada em dd-mm-aaaa."
               className={campoArea}
             />
           </div>

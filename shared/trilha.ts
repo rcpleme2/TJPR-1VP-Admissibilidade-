@@ -45,6 +45,10 @@ const ROTULO_QUESTAO: Record<string, string> = {
   fundamentoNaoAtacado: 'fundamento não impugnado',
   premissaFatica: 'premissa fática',
   precedentes: 'precedentes do STJ',
+  paradigma: 'acórdão paradigma',
+  similitudeFatica: 'semelhança de fatos com o paradigma',
+  solucaoDivergente: 'soluções opostas',
+  motivoAdmissao: 'fundamentos da admissão',
 };
 
 /** Rótulo e valores de um campo de questão/requisitos ("prequestionamento", "fatosJustificativa"…). */
@@ -109,6 +113,9 @@ export function alteracoesDetalhadas(antigo: ResultadoAssistente, novo: Resultad
   const cb = novo.conferidos ?? {};
   for (const k of Object.keys(cb)) if (!ca[k]) add('Conferido', '', rotuloConferido(k));
   for (const k of Object.keys(ca)) if (!cb[k]) add('Conferência desmarcada', rotuloConferido(k), '');
+
+  if (!antigo.aprovacao && novo.aprovacao) add('Análise', '', 'aprovada');
+  if (antigo.aprovacao && !novo.aprovacao) add('Análise', 'aprovada', 'reaberta');
 
   const ma = (antigo.minutaEditada ?? '').trim();
   const mb = (novo.minutaEditada ?? '').trim();

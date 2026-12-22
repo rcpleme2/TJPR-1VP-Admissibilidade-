@@ -21,7 +21,7 @@ export interface SaidaArt1030 {
 
 export const LINHA_TEMPO_2026: GuidelineSummary[] = [
   {
-    data: '07/10/2026',
+    data: '07-10-2026',
     marco: 'Primeira questão sob o rito da Relevância no STJ',
     efeito: 'Passam a existir temas de relevância com a mesma numeração dos repetitivos.',
   },
@@ -31,17 +31,17 @@ export const LINHA_TEMPO_2026: GuidelineSummary[] = [
     efeito: 'Tópico de relevância obrigatório para acórdãos publicados a partir desta data; novo art. 1.030, I, "c", do CPC.',
   },
   {
-    data: '21/08/2026',
+    data: '21-08-2026',
     marco: 'Emenda Regimental STJ 55/2026',
     efeito: 'Regula o rito no STJ (arts. 255-A e ss.) e a atuação das Vice-Presidências de origem.',
   },
   {
-    data: '04/08/2026',
+    data: '04-08-2026',
     marco: 'Promulgação da Lei 15.484/2026',
     efeito: 'Cria o art. 1.035-A e altera os arts. 927, 932, 979, 988, 998, 1.030, 1.039 e 1.042 do CPC.',
   },
   {
-    data: '01/07/2026',
+    data: '01-07-2026',
     marco: 'Emenda Regimental STJ 53/2026 (art. 343-A do RISTJ)',
     efeito: 'Resumo estruturado nas petições de REsp (exigência gradual sob IN STJ/GP 42/2026).',
   },

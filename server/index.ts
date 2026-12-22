@@ -50,8 +50,8 @@ import { sumulasStj } from '../shared/sumulasStj';
 import { buscarTemas, temaPorNumero } from '../shared/temasStj';
 import { especificacao } from './agente/especificacao';
 import { redigirSegredos } from './sanitize';
-import { examinarRequisitos, iniciarExame, PedidoAssistenteSchema, resultadoRetomado, verificarRequisitos } from './assistente';
-import { cancelarLote, ID_LOTE, resultadoDoLote } from './providers/claudeAgente';
+import { examinarRequisitos, iniciarExame, inicioDoLote, loteInicio, loteRequisitos, type LoteCriado, PedidoAssistenteSchema, resultadoRetomado, verificarRequisitos } from './assistente';
+import { cancelarLote, ID_LOTE, resultadoDoLote, resultadosDoLote } from './providers/claudeAgente';
 import { PROMPTS_PADRAO } from '../shared/assistente';
 import { exemploAssistente } from './exemploAssistente';
 import { AlteracaoChaveGeralSchema, criarChaveGeral, mesAtual, RESERVA_USD, type Reserva } from './chaveGeral';
@@ -396,7 +396,9 @@ export function createApp(store: Store) {
     usuario: string;
     geral: boolean;
     modelo: string;
-    etapa: 'requisitos' | 'verificacao';
+    etapa: 'inicio' | 'requisitos' | 'verificacao';
+    /** Lote por pasta: modelo de cada pedido do lote. */
+    modelos?: Record<string, string>;
     em: string;
     mes: string;
     /** Valor lançado no consumo da chave geral quando a página fechou com o lote em curso. */
@@ -518,7 +520,7 @@ export function createApp(store: Store) {
     const p = LoteSchema.safeParse(req.body);
     if (!p.success) return invalido(res, p.error);
     const r = (await store.sistema.ler(docLote(p.data.lote))) as RegistroLote | null;
-    if (!r) return res.status(404).json({ error: 'Lote não encontrado neste sistema.' });
+    if (!r || r.etapa === 'inicio') return res.status(404).json({ error: 'Lote não encontrado neste sistema.' });
     const chave = await chaveDoLote(req, r);
     if (!chave) return res.status(400).json({ error: 'Informe a mesma chave de API do Claude usada no envio para buscar o resultado.' });
     try {
@@ -550,6 +552,93 @@ export function createApp(store: Store) {
     const chave = await chaveDoLote(req, r);
     if (chave) await cancelarLote(chave, p.data.lote);
     res.json({ ok: true });
+  });
+
+  // --- Lote por pasta: vários processos, cada um com os seus lotes no Claude ----------------------------------------
+  // limite próprio, por pessoa: um lote de dezenas de processos não cabe no limite das análises avulsas
+  const limiterPasta = rateLimit({
+    windowMs: 15 * 60_000,
+    limit: 400,
+    standardHeaders: true,
+    legacyHeaders: false,
+    keyGenerator: (req) => (req as Request).usuario!.id,
+    message: { error: 'Muitos pedidos do lote em pouco tempo. Tente de novo em alguns minutos.' },
+  });
+
+  /** Cria o lote dos pedidos 1 e 2 ("inicio") ou do pedido 3 ("requisitos") de um processo e devolve o número; não espera o resultado. */
+  app.post('/api/assistente/pasta/enviar', autenticar, limiterPasta, async (req: Request, res: Response) => {
+    const p = z.object({ etapa: z.enum(['inicio', 'requisitos']), pedido: PedidoAssistenteSchema }).safeParse(req.body);
+    if (!p.success) return invalido(res, p.error);
+    const { etapa, pedido } = p.data;
+    if (pedido.provider !== 'claude') return res.status(400).json({ error: 'O lote por pasta usa o Claude.' });
+    const k = await chaveDe(req, 'x-llm-api-key', 'claude');
+    if ('erro' in k) return res.status(400).json({ error: k.erro, codigo: 'sem_chave' });
+    const cota = await abrirCota(req, res, [k]);
+    if (cota === false) return;
+    const base = { evento: 'assistente_lote_pasta', etapa, usuario: req.usuario!.id, arquivos: pedido.files.length, chaveGeral: k.geral };
+    let lancar = 0;
+    try {
+      const m = await medir<LoteCriado>(cota?.chaves ?? [], () => (etapa === 'inicio' ? loteInicio(pedido, k.chave) : loteRequisitos(pedido, k.chave)));
+      if (m.erro !== undefined) throw m.erro;
+      const { modelos, previstoUsd, ...lote } = m.resultado!;
+      // chave geral: lança já o custo previsto, trocado pelo real quando o resultado é buscado
+      const provisorio = previstoUsd ?? RESERVA_USD;
+      const doc: RegistroLote = { usuario: req.usuario!.id, geral: k.geral, modelo: Object.values(modelos)[0]!, modelos, etapa, em: new Date().toISOString(), mes: mesAtual(), ...(k.geral ? { provisorio } : {}) };
+      try {
+        await store.sistema.alterar(docLote(lote.id), () => ({ valor: doc, resultado: undefined }));
+      } catch (e) {
+        // sem o registro, o resultado não poderia ser buscado: não deixa o lote correr à toa
+        await cancelarLote(k.chave, lote.id);
+        throw e;
+      }
+      if (k.geral) lancar = provisorio;
+      auditar({ ...base, ok: true });
+      res.json(lote);
+    } catch (err) {
+      auditar({ ...base, ok: false, erro: err instanceof ProviderError ? `provider_${err.status}` : (err as Error)?.name });
+      const conhecido = err instanceof RequisicaoInvalida || err instanceof ProviderError;
+      res.status(err instanceof RequisicaoInvalida ? 400 : err instanceof ProviderError ? err.status : 500).json({ error: redigirSegredos(conhecido ? (err as Error).message : 'Erro interno ao enviar o lote.') });
+    } finally {
+      if (cota) await chaveGeral.liquidar(cota.reserva, lancar).catch(() => auditar({ evento: 'chave_geral_liquidacao_falhou', usuario: req.usuario!.id }));
+    }
+  });
+
+  /** Situação de vários lotes da pessoa: processando, pronto (com o resultado), falhou (não adianta insistir) ou erro (tentar depois). */
+  app.post('/api/assistente/pasta/consultar', autenticar, limiterPasta, async (req: Request, res: Response) => {
+    const p = z.object({ lotes: z.array(LoteSchema).min(1).max(20) }).safeParse(req.body);
+    if (!p.success) return invalido(res, p.error);
+    const consultar = async ({ lote, numeros }: z.infer<typeof LoteSchema>): Promise<Record<string, unknown>> => {
+      const falhou = (error: string) => ({ lote, situacao: 'falhou', error: redigirSegredos(error) });
+      try {
+        const r = (await store.sistema.ler(docLote(lote))) as RegistroLote | null;
+        if (!r || r.usuario !== req.usuario!.id || r.etapa === 'verificacao') return falhou('Lote não encontrado neste sistema.');
+        const chave = await chaveDoLote(req, r);
+        if (!chave) return { lote, situacao: 'erro', error: 'Informe a mesma chave de API do Claude usada no envio para buscar o resultado.' };
+        const modelos = r.modelos ?? { pedido: r.modelo };
+        const partes = await resultadosDoLote(chave, lote, modelos);
+        if (!partes) return { lote, situacao: 'processando' };
+        const lidas = Object.values(partes);
+        if (r.geral) await acertarLote(lote, lidas.reduce((t, x) => t + (x.situacao === 'pronto' ? (x.resposta.usd ?? 0) : 0), 0));
+        const ruim = lidas.find((x) => x.situacao === 'falhou');
+        if (ruim?.situacao === 'falhou') return falhou(`O lote não trouxe resposta: ${ruim.motivo}.`);
+        const resposta = (id: string) => (partes[id] as Extract<(typeof partes)[string], { situacao: 'pronto' }>).resposta;
+        try {
+          const resultado =
+            r.etapa === 'inicio'
+              ? await inicioDoLote({ dados: resposta('dados'), triagem: resposta('triagem') }, modelos, r.em)
+              : resultadoRetomado('requisitos', numeros, resposta('pedido').texto, { modelo: r.modelo, inicio: r.em, uso: resposta('pedido').uso, usd: resposta('pedido').usd });
+          return { lote, situacao: 'pronto', resultado };
+        } catch (e) {
+          if (e instanceof ProviderError) return falhou(e.message);
+          throw e;
+        }
+      } catch (e) {
+        return { lote, situacao: 'erro', error: redigirSegredos(e instanceof ProviderError ? e.message : 'Não foi possível consultar o lote.') };
+      }
+    };
+    const resultados: Record<string, unknown>[] = [];
+    for (let i = 0; i < p.data.lotes.length; i += 5) resultados.push(...(await Promise.all(p.data.lotes.slice(i, i + 5).map(consultar))));
+    res.json({ resultados });
   });
 
   /** Prompts padrão do assistente (a tela permite ver e editar). */

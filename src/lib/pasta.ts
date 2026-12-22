@@ -5,7 +5,9 @@
 export interface ArquivoDaPasta {
   /** Pastas até o arquivo, a começar pela escolhida. */
   pastas: string[];
-  arquivo: File;
+  nome: string;
+  /** Abre o arquivo na hora da leitura (a referência antiga deixa de valer se ele mudar ou estiver em sincronização). */
+  obter: () => Promise<File>;
 }
 export interface PastaEscolhida {
   nome: string;
@@ -31,7 +33,7 @@ export async function abrirPasta(aceita: (nome: string) => boolean): Promise<Pas
       } else if (!aceita(item.name)) ignorados++;
       else {
         if (arquivos.length >= MAX_ARQUIVOS_PASTA) throw erroMuitos();
-        arquivos.push({ pastas, arquivo: await (item as FileSystemFileHandle).getFile() });
+        arquivos.push({ pastas, nome: item.name, obter: () => (item as FileSystemFileHandle).getFile() });
       }
     }
   };
@@ -43,6 +45,6 @@ export async function abrirPasta(aceita: (nome: string) => boolean): Promise<Pas
 export function pastaDoCampo(lista: File[], aceita: (nome: string) => boolean): PastaEscolhida {
   const aceitos = lista.filter((f) => aceita(f.name));
   if (aceitos.length > MAX_ARQUIVOS_PASTA) throw erroMuitos();
-  const arquivos = aceitos.map((arquivo) => ({ arquivo, pastas: arquivo.webkitRelativePath.split('/').slice(0, -1) }));
+  const arquivos = aceitos.map((arquivo) => ({ nome: arquivo.name, obter: async () => arquivo, pastas: arquivo.webkitRelativePath.split('/').slice(0, -1) }));
   return { nome: lista[0]?.webkitRelativePath.split('/')[0] ?? '', arquivos, ignorados: lista.length - aceitos.length };
 }

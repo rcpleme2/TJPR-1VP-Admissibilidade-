@@ -5,6 +5,7 @@
  * Chave de dispositivo: "<diploma>:<artigo>", ex.: "CC:186", "CPC:1022", "L8245/1991:51". O diploma vem da sigla
  * ("CPC", "CC", "CDC", "CF", "CTN", "ECA", "CLT", "LINDB", "CPC73") ou da lei ("L<número>/<ano>").
  */
+import { dataBr } from './datas';
 import { termos } from './temasStj';
 
 // --- Dispositivos ----------------------------------------------------------------------------------
@@ -349,10 +350,9 @@ export function nomeProprio(n: string): string {
 
 /** Citação no padrão do manual de redação: "AgInt no AREsp 3.121.492, Rel. Min. Daniela Teixeira, Terceira Turma, julgado em 27.10.2026". */
 export function citacaoAcordao(a: Pick<AcordaoEncontrado, 'processo' | 'relator' | 'orgao' | 'data' | 'publicacao'>): string {
-  const [ano, mes, dia] = a.data.split('-');
-  const data = ano && mes && dia ? `${Number(dia)}.${mes}.${ano}` : a.data;
+  const data = dataBr(a.data);
   const pub = a.publicacao?.match(/^(\S+) (\d{2})\/(\d{2})\/(\d{4})$/);
-  return `${a.processo}, Rel. Min. ${nomeProprio(a.relator.replace(/^MIN(ISTR[OA])?\.?\s+/i, ''))}, ${a.orgao}${data ? `, julgado em ${data}` : ''}${pub ? `, ${pub[1]} de ${Number(pub[2])}.${pub[3]}.${pub[4]}` : ''}`;
+  return `${a.processo}, Rel. Min. ${nomeProprio(a.relator.replace(/^MIN(ISTR[OA])?\.?\s+/i, ''))}, ${a.orgao}${data ? `, julgado em ${data}` : ''}${pub ? `, ${pub[1]} de ${pub[2]}-${pub[3]}-${pub[4]}` : ''}`;
 }
 
 /** Ementa seguida da referência entre parênteses, como se transcreve em decisão. */

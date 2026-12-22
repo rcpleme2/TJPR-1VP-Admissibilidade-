@@ -179,6 +179,7 @@ export function criarRotasCasos(store: Store) {
       criadoEm: agora,
       atualizadoPor: autor,
       atualizadoEm: agora,
+      ...(corpo.restrito ? { acesso: { restrito: true, autorizados: [] } } : {}),
       dados,
     };
     let r = await store.casos.criar(caso);

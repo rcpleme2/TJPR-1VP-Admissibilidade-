@@ -1,3 +1,4 @@
+import { dataBr } from '../../shared/datas';
 import { jsPDF } from 'jspdf';
 import autoTable, { type CellHookData, type RowInput, type UserOptions } from 'jspdf-autotable';
 import type { AdmissibilityAnalysisResult } from '../types/admissibility';
@@ -113,7 +114,7 @@ export function generateAdmissibilityPDF(data: AdmissibilityAnalysisResult, opti
   doc.text('TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ', M.esq, y, { charSpace: 0.3 });
   fonte('helvetica', 'normal', 8, TINTA_3);
   doc.text('1ª Vice-Presidência', M.esq, y + 4.2);
-  doc.text(hoje.toLocaleDateString('pt-BR'), W - M.dir, y, { align: 'right' });
+  doc.text(dataBr(new Date()), W - M.dir, y, { align: 'right' });
   y += 8;
   filete(y, LINHA_FORTE);
   y += 13;

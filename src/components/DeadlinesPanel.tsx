@@ -1,3 +1,4 @@
+import { dataBr, datasNoTexto, paraIso } from '../../shared/datas';
 import React, { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { EntradasPrazo, Verificacoes } from '../types/admissibility';
@@ -17,7 +18,6 @@ interface Props {
   onChange: (e: EntradasPrazo) => void;
 }
 
-const paraISO = (br: string | null) => (br ? br.split('/').reverse().join('-') : '');
 
 export const DeadlinesPanel: React.FC<Props> = ({ v, entradas = ENTRADAS_VAZIAS, onChange }) => {
   const [aberto, setAberto] = useState(() => !entradas.feriadosRespondido || !entradas.dataIntimacaoAcordao);
@@ -46,19 +46,19 @@ export const DeadlinesPanel: React.FC<Props> = ({ v, entradas = ENTRADAS_VAZIAS,
               return (
                 <tr key={p.recursoId} className="align-top">
                   <td className="py-3 pr-4 font-medium text-tinta">{p.recursoTipo}</td>
-                  <td className="num py-3 pr-4 text-tinta" title={p.baseDescricao}>
-                    {p.dataBase ?? '—'}
-                    <span className="block max-w-[11rem] text-[13px] leading-snug text-tinta-3">{p.fonteBase}</span>
+                  <td className="num py-3 pr-4 text-tinta" title={datasNoTexto(p.baseDescricao ?? '')}>
+                    {dataBr(p.dataBase) || '—'}
+                    <span className="block max-w-[11rem] text-[13px] leading-snug text-tinta-3">{datasNoTexto(p.fonteBase ?? '')}</span>
                   </td>
                   <td className="num py-3 pr-4 text-tinta">
-                    {p.dataLimite ?? '—'}
-                    {p.dataLimiteDobro && <span className="block text-[13px] text-tinta-3">em dobro: {p.dataLimiteDobro}</span>}
+                    {dataBr(p.dataLimite) || '—'}
+                    {p.dataLimiteDobro && <span className="block text-[13px] text-tinta-3">em dobro: {dataBr(p.dataLimiteDobro)}</span>}
                   </td>
                   <td className="py-2 pr-4">
                     <input
                       type="date"
                       aria-label={`Data de interposição do ${p.recursoTipo}`}
-                      value={paraISO(p.dataInterposicao)}
+                      value={paraIso(p.dataInterposicao ?? '')}
                       onChange={(e) => {
                         const m = { ...entradas.interposicaoManual };
                         if (e.target.value) m[p.recursoId] = e.target.value;
@@ -71,7 +71,7 @@ export const DeadlinesPanel: React.FC<Props> = ({ v, entradas = ENTRADAS_VAZIAS,
                   </td>
                   <td className="py-3">
                     <Marca tom={r.tom}>{r.t}</Marca>
-                    {p.observacao && <p className="mt-1 max-w-xs text-[13px] leading-snug text-tinta-3">{p.observacao}</p>}
+                    {p.observacao && <p className="mt-1 max-w-xs text-[13px] leading-snug text-tinta-3">{datasNoTexto(p.observacao)}</p>}
                   </td>
                 </tr>
               );
@@ -82,12 +82,12 @@ export const DeadlinesPanel: React.FC<Props> = ({ v, entradas = ENTRADAS_VAZIAS,
 
       <div className="mt-6 space-y-2 border-t border-linha pt-5 text-sm">
         <p className="text-tinta-2">
-          <span className="font-medium text-tinta">Relevância.</span> {v.relevancia.observacao}
+          <span className="font-medium text-tinta">Relevância.</span> {datasNoTexto(v.relevancia.observacao)}
         </p>
         {v.avisos.map((a, i) => (
           <p key={i} className="flex gap-2.5 text-tinta-2">
             <span aria-hidden className="mt-[7px] size-[6px] shrink-0 rounded-[1.5px] bg-atencao" />
-            {a}
+            {datasNoTexto(a)}
           </p>
         ))}
       </div>

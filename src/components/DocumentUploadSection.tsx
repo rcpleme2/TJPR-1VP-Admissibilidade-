@@ -44,6 +44,8 @@ interface DocumentUploadSectionProps {
   onRelatorio?: () => void;
   /** Abre a preparação do lote por pasta. */
   onLote?: () => void;
+  /** Processos na fila do lote por pasta. */
+  loteEmCurso?: number;
   promptsAlterados?: number;
 }
 
@@ -83,6 +85,7 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
   onCancel,
   onRelatorio,
   onLote,
+  loteEmCurso = 0,
   onPrompts,
   promptsAlterados = 0,
 }) => {
@@ -255,7 +258,7 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
           <p className="mt-2 max-w-xl text-[15px] text-tinta-2">Anexe o acórdão recorrido, os recursos e, se houver, o acórdão dos embargos e as contrarrazões. As peças podem ser PDF ou .md e são lidas aqui no navegador antes do envio.</p>
           {onLote && (
             <button type="button" onClick={onLote} className="mt-2 inline-flex items-center gap-1.5 text-[13px] font-medium text-toga underline-offset-2 hover:underline">
-              <FolderOpen className="size-3.5" /> Vários processos de uma vez: lote por pasta
+              <FolderOpen className="size-3.5" /> Vários processos de uma vez: lote por pasta{loteEmCurso > 0 && ` (${loteEmCurso} na lista)`}
             </button>
           )}
 

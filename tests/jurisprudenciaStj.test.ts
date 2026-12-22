@@ -198,14 +198,14 @@ describe('nome dos arquivos no Firestore', () => {
 });
 
 describe('citação do acórdão', () => {
-  it('segue o manual: relator em nome próprio e data d.m.aaaa', () => {
+  it('segue o manual: relator em nome próprio e data DD-MM-AAAA', () => {
     expect(nomeProprio('JOÃO OTÁVIO DE NORONHA')).toBe('João Otávio de Noronha');
     expect(citacaoAcordao({ processo: 'AgInt no AREsp 3.121.492', relator: 'DANIELA TEIXEIRA', orgao: 'Terceira Turma', data: '2026-10-07' })).toBe(
-      'AgInt no AREsp 3.121.492, Rel. Min. Daniela Teixeira, Terceira Turma, julgado em 7.10.2026',
+      'AgInt no AREsp 3.121.492, Rel. Min. Daniela Teixeira, Terceira Turma, julgado em 07-10-2026',
     );
     const a = { processo: 'AREsp 3.192.635', relator: 'NANCY ANDRIGHI', orgao: 'Terceira Turma', data: '2026-10-27', publicacao: 'DJEN 03/11/2026', registro: '202600643328', ementa: 'EMENTA.' };
-    expect(citacaoAcordao(a)).toBe('AREsp 3.192.635, Rel. Min. Nancy Andrighi, Terceira Turma, julgado em 27.10.2026, DJEN de 3.11.2026');
-    expect(ementaComReferencia(a)).toBe('EMENTA.\n(AREsp 3.192.635, Rel. Min. Nancy Andrighi, Terceira Turma, julgado em 27.10.2026, DJEN de 3.11.2026)');
+    expect(citacaoAcordao(a)).toBe('AREsp 3.192.635, Rel. Min. Nancy Andrighi, Terceira Turma, julgado em 27-10-2026, DJEN de 03-11-2026');
+    expect(ementaComReferencia(a)).toBe('EMENTA.\n(AREsp 3.192.635, Rel. Min. Nancy Andrighi, Terceira Turma, julgado em 27-10-2026, DJEN de 03-11-2026)');
     expect(linkInteiroTeor(a)).toBe('https://scon.stj.jus.br/SCON/GetInteiroTeorDoAcordao?num_registro=202600643328&dt_publicacao=03/11/2026');
     expect(linkInteiroTeor({ registro: undefined, publicacao: 'DJEN 03/11/2026' })).toBeNull();
   });

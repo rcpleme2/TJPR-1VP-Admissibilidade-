@@ -46,10 +46,11 @@ import { AnalyzeRequestSchema, PROVEDORES } from '../shared/schema';
 import { rotuloChave, type AcordaoEncontrado } from '../shared/jurisprudenciaStj';
 import { buscarJurisprudencia } from './jurisprudenciaStj';
 import type { AlertaInjecao } from '../shared/injecao';
-import { USO_ZERO } from '../shared/custos';
+import { custoUsd, tokensDeTexto, TOKENS_POR_PAGINA_PDF, USO_ZERO } from '../shared/custos';
 import { LOTE_PADRAO } from './config';
 import { candidatosStj, validarArquivos } from './analyze';
 import type { TemaEncontrado } from '../shared/temasStj';
+import { criarLote, type RespostaClaude } from './providers/claudeAgente';
 import { chamarModelo, custoDaResposta, extrairJson, resolverMotor, type Chamar, type Motor, type Pesquisa, type RespostaModelo } from './agente/orquestrar';
 import { ProviderError, type ParteEntrada } from './providers/types';
 import { ETAPAS_ASSISTENTE, type EtapaAssistente } from '../shared/modelos';
@@ -278,6 +279,13 @@ async function pedir<T>(
   }
 }
 
+/** Numera as questões e confere na base do STJ os temas indicados (número, situação e texto oficial da tese). */
+const questoesDaTriagem = (itens: Array<Omit<Questao, 'numero'>>, base: Awaited<ReturnType<typeof baseStj>>) =>
+  conferirTemasNaBase(
+    itens.map((q, i) => ({ ...q, tema: normalizarValor('tema', q.tema), numero: String(i + 1) })),
+    base?.indice ?? null,
+  );
+
 export interface ResultadoInicio {
   dados: Dados;
   questoes: Questao[];
@@ -313,11 +321,7 @@ export async function iniciarExame(p: PedidoAssistente, apiKey: string, etapa: (
   if (rDados.status === 'rejected') throw rDados.reason;
   if (rTriagem.status === 'rejected') throw rTriagem.reason;
   const dados = rDados.value[0]!;
-  // o código confere na base do STJ os temas indicados (número, situação e texto oficial da tese)
-  const conferidos = conferirTemasNaBase(
-    rTriagem.value.map((q, i) => ({ ...q, tema: normalizarValor('tema', q.tema), numero: String(i + 1) })),
-    apoio.base?.indice ?? null,
-  );
+  const conferidos = questoesDaTriagem(rTriagem.value, apoio.base);
   const questoes = conferidos.questoes;
   return {
     dados,
@@ -447,4 +451,86 @@ export function resultadoRetomado(
   const v = validarItens(texto, ItemVerificacaoIaSchema);
   if (!v.ok) throw new ProviderError(`${NOME[etapa]}: a resposta do lote veio fora do formato (${v.erro.slice(0, 200)}). Peça a verificação de novo com os arquivos.`, 502, false);
   return { itens: normalizarVerificacao(v.itens as Array<Record<string, string>>, numeros), log, motor };
+}
+
+// --- Lote por pasta: os pedidos são criados na API de lotes sem espera; o resultado é buscado depois ----------------
+
+export interface LoteCriado {
+  id: string;
+  /** Modelo de cada pedido do lote (custom_id). */
+  modelos: Record<string, string>;
+  /** Custo previsto (US$), já com o desconto do lote; null se algum modelo não tem preço cadastrado. */
+  previstoUsd: number | null;
+}
+
+/** Previsão pelo tamanho das peças: entrada das peças e instruções, e uma resposta média. */
+function preverCusto(files: PedidoAssistente['files'], modelos: string[]): number | null {
+  const entrada = 8_000 + files.reduce((t, f) => t + (f.dataBase64 ? (f.paginas ?? 20) * TOKENS_POR_PAGINA_PDF : tokensDeTexto(f.textPreview?.length ?? 0)), 0);
+  return modelos.reduce<number | null>((t, m) => {
+    const c = custoUsd(m, { ...USO_ZERO, entrada, saida: 5_000 }, entrada, true);
+    return t === null || c === null ? null : t + c;
+  }, 0);
+}
+
+/** Pedidos 1 e 2 de um processo, num lote só. */
+export async function loteInicio(p: PedidoAssistente, apiKey: string): Promise<LoteCriado> {
+  validarArquivos(p.files);
+  const prompts = completarPrompts(p.prompts);
+  const [dados, triagem] = await Promise.all([
+    resolverMotor('claude', p.modelos?.dados ?? p.model, apiKey, undefined, true),
+    resolverMotor('claude', p.modelos?.triagem ?? p.model, apiKey, undefined, true),
+  ]);
+  const partes = partesDosArquivos(p.files, []);
+  const marca = marcaDoExame(p.files);
+  const system = montarSistemaComum(prompts, p.instrucoes, marca);
+  const apoio = await temasPreCarregados(p.files);
+  const id = await criarLote(apiKey, [
+    { id: 'dados', model: dados.model, system, partes: [...partes, blocoTarefa(marca, montarTarefa('dados', prompts))], esforco: PESQUISA.dados.esforco },
+    { id: 'triagem', model: triagem.model, system, partes: [...partes, ...apoio.partes, blocoTarefa(marca, montarTarefa('triagem', prompts))], esforco: PESQUISA.triagem.esforco },
+  ]);
+  return { id, modelos: { dados: dados.model, triagem: triagem.model }, previstoUsd: preverCusto(p.files, [dados.model, triagem.model]) };
+}
+
+/** Pedido 3 de um processo, em lote. */
+export async function loteRequisitos(p: PedidoAssistente, apiKey: string): Promise<LoteCriado & { acordaosStj?: Record<string, AcordaoEncontrado[]>; baseJurisEm?: string }> {
+  validarArquivos(p.files);
+  const questoes = p.questoes ?? [];
+  if (!questoes.length) throw new ProviderError('Nenhuma questão para examinar.', 400, false);
+  const motor = await resolverMotor('claude', p.modelos?.requisitos ?? p.model, apiKey, undefined, true);
+  const juris = await jurisprudenciaDasQuestoes(questoes);
+  const prompts = completarPrompts(p.prompts);
+  const marca = marcaDoExame(p.files);
+  const partes = [...partesDosArquivos(p.files, []), ...juris.partes, blocoTarefa(marca, montarTarefa('requisitos', prompts, questoes))];
+  const id = await criarLote(apiKey, [{ id: 'pedido', model: motor.model, system: montarSistemaComum(prompts, p.instrucoes, marca), partes, esforco: PESQUISA.requisitos.esforco }]);
+  return { id, modelos: { pedido: motor.model }, previstoUsd: preverCusto(p.files, [motor.model]), ...(juris.em ? { acordaosStj: juris.acordaosStj, baseJurisEm: juris.em } : {}) };
+}
+
+/** Interpreta o lote dos pedidos 1 e 2 (os arquivos não lidos são conferidos no navegador, que tem os nomes). */
+export async function inicioDoLote(respostas: Record<'dados' | 'triagem', RespostaClaude>, modelos: Record<string, string>, inicio: string): Promise<Omit<ResultadoInicio, 'arquivosNaoLidos' | 'avisosSeguranca'>> {
+  const ler = <T>(k: 'dados' | 'triagem', schema: z.ZodType<T>) => {
+    const v = validarItens(respostas[k].texto, schema);
+    if (!v.ok) throw new ProviderError(`${NOME[k]}: a resposta do lote veio fora do formato (${v.erro.slice(0, 200)}).`, 502, false);
+    return v.itens;
+  };
+  const dados = ler('dados', DadosSchema)[0]!;
+  const base = await baseStj(6000);
+  const conferidos = questoesDaTriagem(ler('triagem', QuestaoIaSchema), base);
+  return {
+    dados,
+    questoes: conferidos.questoes,
+    temasBase: conferidos.temasBase,
+    ...(base ? { baseTemasEm: base.atualizadaEm } : {}),
+    motor: { provedor: 'claude', modelo: [...new Set(Object.values(modelos))].join(' + ') },
+    log: (['dados', 'triagem'] as const).map((k) => ({
+      etapa: `${NOME[k]} (lote por pasta)`,
+      inicio,
+      segundos: Math.max(0, Math.round((Date.now() - Date.parse(inicio)) / 1000)),
+      modelo: modelos[k] ?? '',
+      ok: true,
+      detalhe: '',
+      entrada: respostas[k].uso.entrada + respostas[k].uso.cacheGravado + respostas[k].uso.cacheLido,
+      saida: respostas[k].uso.saida,
+      usd: respostas[k].usd,
+    })),
+  };
 }

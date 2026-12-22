@@ -123,7 +123,7 @@ export const nuvem = {
   casos: {
     listar: (busca = '', limite = 200) => req<{ casos: CasoResumo[]; temMais: boolean }>('GET', `/api/casos?busca=${encodeURIComponent(busca)}&limite=${limite}`),
     obter: (id: string) => req<{ caso: Caso }>('GET', `/api/casos/${id}`).then((r) => r.caso),
-    criar: (dados: RegistroDados, outroRecurso?: boolean) => req<{ caso: Caso }>('POST', '/api/casos', { dados, ...(outroRecurso ? { outroRecurso } : {}) }).then((r) => r.caso),
+    criar: (dados: RegistroDados, outroRecurso?: boolean, restrito?: boolean) => req<{ caso: Caso }>('POST', '/api/casos', { dados, ...(outroRecurso ? { outroRecurso } : {}), ...(restrito ? { restrito } : {}) }).then((r) => r.caso),
     definirAcesso: (id: string, a: AcessoCaso) => req<{ acesso: AcessoCaso }>('PUT', `/api/casos/${id}/acesso`, a).then((r) => r.acesso),
     acessos: (id: string) => req<{ acessos: AcessoRegistrado[] }>('GET', `/api/casos/${id}/acessos`).then((r) => r.acessos),
     equipe: () => req<{ equipe: Array<{ id: string; nome: string; papel: 'admin' | 'assessor' }> }>('GET', '/api/equipe').then((r) => r.equipe),

@@ -13,16 +13,16 @@ describe('prazos com dados informados pelo usuário', () => {
   it('a intimação do usuário prevalece sobre a extraída', () => {
     const semEmb = { ...base, processo: { ...base.processo, houveEmbargosDeclaracao: false, dataPublicacaoEmbargos: undefined } };
     const v = verificarPrazos(semEmb, ent({ dataIntimacaoAcordao: '2026-09-18' }));
-    expect(v.prazos[0].dataBase).toBe('18/09/2026');
+    expect(v.prazos[0].dataBase).toBe('18-09-2026');
     expect(v.prazos[0].fonteBase).toMatch(/usuário/);
   });
 
   it('feriados informados deslocam o prazo', () => {
     const sem = verificarPrazos(base, ent());
     const com = verificarPrazos(base, ent({ feriados: [{ data: '2026-10-20' }] }));
-    expect(sem.prazos[0].dataLimite).toBe('30/10/2026');
-    expect(com.prazos[0].dataLimite).toBe('03/11/2026'); // 30/10 + 2/11 (feriado) → 3/11
-    expect(com.avisos.some((a) => a.includes('20/10/2026'))).toBe(true);
+    expect(sem.prazos[0].dataLimite).toBe('30-10-2026');
+    expect(com.prazos[0].dataLimite).toBe('03-11-2026'); // 30/10 + 2/11 (feriado) → 3/11
+    expect(com.avisos.some((a) => a.includes('20-10-2026'))).toBe(true);
   });
 
   it('avisa quando os feriados não foram respondidos', () => {
@@ -34,11 +34,11 @@ describe('prazos com dados informados pelo usuário', () => {
     const r = { ...base, recursosAnalisados: [{ ...base.recursosAnalisados[0], tipo: 'Recurso Especial (REsp)', dataInterposicao: '28/10/2026' }] };
     const prot = [{ arquivo: 'resp.pdf', papel: 'recurso_especial' as const, data: '30/10/2026', pagina: 2, trecho: 'Protocolado em 30/10/2026' }];
     const v = verificarPrazos(r, ent({ protocolos: prot }));
-    expect(v.prazos[0].dataInterposicao).toBe('30/10/2026');
+    expect(v.prazos[0].dataInterposicao).toBe('30-10-2026');
     expect(v.prazos[0].fonteInterposicao).toMatch(/protocolo/);
     expect(v.avisos.some((a) => a.includes('carimbo de protocolo'))).toBe(true);
     const manual = verificarPrazos(r, ent({ protocolos: prot, interposicaoManual: { [r.recursosAnalisados[0].id]: '2026-11-10' } }));
-    expect(manual.prazos[0].dataInterposicao).toBe('10/11/2026');
+    expect(manual.prazos[0].dataInterposicao).toBe('10-11-2026');
     expect(manual.prazos[0].status).toBe('tempestivo_se_prazo_dobro');
   });
 });
@@ -47,7 +47,7 @@ describe('detecção do protocolo no texto do PDF', () => {
   it('encontra o carimbo com rótulo explícito', () => {
     const paginas = ['EXCELENTÍSSIMO SENHOR\nCuritiba, 20 de outubro de 2026', 'texto', 'texto', 'Protocolado em 30/10/2026 às 14:22\nAssinado por ...'];
     const r = extrairDataProtocolo(paginas)!;
-    expect(r.data).toBe('30/10/2026');
+    expect(r.data).toBe('30-10-2026');
     expect(r.pagina).toBe(4);
   });
   it('ignora datas sem rótulo de protocolo e datas inválidas', () => {
@@ -122,7 +122,7 @@ describe('carimbo do Projudi (protocolo)', () => {
 
   it('lê a data, o movimento e a referência do carimbo', () => {
     const r = extrairDataProtocolo(paginas.map((l) => l.join('\n')))!;
-    expect(r.data).toBe('20/07/2026');
+    expect(r.data).toBe('20-07-2026');
     expect(r.sistema).toBe('projudi');
     expect(r.movimento).toBe('RECURSO ESPECIAL');
     expect(r.referencia).toBe('Recurso 0010045-96.2026.8.16.0045 · mov. 1.1');
@@ -131,13 +131,13 @@ describe('carimbo do Projudi (protocolo)', () => {
 
   it('não confunde com as datas citadas no corpo da petição', () => {
     const r = extrairDataProtocolo(paginas.map((l) => l.join('\n')))!;
-    expect(r.data).not.toBe('29/06/2026');
-    expect(r.data).not.toBe('30/06/2026');
+    expect(r.data).not.toBe('29-06-2026');
+    expect(r.data).not.toBe('30-06-2026');
   });
 
   it('usa a data mais frequente se houver carimbos diferentes', () => {
     const mistas = paginas.map((l, i) => (i === 0 ? [...corpo(0), ...carimbo('15/07/2026')] : l).join('\n'));
-    expect(extrairDataProtocolo(mistas)!.data).toBe('20/07/2026');
+    expect(extrairDataProtocolo(mistas)!.data).toBe('20-07-2026');
   });
 
   it('verifica a compatibilidade do movimento com o papel do arquivo', async () => {

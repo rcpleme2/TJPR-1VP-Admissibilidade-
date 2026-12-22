@@ -267,4 +267,30 @@ export const assistente = {
   cancelarLote: async (lote: string, apiKey?: string) => {
     await fetch('/api/assistente/lote/cancelar', { method: 'POST', headers: cabecalhos({ 'x-llm-api-key': apiKey }), body: JSON.stringify({ lote }) }).catch(() => undefined);
   },
+  /** Lote por pasta: cria o lote de uma etapa de um processo e devolve o número (não espera o resultado). */
+  enviarPasta: async (etapa: 'inicio' | 'requisitos', p: Omit<ParametrosAssistente, 'signal' | 'onStage' | 'onLote' | 'lote'>): Promise<RespostaPasta> => {
+    const { apiKey, ...resto } = p;
+    const res = await fetch('/api/assistente/pasta/enviar', { method: 'POST', headers: cabecalhos({ 'x-llm-api-key': apiKey }), body: JSON.stringify({ etapa, pedido: await corpoAssistente({ ...resto, onStage: () => {} }) }) });
+    if (res.ok) return res.json();
+    const codigo = await res.clone().json().then((j) => j?.codigo, () => undefined);
+    throw Object.assign(new Error(await erroDaResposta(res)), { status: res.status, codigo });
+  },
+  /** Lote por pasta: situação de até 20 lotes. */
+  consultarPasta: async (lotes: Array<{ lote: string; numeros: string[] }>, apiKey?: string): Promise<SituacaoPasta[]> => {
+    const res = await fetch('/api/assistente/pasta/consultar', { method: 'POST', headers: cabecalhos({ 'x-llm-api-key': apiKey }), body: JSON.stringify({ lotes }) });
+    if (!res.ok) throw new Error(await erroDaResposta(res));
+    return (await res.json()).resultados;
+  },
 };
+
+export interface RespostaPasta {
+  id: string;
+  acordaosStj?: Record<string, AcordaoStj[]>;
+  baseJurisEm?: string;
+}
+/** falhou: não adianta consultar de novo; erro: tentar depois. O formato do resultado depende da etapa do lote. */
+export type SituacaoPasta =
+  | { lote: string; situacao: 'processando' }
+  | { lote: string; situacao: 'falhou'; error: string }
+  | { lote: string; situacao: 'erro'; error: string }
+  | { lote: string; situacao: 'pronto'; resultado: unknown };

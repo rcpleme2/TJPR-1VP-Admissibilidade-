@@ -82,7 +82,7 @@ export const AcessoModal: React.FC<Props> = ({ casoId, autorId, acesso, onSalvo,
         </section>
         <section>
           <h3 className="font-medium text-tinta">Consultas</h3>
-          <p className="text-[13px] text-tinta-3">Aberturas seguidas da mesma pessoa em até 30 minutos contam uma vez. Registradas a partir de 22/12/2026.</p>
+          <p className="text-[13px] text-tinta-3">Aberturas seguidas da mesma pessoa em até 30 minutos contam uma vez. Registradas a partir de 22-12-2026.</p>
           <ul className="mt-2 max-h-60 divide-y divide-linha overflow-y-auto border-y border-linha">
             {consultas?.map((c, i) => (
               <li key={i} className="flex justify-between gap-3 py-1.5 text-[13px]">

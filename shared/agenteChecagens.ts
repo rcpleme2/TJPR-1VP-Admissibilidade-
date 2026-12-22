@@ -4,6 +4,7 @@
  * A conferência literal dos trechos dos autos por código (4.4.2) foi retirada a pedido da assessoria: a confirmação das
  * afirmações dos autos fica com o verificador independente.
  */
+import { dataBr } from './datas';
 import {
   dominioOficial,
   ROTULO_STATUS_VERIFICACAO,
@@ -168,7 +169,7 @@ export function estadoAfirmacoes(a: Analise, ch: ChecagensCodigo, v: Verificacao
       continue;
     }
     if (c.fonteConfirmada) {
-      out[af.id] = { utilizavel: true, motivo: `mesma fonte e trecho confirmados pelo verificador em ${c.fonteConfirmada.slice(0, 10).split('-').reverse().join('/')}` };
+      out[af.id] = { utilizavel: true, motivo: `mesma fonte e trecho confirmados pelo verificador em ${dataBr(c.fonteConfirmada.slice(0, 10))}` };
       continue;
     }
     // exame só com o analista: a afirmação vale como o analista a registrou (as checagens por código continuam valendo)

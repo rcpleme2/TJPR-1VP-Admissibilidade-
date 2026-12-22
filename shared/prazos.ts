@@ -19,7 +19,7 @@ export function iso(d: Date): string {
 
 export function formatBR(d: Date): string {
   const [y, m, day] = iso(d).split('-');
-  return `${day}/${m}/${y}`;
+  return `${day}-${m}-${y}`;
 }
 
 /** Extrai a primeira data dd/mm/aaaa (ou aaaa-mm-dd) de um texto. Retorna null se inexistente/inválida. */

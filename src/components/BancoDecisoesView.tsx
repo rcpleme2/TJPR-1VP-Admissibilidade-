@@ -5,6 +5,7 @@ import type { Decisao, EdicaoDecisao, FiltroDecisoes, IndiceDecisoes } from '../
 import { DIPLOMAS, interpretarDispositivos, rotuloDispositivo, type Dispositivo } from '../../shared/dispositivos';
 import { nuvem } from '../lib/nuvem';
 import { Botao, campo, campoArea, campoSelect, dataHora, Folha, Marca, Modal, Nota, TituloSecao, type Tom } from './ui';
+import { dataBr } from '../../shared/datas';
 
 interface Props {
   usuario: { id: string; papel: 'admin' | 'assessor' } | null;
@@ -15,7 +16,6 @@ interface Props {
 const VAZIO: FiltroDecisoes = { dispositivo: '', lei: '', artigo: '', paragrafo: '', inciso: '', alinea: '', q: '', sumula: '', tema: '', desfecho: '', orgao: '', de: '', ate: '' };
 const TOM: Record<Destino, Tom> = { ADMITIR: 'ok', INADMITIR: 'obice', NEGAR_SEGUIMENTO: 'obice', SOBRESTAR: 'atencao', RETRATACAO: 'atencao' };
 const tomResultado = (d: Decisao): Tom => (d.desfechos.includes('ADMITIR') ? 'ok' : d.desfechos.some((x) => x === 'SOBRESTAR' || x === 'RETRATACAO') ? 'atencao' : 'obice');
-const dataBr = (iso: string) => (/^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10).split('-').reverse().join('/') : iso);
 const milhar = (t: string) => {
   // "1046/STF" → "1.046/STF"; os do STJ vêm só com o número
   const [n = '', trib] = t.split('/');

@@ -16,6 +16,7 @@ import { nuvem } from '../lib/nuvem';
 import { ConsultaPrecedentes } from './ConsultaPrecedentes';
 import { ItemTemaStj } from './BaseTemasStj';
 import { Abas, Botao, botao, campo, campoSelect, Folha } from './ui';
+import { dataBr } from '../../shared/datas';
 
 type Aba = 'sumulas' | 'temas' | 'jurisprudencia';
 
@@ -25,7 +26,6 @@ interface Props {
   onClose: () => void;
 }
 
-const dataBr = (iso: string) => (/^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(0, 10).split('-').reverse().join('/') : iso);
 
 /** Pesquisa nas bases oficiais (súmulas, temas e jurisprudência do STJ), separada da análise, sem IA. */
 export const PesquisaView: React.FC<Props> = ({ baseCustom, onBaseChange, onClose }) => {
@@ -132,7 +132,7 @@ const PesquisaTemas: React.FC = () => {
         ))}
       <p className="text-[12px] text-tinta-3">
         Temas repetitivos e de relevância dos dados abertos do STJ: questão submetida, situação, ordem de suspensão e tese.
-        {estado.em ? ` Base de ${new Date(estado.em).toLocaleDateString('pt-BR')}.` : ''}
+        {estado.em ? ` Base de ${dataBr(estado.em)}.` : ''}
       </p>
     </div>
   );
@@ -302,7 +302,7 @@ const PesquisaJurisprudencia: React.FC = () => {
       )}
       <p className="text-[12px] text-tinta-3">
         Espelhos de acórdãos dos dados abertos do STJ (Corte Especial, Seções e Turmas)
-        {estado.em ? `, base de ${new Date(estado.em).toLocaleDateString('pt-BR')}` : ''}. O inteiro teor abre em PDF no site do STJ; acórdãos carregados antes
+        {estado.em ? `, base de ${dataBr(estado.em)}` : ''}. O inteiro teor abre em PDF no site do STJ; acórdãos carregados antes
         desta versão só ganham o link depois da próxima atualização da base. Dispositivos só de cabimento do recurso (arts. 489 e 1.022 do CPC, por exemplo) não
         são indexados.
       </p>

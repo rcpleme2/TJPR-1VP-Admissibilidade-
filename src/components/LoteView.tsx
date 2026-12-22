@@ -5,15 +5,23 @@ import { detectarInjecao } from '../../shared/injecao';
 import { extensaoAceita, montarProcessos, organizarPasta, SEM_PROCESSO, type ItemLote, type PapelLote, type PecaLida, type ProcessoLote } from '../../shared/lotePasta';
 import type { EtapaAssistente } from '../../shared/modelos';
 import { soDigitos } from '../../shared/registro';
-import { lerPeca, MAX_BYTES_PECA } from '../lib/lerPeca';
+import { lerPeca } from '../lib/lerPeca';
+import type { FilaLote, ProcessoNaFila } from '../lib/filaLote';
 import { nuvem } from '../lib/nuvem';
-import { abrirPasta, pastaDoCampo, temSeletorDePasta, type PastaEscolhida } from '../lib/pasta';
+import { abrirPasta, pastaDoCampo, temSeletorDePasta, type ArquivoDaPasta, type PastaEscolhida } from '../lib/pasta';
+import type { UploadedFileItem } from '../types/admissibility';
+import { FilaLoteView } from './FilaLoteView';
 import { Botao, Marca, Nota } from './ui';
 
 interface Props {
   onClose: () => void;
   /** Modelo do Claude em cada pedido, para a estimativa. */
   modelos: Record<EtapaAssistente, string | undefined>;
+  fila: FilaLote;
+  onAbrir: (p: ProcessoNaFila) => void;
+  /** Não há chave do Claude (própria nem geral). */
+  semChave: boolean;
+  onConfigurar: () => void;
 }
 
 const PAPEIS: Array<{ v: PapelLote; r: string }> = [
@@ -39,8 +47,8 @@ async function emParalelo<T>(itens: T[], n: number, f: (x: T, i: number) => Prom
   );
 }
 
-/** Lote por pasta, etapa 1: lê a pasta no navegador, reúne as peças por processo e estima o custo. Não chama a IA. */
-export const LoteView: React.FC<Props> = ({ onClose, modelos }) => {
+/** Lote por pasta: lê a pasta no navegador, reúne as peças por processo, estima o custo e envia os escolhidos à fila. */
+export const LoteView: React.FC<Props> = ({ onClose, modelos, fila, onAbrir, semChave, onConfigurar }) => {
   const [pasta, setPasta] = useState<{ nome: string; ignorados: number } | null>(null);
   const [itens, setItens] = useState<ItemLote[]>([]);
   const [lendo, setLendo] = useState<{ feitos: number; total: number } | null>(null);
@@ -53,6 +61,11 @@ export const LoteView: React.FC<Props> = ({ onClose, modelos }) => {
   const [soPendentes, setSoPendentes] = useState(false);
   const campo = useRef<HTMLInputElement>(null);
   const leitura = useRef(0);
+  const [restrito, setRestrito] = useState(false);
+  /** Arquivos da pasta (para ler de novo) e PDFs sem texto (vão no original), pelo id da peça. */
+  const origem = useRef(new Map<string, ArquivoDaPasta>());
+  const originais = useRef(new Map<string, File>());
+  const [relendo, setRelendo] = useState<string | null>(null);
   useEffect(() => () => void leitura.current++, []);
 
   const processos = useMemo(() => montarProcessos(itens, registrados), [itens, registrados]);
@@ -63,11 +76,56 @@ export const LoteView: React.FC<Props> = ({ onClose, modelos }) => {
   const custos = escolhidos.map(custo);
   const total = custos.some((c) => c === null) ? null : custos.reduce<number>((t, c) => t + (c ?? 0), 0);
 
+  const lerArquivo = async (id: string, { nome, pastas, obter }: ArquivoDaPasta): Promise<PecaLida> => {
+    const base = { id, pastas, nome, tamanho: 0, modo: 'texto' as const, texto: '' };
+    try {
+      const r = await lerPeca(obter);
+      const texto = r.textPreview ?? '';
+      if (r.arquivo) originais.current.set(id, r.arquivo);
+      return { ...base, tamanho: r.arquivo?.size ?? texto.length, modo: r.modo, texto, paginas: r.paginas, injecao: detectarInjecao(texto, nome).length > 0 };
+    } catch (e) {
+      return { ...base, erro: (e as Error).message };
+    }
+  };
+  /** Tenta de novo um arquivo que o navegador não conseguiu abrir. */
+  const relerArquivo = async (id: string) => {
+    setRelendo(id);
+    const vez = leitura.current;
+    const nova = await lerArquivo(id, origem.current.get(id)!);
+    if (leitura.current !== vez) return;
+    setRelendo(null);
+    // com o texto, o tipo e o processo podem ser outros: refaz só a sugestão deste arquivo
+    setItens((l) => l.map((i) => (i.id !== id ? i : nova.erro ? { ...i, erro: nova.erro } : { ...organizarPasta([nova])[0], ...(i.agrupadoPor === 'texto' || i.agrupadoPor === 'nenhum' ? {} : { grupo: i.grupo, agrupadoPor: i.agrupadoPor }) })));
+  };
+
+  const pecasDe = (p: ProcessoLote): UploadedFileItem[] =>
+    p.itens
+      .filter((i) => i.papel !== 'nao_enviar' && !i.erro)
+      .map((i) => ({
+        id: i.id,
+        name: i.nome,
+        size: i.tamanho,
+        role: i.papel as UploadedFileItem['role'],
+        label: i.nome.replace(/\.[^/.]+$/, ''),
+        modo: i.modo,
+        paginas: i.paginas,
+        ...(i.modo === 'pdf' ? { arquivo: originais.current.get(i.id) } : { textPreview: i.texto, caracteres: i.texto.length }),
+      }));
+  const enviar = () => {
+    fila.incluir(escolhidos.map((p) => ({ chave: p.chave, numero: p.numero, nome: nomeDe(p), files: pecasDe(p) })), restrito);
+    const enviados = new Set(escolhidos.map((p) => p.chave));
+    setItens((l) => l.filter((i) => !enviados.has(i.grupo)));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const ler = async (p: PastaEscolhida) => {
     const vez = ++leitura.current;
     const atual = () => leitura.current === vez;
     setErro('');
     setItens([]);
+    origem.current = new Map(p.arquivos.map((a, i) => [String(i), a]));
+    originais.current = new Map();
+    setRelendo(null);
     setMarcados({});
     setAbertos({});
     setRegistrados(new Set());
@@ -77,21 +135,16 @@ export const LoteView: React.FC<Props> = ({ onClose, modelos }) => {
     if (!p.arquivos.length) return setErro('A pasta não tem arquivos PDF nem .md.');
     setLendo({ feitos: 0, total: p.arquivos.length });
     const pecas: PecaLida[] = [];
-    await emParalelo(p.arquivos, 3, async ({ arquivo, pastas }, i) => {
+    await emParalelo(p.arquivos, 3, async (a, i) => {
       if (!atual()) return;
-      const base = { id: String(i), pastas, nome: arquivo.name, tamanho: arquivo.size, modo: 'texto' as const, texto: '' };
-      try {
-        if (arquivo.size > MAX_BYTES_PECA) throw new Error('tem mais de 60 MB.');
-        const r = await lerPeca(arquivo);
-        const texto = r.textPreview ?? '';
-        pecas[i] = { ...base, modo: r.modo, texto, paginas: r.paginas, injecao: detectarInjecao(texto, arquivo.name).length > 0 };
-      } catch (e) {
-        pecas[i] = { ...base, erro: (e as Error).message };
-      }
+      pecas[i] = await lerArquivo(String(i), a);
       if (atual()) setLendo((l) => l && { ...l, feitos: l.feitos + 1 });
     });
     if (!atual()) return;
-    const organizados = organizarPasta(pecas);
+    const todos = organizarPasta(pecas);
+    // processos já enviados: a fila recebe as peças de volta, e eles saem da lista
+    const naFila = new Set(fila.religar(montarProcessos(todos).map((x) => ({ chave: x.chave, numero: x.numero, files: pecasDe(x) }))));
+    const organizados = todos.filter((i) => !naFila.has(i.grupo));
     setItens(organizados);
     setLendo(null);
     // processos que já têm registro visível para esta pessoa
@@ -136,6 +189,11 @@ export const LoteView: React.FC<Props> = ({ onClose, modelos }) => {
             .join(', ')}
           {i.nota && <span className="block">{i.nota}</span>}
         </span>
+        {i.erro && (
+          <button type="button" disabled={relendo !== null} onClick={() => void relerArquivo(i.id)} className="text-toga hover:underline disabled:opacity-60">
+            {relendo === i.id ? 'Lendo…' : 'Ler de novo'}
+          </button>
+        )}
       </span>
       {i.agrupadoPor !== 'pasta' && i.agrupadoPor !== 'nome' && (
         <select aria-label={`Processo de ${i.nome}`} className={seletor} value={i.grupo} onChange={(e) => mudar(i.id, { grupo: e.target.value, agrupadoPor: 'pessoa' })}>
@@ -166,11 +224,11 @@ export const LoteView: React.FC<Props> = ({ onClose, modelos }) => {
         </button>
         <h1 className="mt-3 font-serif text-[32px] font-semibold leading-[1.1] tracking-[-0.015em] text-tinta">Lote por pasta</h1>
         <p className="mt-2 max-w-2xl text-[15px] text-tinta-2">
-          Escolha uma pasta com as peças de vários processos, em PDF ou .md. O ideal é uma subpasta por processo, com o número no nome; arquivos soltos são reunidos pelo número no nome ou no texto. A leitura é feita neste computador.
+          Escolha uma pasta com as peças de vários processos, em PDF ou .md. O ideal é uma subpasta por processo, com o número no nome; arquivos soltos são reunidos pelo número no nome ou no texto. A leitura é feita neste computador; só os processos que você marcar e enviar vão para o Claude.
         </p>
       </div>
 
-      <Nota>Por enquanto, esta tela só prepara a lista e estima o custo: nada é enviado à IA nem gravado.</Nota>
+      <FilaLoteView fila={fila} estado={fila.estado()} onAbrir={onAbrir} />
 
       <div className="flex flex-wrap items-center gap-3">
         <Botao variante={pasta ? 'secundario' : 'primario'} onClick={escolher} disabled={Boolean(lendo)}>
@@ -229,7 +287,7 @@ export const LoteView: React.FC<Props> = ({ onClose, modelos }) => {
               <span className="font-semibold">
                 {escolhidos.length} de {processos.length} {processos.length === 1 ? 'processo marcado' : 'processos marcados'}
               </span>
-              <span className="text-tinta-2">{total === null ? '. Modelo sem preço cadastrado.' : `. Custo estimado: cerca de ${formatarUsd(total)}, com envio em lote.`}</span>
+              <span className="text-tinta-2">{!escolhidos.length ? '.' : total === null ? '. Modelo sem preço cadastrado.' : `. Custo estimado: cerca de ${formatarUsd(total)}, com envio em lote.`}</span>
             </p>
             {pendentes.length > 0 && (
               <label className="flex cursor-pointer items-center gap-2 text-[13px] text-tinta-2">
@@ -289,6 +347,20 @@ export const LoteView: React.FC<Props> = ({ onClose, modelos }) => {
               );
             })}
           </ul>
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-linha pt-4">
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-tinta-2">
+              <input type="checkbox" checked={restrito} onChange={(e) => setRestrito(e.target.checked)} />
+              Criar os registros com acesso restrito (segredo de justiça)
+            </label>
+            {semChave ? (
+              <Botao onClick={onConfigurar}>Configurar a chave do Claude</Botao>
+            ) : (
+              <Botao variante="primario" disabled={!escolhidos.length} onClick={enviar}>
+                Enviar {escolhidos.length} {escolhidos.length === 1 ? 'processo' : 'processos'}
+                {total ? ` (cerca de ${formatarUsd(total)})` : ''}
+              </Botao>
+            )}
+          </div>
         </section>
       )}
     </div>

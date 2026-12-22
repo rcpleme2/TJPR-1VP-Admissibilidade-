@@ -4,7 +4,7 @@
  * Só entram registros do assistente (versão 3); registros antigos ficam de fora.
  */
 import { z } from 'zod';
-import { desfechoQuestao, obicesDaQuestao, redigirMinuta, resultadoProposto, ROTULO_DESTINO, tribunalTema, type Destino, type ResultadoAssistente } from './assistente';
+import { chavesPendentes, desfechoQuestao, obicesDaQuestao, passoAtual, redigirMinuta, resultadoProposto, ROTULO_DESTINO, tribunalTema, type Destino, type ResultadoAssistente } from './assistente';
 import { atende, compararArtigos, interpretarDispositivos, NOME_DIPLOMA, type Dispositivo } from './dispositivos';
 import type { Autor } from './registro';
 
@@ -93,6 +93,15 @@ export function exameCompleto(r: ResultadoAssistente): boolean {
   if (r.prejudicial && r.decisaoPrejudicial !== 'discordo') return true;
   const reqs = new Map((r.requisitos ?? []).map((x) => [x.numero.trim(), x]));
   return r.questoes.length > 0 && r.questoes.every((q) => desfechoQuestao(q, reqs.get(q.numero)) !== 'NAO_EXAMINADA');
+}
+
+/** Por que a análise ainda não pode ser aprovada; vazio se pode. */
+export function impedimentoAprovacao(r: ResultadoAssistente): string {
+  const passo = passoAtual(r);
+  if (passo === 'prejudicial') return 'Responda antes à questão prejudicial.';
+  if (!exameCompleto(r)) return 'Há questão sem exame completo.';
+  const n = passo === 'conferencia' ? chavesPendentes(r).length : 0;
+  return n ? `Falta conferir ${n === 1 ? '1 conclusão' : `${n} conclusões`}.` : '';
 }
 
 // --- Montagem a partir do registro concluído ------------------------------------------------------------------
