@@ -44,7 +44,7 @@ import { NIVEIS } from '../shared/modelos';
 import { baseStj, configurarBaseStj, statusBaseStj } from './temasStj';
 import { configurarFontesConfirmadas } from './fontesConfirmadas';
 import { atualizarSumulasStj, configurarSumulasStj } from './sumulasStj';
-import { atualizarJurisprudencia, configurarJurisprudenciaStj, PesquisaInvalida, pesquisarJurisprudencia, situacaoJurisprudencia } from './jurisprudenciaStj';
+import { atualizarJurisprudencia, avisosDasBases, configurarJurisprudenciaStj, PesquisaInvalida, pesquisarJurisprudencia, situacaoJurisprudencia } from './jurisprudenciaStj';
 import { ORGAOS_JURIS } from '../shared/jurisprudenciaStj';
 import { sumulasStj } from '../shared/sumulasStj';
 import { buscarTemas, temaPorNumero } from '../shared/temasStj';
@@ -235,6 +235,10 @@ export function createApp(store: Store) {
     const { em, lista } = sumulasStj();
     return { em, total: lista.length, canceladas: lista.filter((x) => x.situacao === 'cancelada').length, ultima: lista[lista.length - 1]?.numero ?? 0 };
   };
+  app.get('/api/bases-stj/avisos', autenticar, async (_req: Request, res: Response) => {
+    const j = await situacaoJurisprudencia();
+    res.json({ avisos: avisosDasBases({ sumulas: sumulasStj().em, jurisprudencia: j.disponivel ? j.em : undefined }) });
+  });
   app.get('/api/admin/bases-stj', autenticar, exigirAdmin, async (_req: Request, res: Response) => {
     res.json({ temas: statusBaseStj(), sumulas: resumoSumulas(), jurisprudencia: await situacaoJurisprudencia() });
   });

@@ -175,13 +175,14 @@ export function textoJurisprudencia(porQuestao: Record<string, AcordaoEncontrado
     `\nJURISPRUDÊNCIA DO STJ (espelhos de acórdãos dos dados abertos do STJ, base de ${em.slice(0, 10)}). Não há pesquisa na web neste pedido.`,
     'Para cada questão, acórdãos recentes do STJ que aplicam os mesmos dispositivos legais indicados no recurso, escolhidos pelo sistema por coincidência de dispositivos e semelhança de texto: podem tratar de outra tese.',
     'Use-os no campo "jurisprudencia" (Súmula 83/STJ): responda "sim" só se o acórdão recorrido decidiu a mesma questão jurídica no mesmo sentido de um desses acórdãos (ou de precedentes do STJ citados no próprio acórdão recorrido). Em "precedentes", cite só os que fundamentam a conclusão, com classe, número, órgão, relator e data, copiados daqui ou do acórdão recorrido; não invente precedentes.',
+    'Acórdão com "Atenção" não conheceu do recurso ou aplicou óbice de conhecimento: só vale para a Súmula 83/STJ se a ementa mostrar que a tese foi decidida mesmo assim.',
   ];
   const blocos = Object.entries(porQuestao).map(([n, lista]) =>
     [
       `Questão ${n}:`,
       ...lista.map(
         (a) =>
-          `- ${a.processo}, ${a.orgao}, Rel. ${a.relator}, julgado em ${a.data}${a.dispositivos.length ? ` (aplica ${a.dispositivos.map(rotuloChave).join('; ')})` : ''}. Ementa: ${a.ementa.slice(0, 700)}`,
+          `- ${a.processo}, ${a.orgao}, Rel. ${a.relator}, julgado em ${a.data}${a.dispositivos.length ? ` (aplica ${a.dispositivos.map(rotuloChave).join('; ')})` : ''}.${a.ressalva ? ` Atenção: ${a.ressalva}.` : ''} Ementa: ${a.ementa.slice(0, 700)}`,
       ),
     ].join('\n'),
   );

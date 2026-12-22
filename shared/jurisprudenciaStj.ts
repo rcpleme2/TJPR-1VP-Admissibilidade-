@@ -201,14 +201,13 @@ export function entradaDoArquivo(a: ArquivoJurisprudencia, versao: string): Entr
   return { orgao: a.orgao, nome: a.nome, versao, registros: a.registros.length, chaves };
 }
 
-/** Por chave, as referências (arquivo, registro) do mais recente ao mais antigo, com teto por chave. */
+/** Por chave, as referências (arquivo, registro) do mais recente ao mais antigo, sem teto: o filtro de órgão e período vem depois. */
 export interface IndiceJuris {
   entradas: EntradaIndice[];
   porChave: Map<string, Int32Array>;
   total: number;
 }
 
-const MAX_POR_CHAVE = 400;
 export const empacotar = (arq: number, reg: number) => (arq << 16) | reg;
 export const desempacotar = (v: number) => [v >>> 16, v & 0xffff] as const;
 
@@ -219,8 +218,7 @@ export function montarIndice(entradas: EntradaIndice[]): IndiceJuris {
   for (const [, i] of ordem) {
     for (const [k, regs] of Object.entries(entradas[i].chaves)) {
       const l = acumulado.get(k) ?? [];
-      if (l.length >= MAX_POR_CHAVE) continue;
-      for (const r of regs) if (l.length < MAX_POR_CHAVE) l.push(empacotar(i, r));
+      for (const r of regs) l.push(empacotar(i, r));
       acumulado.set(k, l);
     }
   }
@@ -240,6 +238,29 @@ export interface AcordaoEncontrado {
   registro?: string;
   /** Diário e data da publicação: "DJEN 03/11/2026". */
   publicacao?: string;
+  /** A ementa sugere que o STJ não chegou ao mérito, ou só em parte. */
+  ressalva?: string;
+}
+
+const OBICE = /\bs[úu]mulas?\s*(?:n[º°o.s]*\s*)?((?:\d{1,3}\s*(?:(?:,|e|\/|do|da|stj|stf)\s*)*)+)/gi;
+const OBICES_CONHECIMENTO = new Set(['5', '7', '115', '126', '182', '187', '211', '280', '281', '282', '283', '284', '356', '518']);
+const AFASTADO = /afast|inaplic|n[ãa]o incid|n[ãa]o se aplic|superad|desnecess/i;
+
+/**
+ * O acórdão pode não ter decidido a tese: não conheceu do recurso ou aplicou óbice de conhecimento (Súmula 7/STJ etc.).
+ * Leitura da ementa por palavras: serve de alerta, não de conclusão. "" se nada indica isso.
+ */
+export function ressalvaDaEmenta(ementa: string): string {
+  if (/(?:recurso especial|agravo(?: interno| em recurso especial)?|recurso)\s+n[ãa]o\s+conhecido/i.test(ementa)) return 'Recurso não conhecido: provavelmente não decidiu o mérito';
+  const achadas = new Set<string>();
+  for (const m of ementa.matchAll(OBICE)) {
+    const volta = ementa.slice(Math.max(0, m.index! - 45), m.index! + m[0].length + 30);
+    if (AFASTADO.test(volta)) continue;
+    for (const n of m[1].match(/\d{1,3}/g) ?? []) if (OBICES_CONHECIMENTO.has(n)) achadas.add(n);
+  }
+  if (!achadas.size) return '';
+  const l = [...achadas].sort((a, b) => Number(a) - Number(b));
+  return `Aplicou ${l.length > 1 ? 'as Súmulas' : 'a Súmula'} ${l.join(', ')}: pode não ter decidido o mérito`;
 }
 
 /**
@@ -278,12 +299,14 @@ export function escolherAcordaos(
     let comum = 0;
     for (const t of q) if (ts.has(t)) comum++;
     const texto = q.size ? comum / Math.sqrt(q.size * Math.max(1, ts.size)) : 0;
-    return { c, nota: c.pontosChave + 6 * texto };
+    // com ressalva, só aparece antes dos demais se for bem mais parecido
+    const ressalva = ressalvaDaEmenta(c.registro[4]);
+    return { c, ressalva, nota: c.pontosChave + 6 * texto - (ressalva ? 1 : 0) };
   });
   pontuados.sort((a, b) => b.nota - a.nota || (a.c.registro[3] < b.c.registro[3] ? 1 : -1));
   const vistos = new Set<string>();
   const out: AcordaoEncontrado[] = [];
-  for (const { c } of pontuados) {
+  for (const { c, ressalva } of pontuados) {
     const assinatura = c.registro[4].slice(0, 160).toLowerCase();
     if (vistos.has(assinatura)) continue;
     vistos.add(assinatura);
@@ -296,6 +319,7 @@ export function escolherAcordaos(
       dispositivos: c.registro[5].filter((k) => chavesQuestao.includes(k)),
       ...(c.registro[6] ? { registro: c.registro[6] } : {}),
       ...(c.registro[7] ? { publicacao: c.registro[7] } : {}),
+      ...(ressalva ? { ressalva } : {}),
     });
     if (out.length >= limite) break;
   }

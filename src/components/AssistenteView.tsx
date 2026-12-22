@@ -142,6 +142,7 @@ const AcordaosStj: React.FC<{ lista?: AcordaoStj[]; em?: string }> = ({ lista, e
               {a.processo}, {a.orgao}, Rel. {a.relator}, julgado em {a.data}
               {a.dispositivos.length ? <span className="font-normal text-tinta-3"> · {a.dispositivos.map(rotuloDispositivo).join('; ')}</span> : null}
             </p>
+            {a.ressalva && <p className="text-atencao">{a.ressalva}.</p>}
             <p className="mt-0.5 max-w-[80ch] leading-snug text-tinta-2">{a.ementa.length > 600 ? `${a.ementa.slice(0, 600)}…` : a.ementa}</p>
             {linkInteiroTeor(a) && (
               <a href={linkInteiroTeor(a)!} target="_blank" rel="noopener noreferrer" className="mt-0.5 inline-block text-toga underline-offset-2 hover:underline">
@@ -160,7 +161,8 @@ const NotaVerificador: React.FC<{
   valor: string;
   rotulos: Record<string, string>;
   onUsar: (v: string) => void;
-}> = ({ item, valor, rotulos, onUsar }) => {
+  naoAchado?: boolean;
+}> = ({ item, valor, rotulos, onUsar, naoAchado }) => {
   if (!item) return null;
   if (item.avaliacao === 'confirma')
     return (
@@ -187,7 +189,7 @@ const NotaVerificador: React.FC<{
         {sugerido ? `: entende que é “${rotulos[sugerido] ?? sugerido}”` : ''}.
       </p>
       {item.justificativa && <p className="mt-1 text-tinta-2">{item.justificativa}</p>}
-      <Trecho texto={item.trecho} />
+      <Trecho texto={item.trecho} naoAchado={naoAchado} />
       {sugerido && sugerido !== valor && (
         <Botao className="mt-2" tamanho="sm" onClick={() => onUsar(sugerido)}>
           Usar a sugestão do verificador
@@ -198,10 +200,11 @@ const NotaVerificador: React.FC<{
 };
 
 /** Trecho literal da peça, com o rótulo da origem. */
-const Trecho: React.FC<{ texto?: string; rotulo?: string }> = ({ texto, rotulo }) =>
+const Trecho: React.FC<{ texto?: string; rotulo?: string; naoAchado?: boolean }> = ({ texto, rotulo, naoAchado }) =>
   texto?.trim() ? (
     <blockquote className="mt-2 border-l-2 border-acento bg-bege px-3.5 py-2 text-[13px] leading-relaxed text-tinta-2">
       {rotulo && <span className="mb-0.5 block text-[12px] font-medium not-italic text-tinta-3">{rotulo}</span>}“{texto.trim()}”
+      {naoAchado && <span className="mt-1 block text-[12px] text-atencao">Não localizado no texto dos arquivos. Confira na peça antes de citar.</span>}
     </blockquote>
   ) : null;
 
@@ -397,6 +400,7 @@ export const AssistenteView: React.FC<Props> = ({
   // conferida ou alterada pela pessoa; a minuta só é gerada quando não resta nenhuma pendente
   const pendentes = chavesPendentes(r);
   const semResposta = chavesSemResposta(r);
+  const semTrecho = new Set(r.trechosNaoAchados ?? []);
   const feitas = chaves.length - pendentes.length;
   const minutaLiberada = passo !== 'conferencia' || !pendentes.length || r.minutaEditada !== undefined;
   const reqs = new Map((r.requisitos ?? []).map((x) => [x.numero, x]));
@@ -494,7 +498,7 @@ export const AssistenteView: React.FC<Props> = ({
             <span className="text-[16px] font-normal text-tinta-3">({r.prejudicial.fundamento})</span>
           </h2>
           <p className="mt-3 max-w-[70ch] text-[15px] leading-relaxed text-tinta">{r.prejudicial.justificativa || 'A IA não deu justificativa.'}</p>
-          <Trecho texto={r.prejudicial.trecho} />
+          <Trecho texto={r.prejudicial.trecho} naoAchado={semTrecho.has(r.prejudicial.questoes.length ? `q${r.prejudicial.questoes[0]}.tema` : 'dados.decisao')} />
           <p className="mt-4 max-w-[70ch] text-[13px] text-tinta-3">
             Esta questão dispensa o exame dos demais requisitos. Se concordar, a minuta abaixo é a final (você pode editá-la). Se discordar, a IA examina os
             demais requisitos de cada questão.
@@ -702,7 +706,7 @@ export const AssistenteView: React.FC<Props> = ({
                   {c.k === 'decisao' && (
                     <>
                       {r.dados.decisaoJustificativa && <p className="mt-1.5 text-[13px] text-tinta-2">{r.dados.decisaoJustificativa}</p>}
-                      <Trecho texto={r.dados.decisaoTrecho} />
+                      <Trecho texto={r.dados.decisaoTrecho} naoAchado={semTrecho.has('dados.decisao')} />
                     </>
                   )}
                 </div>
@@ -770,7 +774,7 @@ export const AssistenteView: React.FC<Props> = ({
                       />
                     </div>
                   </div>
-                  <Trecho texto={q.argumentoTrecho} />
+                  <Trecho texto={q.argumentoTrecho} naoAchado={semTrecho.has(`q${q.numero}.argumento`)} />
                 </header>
                 <ul className="divide-y divide-linha">
                   {conclusoes.map((c) => {
@@ -803,8 +807,8 @@ export const AssistenteView: React.FC<Props> = ({
                         {(origem[`${c}Justificativa`] ?? '').trim() && (
                           <p className="mt-2 max-w-[75ch] text-[14px] leading-snug text-tinta-2">{origem[`${c}Justificativa`]}</p>
                         )}
-                        <Trecho texto={origem[`${c}Trecho`]} rotulo={c === 'fatos' && origem.fatosRecursoTrecho?.trim() ? 'Do acórdão' : undefined} />
-                        {c === 'fatos' && <Trecho texto={origem.fatosRecursoTrecho} rotulo="Das razões recursais (o que exigiria nova valoração)" />}
+                        <Trecho texto={origem[`${c}Trecho`]} naoAchado={semTrecho.has(chave)} rotulo={c === 'fatos' && origem.fatosRecursoTrecho?.trim() ? 'Do acórdão' : undefined} />
+                        {c === 'fatos' && <Trecho texto={origem.fatosRecursoTrecho} naoAchado={semTrecho.has(`q${q.numero}.fatosRecurso`)} rotulo="Das razões recursais (o que exigiria nova valoração)" />}
                         {c === 'tema' && (
                           <NotaBaseTema
                             item={temaBaseAtual(r, q)}
@@ -821,6 +825,7 @@ export const AssistenteView: React.FC<Props> = ({
                             valor={valor}
                             rotulos={def.valores as Record<string, string>}
                             onUsar={(v) => muda({ [c]: v })}
+                            naoAchado={semTrecho.has(`v${q.numero}.${c}`)}
                           />
                         )}
                         {(EXTRAS[c] ?? []).length > 0 && (

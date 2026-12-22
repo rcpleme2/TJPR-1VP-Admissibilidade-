@@ -778,11 +778,14 @@ export const AcordaoStjSchema = z.object({
   dispositivos: z.array(z.string().max(40)).max(20),
   registro: z.string().max(20).optional(),
   publicacao: z.string().max(40).optional(),
+  ressalva: z.string().max(200).optional(),
 });
 export type AcordaoStj = z.infer<typeof AcordaoStjSchema>;
 
 export const ResultadoAssistenteSchema = z.object({
   versao: z.literal(3),
+  /** Trechos da IA que não aparecem no texto das peças (shared/trechos); ausente = não conferidos. */
+  trechosNaoAchados: z.array(z.string().max(60)).max(1200).optional(),
   documentos: z.array(z.object({ nome: z.string().max(300), tipo: z.string().max(40), paginas: z.number().int().min(0).optional() })).max(40),
   instrucoes: z.string().max(MAX_INSTRUCOES_ASSISTENTE).optional(),
   /** Valores atuais (corrigidos pela pessoa) e o que a IA respondeu, para mostrar o que mudou. */

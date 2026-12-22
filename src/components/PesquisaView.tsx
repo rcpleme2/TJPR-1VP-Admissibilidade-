@@ -140,7 +140,7 @@ const PesquisaTemas: React.FC = () => {
 
 const PesquisaJurisprudencia: React.FC = () => {
   const [f, setF] = useState({ dispositivos: '', q: '', orgao: '', desde: '', ate: '' });
-  const [estado, setEstado] = useState<{ carregando?: boolean; erro?: string; acordaos?: AcordaoEncontrado[]; chaves?: string[]; em?: string }>({});
+  const [estado, setEstado] = useState<{ carregando?: boolean; erro?: string; acordaos?: AcordaoEncontrado[]; chaves?: string[]; em?: string; parcial?: { lidos: number; total: number } }>({});
   const [copiado, setCopiado] = useState('');
   const [abertos, setAbertos] = useState<Set<string>>(new Set());
 
@@ -151,7 +151,7 @@ const PesquisaJurisprudencia: React.FC = () => {
     setAbertos(new Set());
     try {
       const r = await nuvem.jurisprudenciaStj(f);
-      setEstado({ acordaos: r.acordaos, chaves: r.chaves, em: r.em });
+      setEstado({ acordaos: r.acordaos, chaves: r.chaves, em: r.em, parcial: r.parcial });
     } catch (err) {
       setEstado({ erro: (err as Error).message });
     }
@@ -237,6 +237,8 @@ const PesquisaJurisprudencia: React.FC = () => {
           {estado.acordaos.length === 0
             ? 'Nenhum acórdão da base aplica esses dispositivos no período escolhido.'
             : `${estado.acordaos.length} acórdão(s) que aplicam ${estado.chaves!.map(rotuloChave).join('; ')}, dos mais próximos aos menos próximos.`}
+          {estado.parcial &&
+            ` A pesquisa leu os ${estado.parcial.lidos} arquivos mensais mais recentes de ${estado.parcial.total} com esses dispositivos; para alcançar os demais, escolha o órgão ou um período menor.`}
         </p>
       )}
       {estado.acordaos && estado.acordaos.length > 0 && (
@@ -255,6 +257,7 @@ const PesquisaJurisprudencia: React.FC = () => {
                     {a.publicacao ? ` · ${a.publicacao.replace(' ', ' de ')}` : ''}
                     {a.dispositivos.length ? ` · ${a.dispositivos.map(rotuloChave).join('; ')}` : ''}
                   </p>
+                  {a.ressalva && <p className="mt-1 text-[13px] text-atencao">{a.ressalva}. Confira a ementa.</p>}
                   <p className="mt-2 max-w-[80ch] font-serif text-[15px] leading-[1.6] text-tinta">
                     {aberto || a.ementa.length <= 500 ? a.ementa : `${a.ementa.slice(0, 500)}…`}
                   </p>

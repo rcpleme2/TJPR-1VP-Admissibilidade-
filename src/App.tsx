@@ -33,6 +33,7 @@ import { ErroApi, nuvem, type SituacaoChaveGeral, type UsuarioNuvem } from './li
 import { comNumero, ehAgente, ehAssistente, numeroDe, type AcessoCaso, type Caso, type CasoResumo, type RegistroDados, type StatusCaso } from '../shared/registro';
 import { semMarcadores, type ResultadoAgente } from '../shared/agente';
 import { consolidar } from '../shared/agenteChecagens';
+import { trechosNaoAchados } from '../shared/trechos';
 import { estimarCusto, formatarUsd, tokensDeTexto, TOKENS_POR_PAGINA_PDF } from '../shared/custos';
 import { LoginView } from './components/LoginView';
 import { AlertasSeguranca } from './components/AlertasSeguranca';
@@ -130,6 +131,11 @@ export default function App() {
     );
   }, [usuario]);
   const [autenticando, setAutenticando] = useState(true);
+  const [avisosBases, setAvisosBases] = useState<string[]>([]);
+  useEffect(() => {
+    if (!usuario || configAberta) return;
+    nuvem.basesStj.avisos().then(setAvisosBases, () => setAvisosBases([]));
+  }, [usuario, configAberta]);
   const [contaAberta, setContaAberta] = useState(false);
   const [histAberto, setHistAberto] = useState(false);
   const [casos, setCasos] = useState<CasoResumo[]>([]);
@@ -396,6 +402,16 @@ export default function App() {
     const t = setTimeout(reverificar, 900);
     return () => clearTimeout(t);
   }, [texto, reverificar]);
+
+  // Trechos citados pela IA: confere no navegador se aparecem no texto das peças (só quando todas têm texto e são deste exame).
+  useEffect(() => {
+    if (!assist || !files.length || files.some((f) => f.extraindo || !f.textPreview?.trim())) return;
+    const nomes = new Set(files.map((f) => f.name.slice(0, 300)));
+    if (assist.documentos.length !== files.length || assist.documentos.some((d) => !nomes.has(d.nome))) return;
+    const faltam = trechosNaoAchados(assist, files.map((f) => f.textPreview!));
+    if (JSON.stringify(faltam) === JSON.stringify(assist.trechosNaoAchados)) return;
+    setAnalysisResult((prev) => (prev && ehAssistente(prev) && prev.ia === assist.ia ? { ...prev, trechosNaoAchados: faltam } : prev));
+  }, [assist?.ia, assist?.verificacao, assist?.documentos, files]);
 
   const [exames, setExames] = useState<ExameCopilot[]>([]);
   const [pastaCopilot, setPastaCopilot] = useState<PastaCopilot | null>(null);
@@ -1022,6 +1038,18 @@ export default function App() {
           <PesquisaView baseCustom={baseCustom} onBaseChange={handleBaseChange} onClose={() => setConsultaAberta(false)} />
         ) : !analysisResult ? (
           <>
+          {avisosBases.length > 0 && (
+            <p className="mb-6 border-l-2 border-atencao-barra bg-atencao-fundo px-3.5 py-2 text-[13px] text-tinta-2">
+              {avisosBases.join(' ')}{' '}
+              {usuario.papel === 'admin' ? (
+                <button type="button" onClick={() => setConfigAberta(true)} className="font-medium text-toga underline-offset-2 hover:underline">
+                  Atualizar em Configurações, Bases do STJ
+                </button>
+              ) : (
+                'Avise o administrador.'
+              )}
+            </p>
+          )}
           <FilaCopilotView exames={exames} semPermissao={semPermissao} onPermitir={permitirPasta} onAbrir={abrirExame} onRepetir={repetirExame} onRemover={removerDaFila} />
           <DocumentUploadSection
             files={files}

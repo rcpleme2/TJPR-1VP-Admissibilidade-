@@ -109,7 +109,7 @@ export async function buscarJurisprudencia(
   for (const q of questoes) {
     const chaves = chavesDoTexto(q.dispositivos).filter((k) => !chaveGenerica(k));
     if (!chaves.length) continue;
-    const refs = candidatosPorDispositivos(indice, chaves, 30);
+    const refs = candidatosPorDispositivos(indice, chaves, 150);
     // no máximo 6 arquivos lidos por questão (os dos candidatos mais bem colocados)
     const arquivos = [...new Set(refs.map((r) => desempacotar(r)[0]))].slice(0, 6);
     const candidatos = [];
@@ -139,13 +139,20 @@ export interface FiltroPesquisaJuris {
   limite?: number;
 }
 
+/** Arquivos lidos por pesquisa, no máximo, e acórdãos dentro do filtro que bastam para parar antes. */
+const MAX_ARQUIVOS = 30;
+const MIN_CANDIDATOS = 100;
+
 export class PesquisaInvalida extends Error {}
 
 /**
  * Pesquisa da tela "Pesquisa": acórdãos que aplicam os dispositivos informados (obrigatório), com palavras opcionais
- * para ordenar, filtro por órgão e período. Lê no máximo 8 arquivos por pesquisa (os dos candidatos mais bem colocados).
+ * para ordenar, filtro por órgão e período. Lê os arquivos mensais dos candidatos mais bem colocados, ao menos 8 e, se ainda
+ * houver poucos acórdãos dentro do filtro, até 30; `parcial` diz quando sobraram arquivos por ler.
  */
-export async function pesquisarJurisprudencia(f: FiltroPesquisaJuris): Promise<{ em: string; chaves: string[]; acordaos: AcordaoEncontrado[] } | null> {
+export async function pesquisarJurisprudencia(
+  f: FiltroPesquisaJuris,
+): Promise<{ em: string; chaves: string[]; acordaos: AcordaoEncontrado[]; parcial?: { lidos: number; total: number } } | null> {
   const base = await indiceJuris();
   if (!base) return null;
   const todas = chavesDoTexto(f.dispositivos);
@@ -163,26 +170,35 @@ export async function pesquisarJurisprudencia(f: FiltroPesquisaJuris): Promise<{
   const ateMes = f.ate ? limiteMeses(new Date(`${f.ate.slice(0, 7)}-01T00:00:00Z`), -4).slice(0, 6) : undefined;
   const aceita = (e: EntradaIndice) =>
     (!f.orgao || e.orgao === f.orgao) && (!desdeMes || e.nome.slice(0, 6) >= desdeMes) && (!ateMes || e.nome.slice(0, 6) < ateMes);
-  const refs = candidatosPorDispositivos(indice, chaves, 400, aceita);
-  const arquivos: number[] = [];
-  for (const r of refs) {
-    const a = desempacotar(r)[0];
-    if (!arquivos.includes(a)) arquivos.push(a);
-    if (arquivos.length >= 8) break;
+  const porArquivo = new Map<number, number[]>();
+  for (const r of candidatosPorDispositivos(indice, chaves, Infinity, aceita)) {
+    const [a, i] = desempacotar(r);
+    const l = porArquivo.get(a);
+    if (l) l.push(i);
+    else porArquivo.set(a, [i]);
   }
   const candidatos = [];
-  for (const r of refs) {
-    const [a, i] = desempacotar(r);
-    if (!arquivos.includes(a)) continue;
+  let lidos = 0;
+  for (const [a, regs] of porArquivo) {
+    if (lidos >= MAX_ARQUIVOS || (lidos >= 8 && candidatos.length >= MIN_CANDIDATOS)) break;
+    lidos++;
     const e = indice.entradas[a];
-    const reg = (await registrosDoArquivo(e.orgao, e.nome))[i];
-    if (!reg) continue;
-    if (f.desde && reg[3] && reg[3] < f.desde) continue;
-    if (f.ate && reg[3] && reg[3] > f.ate) continue;
-    candidatos.push({ registro: reg, orgao: e.orgao, pontosChave: reg[5].filter((k) => chaves.includes(k)).length });
+    const registros = await registrosDoArquivo(e.orgao, e.nome);
+    for (const i of regs) {
+      const reg = registros[i];
+      if (!reg) continue;
+      if (f.desde && reg[3] && reg[3] < f.desde) continue;
+      if (f.ate && reg[3] && reg[3] > f.ate) continue;
+      candidatos.push({ registro: reg, orgao: e.orgao, pontosChave: reg[5].filter((k) => chaves.includes(k)).length });
+    }
   }
   const limite = Math.min(Math.max(f.limite ?? 20, 1), 50);
-  return { em: base.em, chaves, acordaos: escolherAcordaos(candidatos, [f.q ?? '', f.dispositivos].join(' '), chaves, limite) };
+  return {
+    em: base.em,
+    chaves,
+    acordaos: escolherAcordaos(candidatos, [f.q ?? '', f.dispositivos].join(' '), chaves, limite),
+    ...(lidos < porArquivo.size ? { parcial: { lidos, total: porArquivo.size } } : {}),
+  };
 }
 
 // --- Atualização ---------------------------------------------------------------------------------
@@ -220,6 +236,19 @@ export async function listarRecursos(): Promise<RecursoPortal[]> {
       out.push({ orgao, nome: m[1], versao: `${r.id}@${r.last_modified ?? r.metadata_modified ?? ''}#${FORMATO_REGISTRO}`, url: r.url });
     }
   }
+  return out;
+}
+
+/** Idade (dias) a partir da qual as bases atualizadas à mão merecem aviso. */
+export const DIAS_AVISO = { sumulas: 90, jurisprudencia: 45 } as const;
+
+/** Avisos sobre as bases do STJ que dependem do administrador (súmulas e jurisprudência). */
+export function avisosDasBases(em: { sumulas: string; jurisprudencia?: string }, agora = Date.now()): string[] {
+  const dias = (iso: string) => Math.floor((agora - Date.parse(iso)) / 86_400_000);
+  const out: string[] = [];
+  if (!em.jurisprudencia) out.push('A base de jurisprudência do STJ ainda não foi carregada.');
+  else if (dias(em.jurisprudencia) > DIAS_AVISO.jurisprudencia) out.push(`A base de jurisprudência do STJ foi atualizada há ${dias(em.jurisprudencia)} dias.`);
+  if (dias(em.sumulas) > DIAS_AVISO.sumulas) out.push(`A base de súmulas do STJ é de ${dias(em.sumulas)} dias atrás.`);
   return out;
 }
 

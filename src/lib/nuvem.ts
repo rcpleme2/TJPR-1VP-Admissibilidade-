@@ -149,12 +149,13 @@ export const nuvem = {
   sumulasStj: (em: string) => req<{ em: string; sumulas?: SumulaStj[] }>('GET', `/api/sumulas-stj?em=${encodeURIComponent(em)}`),
 
   jurisprudenciaStj: (p: { dispositivos: string; q?: string; orgao?: string; desde?: string; ate?: string }) =>
-    req<{ em: string; chaves: string[]; acordaos: AcordaoEncontrado[] }>(
+    req<{ em: string; chaves: string[]; acordaos: AcordaoEncontrado[]; parcial?: { lidos: number; total: number } }>(
       'GET',
       `/api/jurisprudencia-stj?${new URLSearchParams(Object.entries(p).filter(([, v]) => v) as Array<[string, string]>)}`,
     ),
 
   basesStj: {
+    avisos: () => req<{ avisos: string[] }>('GET', '/api/bases-stj/avisos').then((r) => r.avisos),
     situacao: () => req<SituacaoBasesStj>('GET', '/api/admin/bases-stj'),
     atualizarSumulas: () => req<{ resultado: ResultadoSumulas; sumulas: SituacaoBasesStj['sumulas'] }>('POST', '/api/admin/sumulas-stj'),
     atualizarJurisprudencia: () =>

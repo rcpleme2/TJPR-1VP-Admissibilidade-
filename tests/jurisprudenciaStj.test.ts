@@ -8,9 +8,10 @@ import {
   montarIndice,
   candidatosPorDispositivos,
   registroDoEspelho,
+  ressalvaDaEmenta,
   rotuloChave,
 } from '../shared/jurisprudenciaStj';
-import { atualizarJurisprudencia, buscarJurisprudencia, configurarJurisprudenciaStj, pesquisarJurisprudencia, situacaoJurisprudencia } from '../server/jurisprudenciaStj';
+import { atualizarJurisprudencia, avisosDasBases, buscarJurisprudencia, configurarJurisprudenciaStj, pesquisarJurisprudencia, situacaoJurisprudencia } from '../server/jurisprudenciaStj';
 import { citacaoAcordao, ementaComReferencia, linkInteiroTeor, nomeProprio } from '../shared/jurisprudenciaStj';
 import { jurisprudenciaDasQuestoes, textoJurisprudencia } from '../server/assistente';
 import { criarStoreMemoria } from '../server/store/memory';
@@ -64,6 +65,32 @@ describe('registro, índice e escolha', () => {
     // a ementa é guardada inteira (para copiar)
     const longa = registroDoEspelho(espelho('3', '9', `${EMENTA_DANO} ${'x '.repeat(1500)}`))!;
     expect(longa[4].length).toBeGreaterThan(3000);
+  });
+
+  it('aponta acórdão que pode não ter decidido o mérito, sem descartá-lo', () => {
+    expect(ressalvaDaEmenta('Reexame de provas. Incidência da Súmula 7/STJ. Agravo interno desprovido.')).toMatch(/a Súmula 7:/);
+    expect(ressalvaDaEmenta('AUSÊNCIA DE PREQUESTIONAMENTO. SÚMULAS N. 282 E 356 DO STF.')).toMatch(/as Súmulas 282, 356:/);
+    expect(ressalvaDaEmenta('Agravo interno não conhecido.')).toMatch(/não conhecido/);
+    expect(ressalvaDaEmenta('Questão de direito. Afastada a Súmula 7/STJ. Recurso provido.')).toBe('');
+    expect(ressalvaDaEmenta('Consonância com a jurisprudência. Súmula 83/STJ. Dano moral presumido.')).toBe('');
+    const reg = (id: string, em: string) => registroDoEspelho(espelho(id, id, em))!;
+    const c = [reg('1', `${EMENTA_DANO} Súmula 7/STJ.`), reg('2', `RECURSO. ${EMENTA_DANO}`)].map((registro) => ({ registro, orgao: 'terceira-turma', pontosChave: 1 }));
+    const a = escolherAcordaos(c, 'dano moral', ['CC:186']);
+    expect(a.map((x) => Boolean(x.ressalva))).toEqual([false, true]);
+    expect(textoJurisprudencia({ '1': a }, '2026-12-01')).toContain('Atenção: Aplicou a Súmula 7');
+  });
+
+  it('o índice não corta os acórdãos mais antigos de um dispositivo muito citado', () => {
+    const arq = (nome: string, orgao: string, n: number) => ({ orgao, nome, registros: Array.from({ length: n }, (_, i) => registroDoEspelho(espelho(`${nome}${i}`, `${i + 1}`, EMENTA_DANO))!) });
+    const ind = montarIndice([arq('20261130', 'terceira-turma', 500), arq('20260131', 'quarta-turma', 3)].map((a) => entradaDoArquivo(a, 'v')));
+    expect(candidatosPorDispositivos(ind, ['CC:186'], 400, (e) => e.orgao === 'quarta-turma')).toHaveLength(3);
+  });
+
+  it('avisa quando as bases atualizadas à mão ficam antigas', () => {
+    const agora = Date.parse('2026-12-22T00:00:00Z');
+    expect(avisosDasBases({ sumulas: '2026-12-01', jurisprudencia: '2026-12-20T00:00:00Z' }, agora)).toEqual([]);
+    expect(avisosDasBases({ sumulas: '2026-06-01', jurisprudencia: '2026-10-01T00:00:00Z' }, agora)).toHaveLength(2);
+    expect(avisosDasBases({ sumulas: '2026-12-01' }, agora)[0]).toMatch(/ainda não foi carregada/);
   });
 
   it('acha pelos dispositivos e ordena pela semelhança com a questão', () => {
