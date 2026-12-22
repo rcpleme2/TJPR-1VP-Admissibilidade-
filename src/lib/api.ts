@@ -128,7 +128,7 @@ const cabecalhos = (chaves: Record<string, string | undefined> = {}) => ({
 /** POST com resposta NDJSON: repassa as etapas e devolve a mensagem final ("result"). */
 async function fluxo(url: string, corpo: unknown, chaves: Record<string, string | undefined>, signal: AbortSignal | undefined, onStage: (m: string) => void, onLote?: (id: string) => void): Promise<any> {
   const res = await fetch(url, { method: 'POST', headers: cabecalhos(chaves), body: JSON.stringify(corpo), signal });
-  if (!res.ok || !res.body) throw new Error(await erroDaResposta(res));
+  if (!res.ok || !res.body) throw Object.assign(new Error(await erroDaResposta(res)), { status: res.status });
   const leitor = res.body.getReader();
   const dec = new TextDecoder();
   let buffer = '';

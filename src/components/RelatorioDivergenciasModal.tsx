@@ -7,6 +7,8 @@ import { Botao, campoSelect, dataHora, Modal, Nota } from './ui';
 interface Props {
   onClose: () => void;
   onAbrirCaso: (id: string) => void;
+  /** Medir o acerto da IA com casos já conferidos. */
+  onAvaliar: () => void;
 }
 
 const PERIODOS: Array<[number, string]> = [
@@ -89,7 +91,7 @@ const Linha: React.FC<{ l: LinhaDivergencia; onAbrirCaso: (id: string) => void }
 };
 
 /** Relatório de divergências: o que a equipe mais corrige nas sugestões da IA, para revisar os prompts. */
-export const RelatorioDivergenciasModal: React.FC<Props> = ({ onClose, onAbrirCaso }) => {
+export const RelatorioDivergenciasModal: React.FC<Props> = ({ onClose, onAbrirCaso, onAvaliar }) => {
   const [dias, setDias] = useState(90);
   const [situacao, setSituacao] = useState<'todas' | 'revisados'>('todas');
   const [dados, setDados] = useState<{ relatorio: RelatorioDivergencias; geradoEm: string; limitadoA?: number; noPeriodo?: number } | null>(null);
@@ -129,6 +131,9 @@ export const RelatorioDivergenciasModal: React.FC<Props> = ({ onClose, onAbrirCa
       rodape={
         <div className="flex w-full flex-wrap items-center justify-between gap-3">
           <span className="text-[12px] text-tinta-3">{dados ? `Gerado em ${dataHora(dados.geradoEm)}` : ''}</span>
+          <Botao tamanho="sm" variante="discreto" className="ml-auto" onClick={onAvaliar}>
+            Medir o acerto da IA
+          </Botao>
           <Botao tamanho="sm" onClick={copiar} disabled={!r?.registros}>
             {copiado ? <Check className="size-3.5" /> : <Copy className="size-3.5" />} {copiado ? 'Copiado' : 'Copiar relatório'}
           </Botao>

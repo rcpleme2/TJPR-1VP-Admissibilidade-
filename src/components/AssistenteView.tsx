@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Check, CheckCircle2, ChevronRight, Copy, FileDown, Loader2, Plus, RotateCcw, ShieldAlert, ShieldCheck } from 'lucide-react';
 import {
   chavesConferencia,
@@ -25,6 +25,7 @@ import {
   type Requisitos,
   type ResultadoAssistente,
 } from '../../shared/assistente';
+import { impedimentoGabarito } from '../../shared/avaliacao';
 import { nuvem } from '../lib/nuvem';
 import { linkInteiroTeor, rotuloChave as rotuloDispositivo } from '../../shared/jurisprudenciaStj';
 import { Botao, campo, campoArea, campoSelect, Folha, Marca, Nota, TituloSecao, type Tom } from './ui';
@@ -48,6 +49,8 @@ interface Props {
   semArquivos: boolean;
   onWord: (texto: string) => void;
   onNovoExame: () => void;
+  /** Guarda o exame conferido como caso de avaliação (arquivo no computador); sem as peças na tela, pede os arquivos. */
+  onCasoAvaliacao?: (arquivos: File[] | null) => Promise<void>;
 }
 
 const TOM_DESFECHO: Record<string, Tom> = {
@@ -222,6 +225,49 @@ const Conferido: React.FC<{
   </label>
 );
 
+/** Guarda o exame conferido, com as peças, num arquivo no computador da pessoa: serve para medir o acerto da IA depois. */
+const GuardarCaso: React.FC<{ impedimento: string | null; semArquivos: boolean; documentos: string[]; onGuardar: (arquivos: File[] | null) => Promise<void> }> = ({
+  impedimento,
+  semArquivos,
+  documentos,
+  onGuardar,
+}) => {
+  const [msg, setMsg] = useState('');
+  const entrada = useRef<HTMLInputElement>(null);
+  if (impedimento) return null;
+  const guardar = (arquivos: File[] | null) => {
+    setMsg('Preparando…');
+    onGuardar(arquivos).then(
+      () => setMsg('Arquivo baixado. Guarde-o em local seguro: contém as peças do processo.'),
+      (e: Error) => setMsg(e.message),
+    );
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border border-linha bg-folha px-5 py-3 text-[13px] text-tinta-2">
+      <span>
+        Este exame está conferido e pode servir de gabarito para medir o acerto da IA.
+        {semArquivos && ` Será preciso escolher de novo as peças: ${documentos.join('; ')}.`}
+      </span>
+      <Botao tamanho="sm" variante="discreto" onClick={() => (semArquivos ? entrada.current?.click() : guardar(null))}>
+        <FileDown className="size-3.5" /> Guardar como caso de avaliação
+      </Botao>
+      <input
+        ref={entrada}
+        type="file"
+        multiple
+        accept=".pdf,.txt"
+        hidden
+        onChange={(e) => {
+          const l = [...(e.target.files ?? [])];
+          e.target.value = '';
+          if (l.length) guardar(l);
+        }}
+      />
+      {msg && <span role="status">{msg}</span>}
+    </div>
+  );
+};
+
 /** Passos do exame, no topo. */
 const Passos: React.FC<{ r: ResultadoAssistente }> = ({ r }) => {
   const passo = passoAtual(r);
@@ -391,6 +437,7 @@ export const AssistenteView: React.FC<Props> = ({
   semArquivos,
   onWord,
   onNovoExame,
+  onCasoAvaliacao,
 }) => {
   const passo = passoAtual(r);
   const [copiado, setCopiado] = useState(false);
@@ -935,6 +982,8 @@ export const AssistenteView: React.FC<Props> = ({
           )}
         </Folha>
       )}
+
+      {onCasoAvaliacao && (passo === 'conferencia' || passo === 'minuta') && <GuardarCaso impedimento={impedimentoGabarito(r)} semArquivos={semArquivos} documentos={r.documentos.map((d) => d.nome)} onGuardar={onCasoAvaliacao} />}
 
       {r.log.length > 0 && (
         <details className="border border-linha bg-folha px-5 py-3 text-[13px]">

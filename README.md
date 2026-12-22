@@ -19,6 +19,10 @@ A IA lê as peças e **sugere**; a pessoa só **valida**. O código decide a pre
 
 **Relatório de divergências** (link em "Registros da equipe"; `GET /api/relatorios/divergencias?dias=90&situacao=todas|revisados`): compara, nos registros do assistente, o que a IA sugeriu com o valor final conferido ou corrigido pela equipe. Mostra, por conclusão, quantas foram corrigidas entre as examinadas, as trocas mais comuns, exemplos com a justificativa da IA e pontos de atenção para os prompts (20% ou mais de correção, com ao menos 3 conferências). Só conta o que foi conferido ou corrigido; nada é alterado automaticamente (`shared/divergencias.ts`).
 
+**Medir o acerto da IA** (botão no relatório de divergências): refaz exames já conferidos com o motor e os prompts atuais e compara com o gabarito (`shared/avaliacao.ts`). Cada caso é um arquivo JSON no computador da pessoa, com as peças e as conclusões conferidas, criado por "Guardar como caso de avaliação" no fim do exame; nada disso é gravado no servidor.
+
+**Registro restrito** (botão Acesso, no registro): só o autor, os administradores e as pessoas autorizadas o veem e abrem; a decisão não entra no banco de decisões. As aberturas de todo registro ficam em `casos/{id}/acessos`. Outro recurso do mesmo processo é gravado em registro próprio (2º recurso, 3º recurso…).
+
 **Banco de decisões** (menu "Decisões"; `GET /api/decisoes`, `GET /api/decisoes/indice`, `PUT`/`DELETE /api/decisoes/:id`): ao marcar um registro do assistente como "Concluído", a pessoa escolhe numa caixa de seleção se a decisão entra no banco (ou, se já estiver, se é atualizada; `incluirNoBanco: true` no `PUT /api/casos/:id`). A decisão entra sem o nome das partes (substituídos por [RECORRENTE] e [RECORRIDO]). Os artigos de cada questão são interpretados em lei, artigo, parágrafo, inciso e alínea (`shared/dispositivos.ts`), o que permite pesquisar, por exemplo, "art. 489, § 1º, IV, do CPC" ou só "art. 489" (encontra todos os parágrafos e incisos). Há também filtros por súmula, tema, desfecho, órgão, período e palavras, e um índice por lei e artigo, súmula, tema e desfecho. Quem aprovou edita a própria decisão; o administrador edita todas e é o único que remove. Registros antigos (formatos 1 e 2) não entram. Concluir de novo um registro reaberto gera a decisão outra vez a partir dele.
 
 **Trilha de alterações**: cada gravação de um registro do assistente guarda no histórico, campo a campo, o valor anterior e o novo, com quem alterou e quando (`shared/trilha.ts`), além da situação (em análise, revisado, concluído).
@@ -174,7 +178,8 @@ Em **Configurações → Chave geral** (só administradores), o administrador:
 - cadastra uma chave de API por fornecedor, usada por quem marcar "Usar a chave geral do sistema" (marcado por padrão para quem ainda não salvou preferências). A chave é enviada
   uma única vez, guardada **cifrada (AES-256-GCM)** no Firestore (`sistema/chave-geral`) e nunca volta ao navegador
   nem entra em log (o painel mostra só os 4 últimos caracteres). A chave mestra vem de `CHAVE_MESTRA` (segredo
-  `chave-mestra` no Secret Manager, criado pelo script de deploy) ou, sem ela, é derivada de `SESSION_SECRET`;
+  `chave-mestra` no Secret Manager, criado pelo script de deploy) ou, sem ela, é derivada de `SESSION_SECRET` (criada depois, as chaves passam sozinhas para ela;
+  para trocá-la, informe a antiga em `CHAVE_MESTRA_ANTERIOR`);
   trocá-la invalida as chaves cifradas (o painel avisa e pede novo cadastro). As chaves do ambiente
   (`GEMINI_API_KEY` etc.) continuam valendo como chave geral quando não há chave no painel;
 - habilita ou desabilita o uso da chave geral para todos;

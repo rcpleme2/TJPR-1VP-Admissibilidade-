@@ -57,6 +57,7 @@ const RelatorioDivergenciasModal = lazy(() => import('./components/RelatorioDive
 const BancoDecisoesView = lazy(() => import('./components/BancoDecisoesView').then((m) => ({ default: m.BancoDecisoesView })));
 const DuplicadoModal = lazy(() => import('./components/DuplicadoModal').then((m) => ({ default: m.DuplicadoModal })));
 const AcessoModal = lazy(() => import('./components/AcessoModal').then((m) => ({ default: m.AcessoModal })));
+const AvaliacaoModal = lazy(() => import('./components/AvaliacaoModal').then((m) => ({ default: m.AvaliacaoModal })));
 const HistoricoModal = lazy(() => import('./components/HistoricoModal').then((m) => ({ default: m.HistoricoModal })));
 
 /** Enquanto uma tela carregada sob demanda chega. */
@@ -97,6 +98,7 @@ export default function App() {
   const [prompts, setPrompts] = useState(lerPrompts);
   const [promptsAberto, setPromptsAberto] = useState(false);
   const [relatorioAberto, setRelatorioAberto] = useState(false);
+  const [avaliacaoAberta, setAvaliacaoAberta] = useState(false);
   const [reqEstado, setReqEstado] = useState<{ andamento?: string; erro?: string }>({});
   const reqAbortRef = useRef<AbortController | null>(null);
   /** Verificação do pedido 3 (motor do verificador). */
@@ -403,11 +405,29 @@ export default function App() {
     return () => clearTimeout(t);
   }, [texto, reverificar]);
 
+  /** Os arquivos na tela são as peças deste exame? */
+  const pecasDoExame = (r: ResultadoAssistente) => {
+    const nomes = new Set(files.map((f) => f.name.slice(0, 300)));
+    return files.length > 0 && r.documentos.length === files.length && r.documentos.every((d) => nomes.has(d.nome));
+  };
+
+  const guardarCasoAvaliacao = async (escolhidos: File[] | null) => {
+    if (!assist) return;
+    let pecas = files;
+    if (escolhidos) {
+      const porNome = new Map(escolhidos.map((f) => [f.name.slice(0, 300), f]));
+      const faltam = assist.documentos.filter((d) => !porNome.has(d.nome));
+      if (faltam.length) throw new Error(`Faltam peças deste exame (o nome do arquivo deve ser o mesmo): ${faltam.map((d) => d.nome).join('; ')}.`);
+      const { lerPeca } = await import('./lib/avaliacao');
+      pecas = await Promise.all(assist.documentos.map((d) => lerPeca(porNome.get(d.nome)!, d.tipo as UploadedFileItem['role'])));
+    } else if (!pecasDoExame(assist)) throw new Error('Os arquivos na tela não são as peças deste exame. Abra o registro de novo pela lista e escolha as peças.');
+    const { baixarCaso } = await import('./lib/avaliacao');
+    await baixarCaso(assist, pecas);
+  };
+
   // Trechos citados pela IA: confere no navegador se aparecem no texto das peças (só quando todas têm texto e são deste exame).
   useEffect(() => {
-    if (!assist || !files.length || files.some((f) => f.extraindo || !f.textPreview?.trim())) return;
-    const nomes = new Set(files.map((f) => f.name.slice(0, 300)));
-    if (assist.documentos.length !== files.length || assist.documentos.some((d) => !nomes.has(d.nome))) return;
+    if (!assist || !pecasDoExame(assist) || files.some((f) => f.extraindo || !f.textPreview?.trim())) return;
     const faltam = trechosNaoAchados(assist, files.map((f) => f.textPreview!));
     if (JSON.stringify(faltam) === JSON.stringify(assist.trechosNaoAchados)) return;
     setAnalysisResult((prev) => (prev && ehAssistente(prev) && prev.ia === assist.ia ? { ...prev, trechosNaoAchados: faltam } : prev));
@@ -1124,6 +1144,7 @@ export default function App() {
                 semArquivos={!files.length && !reqEstado.andamento && !verEstado.andamento}
                 onWord={(t) => baixarTextoWord(t, numeroDe(assist))}
                 onNovoExame={handleReset}
+                onCasoAvaliacao={assist.meta?.provedor === 'exemplo' ? undefined : guardarCasoAvaliacao}
               />
             ) : agente ? (
               <ResultadoAgenteView
@@ -1239,10 +1260,26 @@ export default function App() {
       {relatorioAberto && (
         <RelatorioDivergenciasModal
           onClose={() => setRelatorioAberto(false)}
+          onAvaliar={() => {
+            setRelatorioAberto(false);
+            setAvaliacaoAberta(true);
+          }}
           onAbrirCaso={(id) => {
             setRelatorioAberto(false);
             abrirCasoDaLista(id);
           }}
+        />
+      )}
+      {avaliacaoAberta && (
+        <AvaliacaoModal
+          onClose={() => {
+            setAvaliacaoAberta(false);
+            setUsoVersao((v) => v + 1);
+          }}
+          impedimento={analistaCopilot ? 'Escolha Claude, Gemini ou GPT como motor do analista nas configurações.' : semChaveAnalista ? `Configure a chave de API do ${nomeMotor(provider).nome}.` : ''}
+          descricao={`${nomeMotor(provider).nome}, ${Object.keys(prompts).length ? 'prompts editados' : 'prompts padrão'}`}
+          modeloEstimativa={modeloDe(provider)}
+          parametros={{ provider, model: nivelDe(provider), modelos: modelosEtapas(), apiKey: chaveDe(provider), prompts, lote: config.loteClaude }}
         />
       )}
       {promptsAberto && (
