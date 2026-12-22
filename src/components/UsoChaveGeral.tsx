@@ -58,6 +58,7 @@ export const UsoChaveGeral: React.FC<{ atualizar?: number }> = ({ atualizar }) =
         <Loader2 className="size-3.5 animate-spin" /> Consultando o consumo…
       </p>
     );
+  if (s.consumoIlegivel) return <p className="text-[13px] text-obice">O consumo deste mês não pôde ser lido; a chave geral está parada até o administrador resolver.</p>;
   return (
     <div className="space-y-2.5 rounded-md border border-linha bg-sup2 px-3 py-2.5">
       <p className="text-[13px] font-medium text-tinta-2">Consumo da chave geral em {nomeMes(s.mes)}</p>

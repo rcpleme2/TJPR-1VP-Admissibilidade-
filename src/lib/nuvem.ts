@@ -28,6 +28,7 @@ export interface SituacaoChaveGeral {
   reservadoGeralUsd: number;
   restanteGeralUsd: number | null;
   restanteMeuUsd: number | null;
+  consumoIlegivel?: boolean;
 }
 
 export interface ChaveGeralAdmin {
@@ -36,6 +37,8 @@ export interface ChaveGeralAdmin {
   limiteIndividualUsd: number | null;
   niveisPermitidos: Array<'basico' | 'intermediario' | 'complexo'>;
   reservaUsd: number;
+  mestraPropria: boolean;
+  consumoIlegivel?: boolean;
   atualizadoEm?: string;
   atualizadoPor?: string;
   chaves: Record<'gemini' | 'claude' | 'gpt', { origem: 'painel' | 'ambiente'; final: string; em?: string; por?: string; valida: boolean } | null>;
@@ -47,6 +50,7 @@ export type AlteracaoChaveGeral = Partial<{
   limiteGeralUsd: number | null;
   limiteIndividualUsd: number | null;
   niveisPermitidos: Array<'basico' | 'intermediario' | 'complexo'>;
+  zerarConsumoIlegivel: boolean;
   /** Texto = cadastrar ou trocar; null = remover. */
   chaves: Partial<Record<'gemini' | 'claude' | 'gpt', string | null>>;
 }>;

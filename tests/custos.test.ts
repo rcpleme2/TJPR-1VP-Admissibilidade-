@@ -3,9 +3,12 @@ import { custoUsd, estimarCusto, precoDe, USO_ZERO } from '../shared/custos';
 
 describe('custo das análises', () => {
   it('calcula pelo uso informado pela API, com cache e buscas', () => {
-    // Opus 5.5: US$ 4 entrada, 20 saída; cache lido a 0,1×; 2 buscas a US$ 0,01
+    // Opus 5.5: US$ 4 entrada, 20 saída; cache lido a 0,05×; 2 buscas a US$ 0,01
     const u = { ...USO_ZERO, entrada: 100_000, saida: 10_000, cacheLido: 200_000, buscas: 2 };
-    expect(custoUsd('claude-opus-5-5', u)).toBeCloseTo(0.4 + 0.2 + 0.08 + 0.02, 5);
+    expect(custoUsd('claude-opus-5-5', u)).toBeCloseTo(0.4 + 0.2 + 0.04 + 0.02, 5);
+    expect(custoUsd('claude-opus-5-6', u)).toBe(custoUsd('claude-opus-5-5', u));
+    expect(custoUsd('claude-sonnet-5-6', u)).toBeCloseTo(0.2 + 0.1 + 0.02 + 0.02, 5);
+    expect(custoUsd('claude-opus-5', u)).toBeCloseTo(0.5 + 0.25 + 0.1 + 0.02, 5);
     expect(custoUsd('gpt-5.5', u)).toBeNull(); // sem preço cadastrado
   });
 

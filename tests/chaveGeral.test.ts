@@ -22,6 +22,55 @@ describe('chave geral: cifragem e níveis', () => {
   });
 });
 
+describe('chave geral: troca da mestra e registros ilegíveis', () => {
+  const A = 'a'.repeat(40);
+  const B = 'b'.repeat(40);
+  it('criar a CHAVE_MESTRA ou trocá-la (com a anterior informada) não perde as chaves', async () => {
+    const { criarChaveGeral } = await import('../server/chaveGeral');
+    const { criarStoreMemoria } = await import('../server/store/memory');
+    const store = criarStoreMemoria();
+    try {
+      vi.stubEnv('CHAVE_MESTRA', '');
+      vi.stubEnv('SESSION_SECRET', A);
+      await criarChaveGeral(store).alterar({ chaves: { claude: 'sk-chave-do-tribunal' } }, 'Adm');
+      // cria a mestra própria: a chave abre com a antiga e é cifrada de novo
+      vi.stubEnv('CHAVE_MESTRA', B);
+      expect(await criarChaveGeral(store).chave('claude')).toBe('sk-chave-do-tribunal');
+      // agora o segredo de sessão pode mudar
+      vi.stubEnv('SESSION_SECRET', 'c'.repeat(40));
+      expect(await criarChaveGeral(store).chave('claude')).toBe('sk-chave-do-tribunal');
+      // troca da mestra, com e sem a anterior
+      vi.stubEnv('CHAVE_MESTRA', 'd'.repeat(40));
+      expect(await criarChaveGeral(store).chave('claude')).toBeUndefined();
+      vi.stubEnv('CHAVE_MESTRA_ANTERIOR', B);
+      expect(await criarChaveGeral(store).chave('claude')).toBe('sk-chave-do-tribunal');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('consumo ou limites ilegíveis param a chave geral, em vez de valer como zero', async () => {
+    const { criarChaveGeral, mesAtual } = await import('../server/chaveGeral');
+    const { criarStoreMemoria } = await import('../server/store/memory');
+    const store = criarStoreMemoria();
+    const cg = criarChaveGeral(store);
+    await cg.alterar({ limiteGeralUsd: 10 }, 'Adm');
+    const doc = `uso-chave-geral-${mesAtual()}`;
+    await store.sistema.alterar(doc, () => ({ valor: { total: 'x' }, resultado: undefined }));
+    const r = await cg.reservar('u1');
+    expect(r.ok).toBe(false);
+    expect((await cg.situacao('u1')).consumoIlegivel).toBe(true);
+    await cg.liquidar({ id: 'z', mes: mesAtual(), usuario: 'u1' }, 1);
+    expect(await store.sistema.ler(doc)).toEqual({ total: 'x' }); // não sobrescreve o que não entendeu
+    await cg.alterar({ zerarConsumoIlegivel: true }, 'Adm');
+    expect((await cg.reservar('u1')).ok).toBe(true);
+    // limite corrompido: desligada, sem perder o resto
+    await store.sistema.alterar('chave-geral', (v) => ({ valor: { ...(v as object), limiteGeralUsd: 'dez' }, resultado: undefined }));
+    const cfg = await criarChaveGeral(store).config();
+    expect(cfg).toMatchObject({ habilitada: false, limiteGeralUsd: null, atualizadoPor: 'Adm' });
+  });
+});
+
 describe('chave geral: API', () => {
   let base = '';
   let admin = '';

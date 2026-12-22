@@ -2,21 +2,23 @@
  * Custo das análises: tabela de preços (US$ por milhão de tokens), estimativa antes de analisar e custo efetivo a partir
  * do uso que a API devolve em cada resposta (tokens de entrada e saída, cache e pesquisas). A API de mensagens informa o
  * uso, não o valor em dólares: o valor é calculado com esta tabela. Confira os preços vigentes na página de cada
- * fornecedor; os do Claude são os de 03/11/2026, os do Gemini vêm de pesquisa em 17/11/2026, e os do GPT não estão
+ * fornecedor; os do Claude foram conferidos em 22/12/2026 (platform.claude.com, Pricing), os do Gemini vêm de pesquisa em 17/11/2026, e os do GPT não estão
  * cadastrados (o custo aparece só em tokens).
  */
 
 export interface Preco {
   entrada: number;
   saida: number;
+  /** Leitura de cache, em fração do preço de entrada (padrão 0,1). */
+  fatorCacheLeitura?: number;
   /** Faixa de preço para prompts longos (ex.: Haiku 5.5 acima de 100 mil tokens). */
   acimaDe?: { tokens: number; entrada: number; saida: number };
 }
 
 const PRECOS: Array<[RegExp, Preco]> = [
   [/^claude-haiku-5-5/, { entrada: 0.1, saida: 0.5, acimaDe: { tokens: 100_000, entrada: 0.5, saida: 2.5 } }],
-  [/^claude-sonnet-5-5/, { entrada: 2, saida: 10 }],
-  [/^claude-opus-5-5/, { entrada: 4, saida: 20 }],
+  [/^claude-sonnet-5-[56]\b/, { entrada: 2, saida: 10, fatorCacheLeitura: 0.05 }],
+  [/^claude-opus-5-[56]\b/, { entrada: 4, saida: 20, fatorCacheLeitura: 0.05 }],
   [/^claude-sonnet-5\b/, { entrada: 2, saida: 10 }],
   [/^claude-opus-5\b/, { entrada: 5, saida: 25 }],
   [/^claude-haiku-4-5/, { entrada: 1, saida: 5 }],
@@ -27,7 +29,7 @@ const PRECOS: Array<[RegExp, Preco]> = [
 
 /** Uma busca na web (web_search da Anthropic). Ajuste se o preço mudar. */
 export const PRECO_BUSCA_USD = 0.01;
-/** Leitura de cache: 0,1 × entrada; gravação de cache (5 min): 1,25 × entrada. */
+/** Leitura de cache: 0,1 × entrada, salvo indicação na tabela; gravação de cache (5 min): 1,25 × entrada. */
 const FATOR_CACHE_LEITURA = 0.1;
 const FATOR_CACHE_GRAVACAO = 1.25;
 
@@ -67,7 +69,7 @@ export function custoUsd(modelo: string, u: Uso, maiorPrompt = 0, lote = false):
   const tokens =
     (u.entrada * faixa.entrada) / m +
     (u.cacheGravado * faixa.entrada * FATOR_CACHE_GRAVACAO) / m +
-    (u.cacheLido * faixa.entrada * FATOR_CACHE_LEITURA) / m +
+    (u.cacheLido * faixa.entrada * (p.fatorCacheLeitura ?? FATOR_CACHE_LEITURA)) / m +
     (u.saida * faixa.saida) / m;
   return tokens * (lote ? FATOR_LOTE : 1) + u.buscas * PRECO_BUSCA_USD;
 }

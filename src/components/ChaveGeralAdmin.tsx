@@ -76,6 +76,12 @@ export const ChaveGeralAdmin: React.FC<{ onAlterado: () => void }> = ({ onAltera
           </span>
         </label>
 
+        {!d.mestraPropria && Object.values(d.chaves).some((c) => c?.origem === 'painel') && (
+          <Nota tom="atencao">
+            O servidor não tem a variável CHAVE_MESTRA: as chaves abaixo estão cifradas com o SESSION_SECRET, e trocá-lo as inutiliza. Crie a CHAVE_MESTRA (32 ou mais caracteres) no Cloud Run, sem mudar o SESSION_SECRET: as chaves
+            passam para ela sozinhas.
+          </Nota>
+        )}
         <div className="space-y-2">
           {MOTORES.map((m) => {
             const c = d.chaves[m.id];
@@ -185,6 +191,16 @@ export const ChaveGeralAdmin: React.FC<{ onAlterado: () => void }> = ({ onAltera
 
       <section className="space-y-3 border-t border-linha pt-4">
         <h3 className="text-sm font-semibold text-tinta">Consumo em {nomeMes(d.uso.mes)}</h3>
+        {d.consumoIlegivel && (
+          <Nota tom="obice">
+            <p>O registro de consumo deste mês não pôde ser lido. A chave geral está parada, para não passar dos limites sem controle. Confira o gasto no console do fornecedor antes de recomeçar a contagem.</p>
+            <div className="mt-2">
+              <Botao tamanho="sm" disabled={salvando} onClick={() => window.confirm('Zerar a contagem deste mês e liberar a chave geral?') && enviar({ zerarConsumoIlegivel: true }, 'Contagem do mês recomeçada.')}>
+                Zerar a contagem do mês
+              </Botao>
+            </div>
+          </Nota>
+        )}
         <Medidor
           rotulo="Todos os usuários"
           usado={d.uso.totalUsd}

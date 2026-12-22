@@ -3,7 +3,8 @@
  *
  * Segurança:
  *  - a chave chega ao servidor uma única vez (HTTPS, rota só de administrador) e é guardada cifrada (AES-256-GCM),
- *    com a chave mestra CHAVE_MESTRA (Secret Manager; sem ela, derivada de SESSION_SECRET);
+ *    com a chave mestra CHAVE_MESTRA (Secret Manager; sem ela, derivada de SESSION_SECRET). Para trocar a mestra sem
+ *    perder as chaves, informe a antiga em CHAVE_MESTRA_ANTERIOR: ao serem lidas, elas são cifradas de novo com a atual;
  *  - nunca volta ao navegador nem vai para os logs: o painel mostra só os 4 últimos caracteres;
  *  - as chaves do ambiente (GEMINI_API_KEY etc.) continuam valendo como chave geral quando não há chave no painel.
  *
@@ -31,28 +32,32 @@ const CACHE_MS = 15_000;
 // --- cifragem ----------------------------------------------------------------------------------------------------
 
 let mestraEfemera: string | undefined;
-function chaveMestra(): Buffer {
-  const m = process.env.CHAVE_MESTRA;
-  const s = process.env.SESSION_SECRET;
-  const base = m && m.length >= 32 ? m : s && s.length >= 32 ? s : undefined;
-  if (!base && IS_PROD) throw new Error('CHAVE_MESTRA (ou SESSION_SECRET), com ao menos 32 caracteres, é obrigatória em produção.');
-  return Buffer.from(crypto.hkdfSync('sha256', base ?? (mestraEfemera ??= crypto.randomBytes(32).toString('hex')), 'admissibilidade-1vp', 'chave-geral-v1', 32));
+const longa = (v: string | undefined) => (v && v.length >= 32 ? v : undefined);
+/** Há chave mestra própria? Sem ela, trocar o SESSION_SECRET inutiliza as chaves gerais. */
+export const temMestraPropria = () => Boolean(longa(process.env.CHAVE_MESTRA));
+const derivar = (base: string) => Buffer.from(crypto.hkdfSync('sha256', base, 'admissibilidade-1vp', 'chave-geral-v1', 32));
+/** A mestra atual (que cifra) e, depois dela, as que ainda servem para abrir chaves antigas. */
+function mestras(): Buffer[] {
+  const atual = longa(process.env.CHAVE_MESTRA) ?? longa(process.env.SESSION_SECRET);
+  if (!atual && IS_PROD) throw new Error('CHAVE_MESTRA (ou SESSION_SECRET), com ao menos 32 caracteres, é obrigatória em produção.');
+  const antigas = [longa(process.env.CHAVE_MESTRA_ANTERIOR), longa(process.env.SESSION_SECRET)];
+  return [...new Set([atual ?? (mestraEfemera ??= crypto.randomBytes(32).toString('hex')), ...antigas])].filter((x): x is string => Boolean(x)).map(derivar);
 }
 
 /** Cifra a chave de API; o fornecedor entra como dado autenticado (a cifra de uma não serve para outro). */
 export function cifrar(texto: string, provedor: Provedor): string {
   const iv = crypto.randomBytes(12);
-  const c = crypto.createCipheriv('aes-256-gcm', chaveMestra(), iv);
+  const c = crypto.createCipheriv('aes-256-gcm', mestras()[0], iv);
   c.setAAD(Buffer.from(provedor));
   const ct = Buffer.concat([c.update(texto, 'utf8'), c.final()]);
   return ['v1', iv.toString('base64url'), c.getAuthTag().toString('base64url'), ct.toString('base64url')].join('.');
 }
 
-export function decifrar(cifra: string, provedor: Provedor): string | null {
+function abrir(cifra: string, provedor: Provedor, mestra: Buffer): string | null {
   try {
     const [v, iv, tag, ct] = cifra.split('.');
     if (v !== 'v1' || !iv || !tag || !ct) return null;
-    const d = crypto.createDecipheriv('aes-256-gcm', chaveMestra(), Buffer.from(iv, 'base64url'));
+    const d = crypto.createDecipheriv('aes-256-gcm', mestra, Buffer.from(iv, 'base64url'));
     d.setAAD(Buffer.from(provedor));
     d.setAuthTag(Buffer.from(tag, 'base64url'));
     return Buffer.concat([d.update(Buffer.from(ct, 'base64url')), d.final()]).toString('utf8');
@@ -60,6 +65,17 @@ export function decifrar(cifra: string, provedor: Provedor): string | null {
     return null;
   }
 }
+
+/** A chave em claro e se foi preciso usar uma mestra antiga (a cifra deve ser refeita). */
+function decifrarComOrigem(cifra: string, provedor: Provedor): { texto: string; antiga: boolean } | null {
+  const todas = mestras();
+  for (let i = 0; i < todas.length; i++) {
+    const texto = abrir(cifra, provedor, todas[i]);
+    if (texto !== null) return { texto, antiga: i > 0 };
+  }
+  return null;
+}
+export const decifrar = (cifra: string, provedor: Provedor): string | null => decifrarComOrigem(cifra, provedor)?.texto ?? null;
 
 // --- configuração ------------------------------------------------------------------------------------------------
 
@@ -81,6 +97,8 @@ export const AlteracaoChaveGeralSchema = z.object({
   limiteGeralUsd: z.number().nonnegative().max(1_000_000).nullable().optional(),
   limiteIndividualUsd: z.number().nonnegative().max(1_000_000).nullable().optional(),
   niveisPermitidos: z.array(z.enum(NIVEIS)).min(1, 'Mantenha ao menos um nível de modelo permitido.').optional(),
+  /** Zera o consumo do mês, só quando o registro não pode ser lido. */
+  zerarConsumoIlegivel: z.boolean().optional(),
   chaves: z
     .partialRecord(
       z.enum(PROVEDORES),
@@ -105,10 +123,14 @@ const UsoSchema = z.object({
 });
 type UsoMes = z.infer<typeof UsoSchema>;
 
-const lerUso = (v: unknown): UsoMes => {
+/** null = o registro existe e não pôde ser lido: nunca presumir consumo zero (os limites deixariam de valer). */
+const lerUso = (v: unknown): UsoMes | null => {
   const r = UsoSchema.safeParse(v ?? {});
-  return r.success ? r.data : { total: 0, porUsuario: {}, reservas: {} };
+  if (!r.success) avisar('chave_geral_consumo_ilegivel');
+  return r.success ? r.data : null;
 };
+const avisar = (evento: string) => console.log(JSON.stringify({ severity: 'ERROR', evento }));
+const USO_VAZIO: UsoMes = { total: 0, porUsuario: {}, reservas: {} };
 const semVencidas = (u: UsoMes, agora: number): UsoMes => ({
   ...u,
   reservas: Object.fromEntries(Object.entries(u.reservas).filter(([, r]) => agora - Date.parse(r.em) < RESERVA_VALIDADE_MS)),
@@ -135,6 +157,8 @@ export interface SituacaoChaveGeral {
   reservadoGeralUsd: number;
   restanteGeralUsd: number | null;
   restanteMeuUsd: number | null;
+  /** O registro de consumo não pôde ser lido: a chave geral fica parada até o administrador zerar o mês. */
+  consumoIlegivel?: boolean;
 }
 
 export function criarChaveGeral(store: Store) {
@@ -142,14 +166,35 @@ export function criarChaveGeral(store: Store) {
 
   const lerConfig = (v: unknown): ConfigChaveGeral => {
     const r = ConfigSchema.safeParse(v ?? {});
-    return r.success ? r.data : ConfigSchema.parse({});
+    if (r.success) return r.data;
+    // aproveita o que está legível, mas desligada: sem os limites, a chave geral não pode ser usada
+    avisar('chave_geral_config_ilegivel');
+    const bruto = (typeof v === 'object' && v !== null ? v : {}) as Record<string, unknown>;
+    const legiveis = Object.entries(ConfigSchema.shape).flatMap(([k, s]) => (s.safeParse(bruto[k]).success ? [[k, bruto[k]]] : []));
+    return { ...ConfigSchema.parse(Object.fromEntries(legiveis)), habilitada: false };
   };
 
   async function config(): Promise<ConfigChaveGeral> {
     if (cache && cache.ate > Date.now()) return cache.cfg;
     const cfg = lerConfig(await store.sistema.ler(DOC_CONFIG));
     cache = { cfg, ate: Date.now() + CACHE_MS };
+    if (PROVEDORES.some((p) => cfg.chaves[p] && decifrarComOrigem(cfg.chaves[p]!.cifra, p)?.antiga)) await recifrar();
     return cfg;
+  }
+
+  /** Chaves ainda cifradas com a mestra antiga passam para a atual. Se falhar, continuam abrindo com a antiga. */
+  async function recifrar(): Promise<void> {
+    await store.sistema
+      .alterar(DOC_CONFIG, (atual) => {
+        const cfg = lerConfig(atual);
+        for (const p of PROVEDORES) {
+          const c = cfg.chaves[p];
+          const d = c && decifrarComOrigem(c.cifra, p);
+          if (c && d?.antiga) cfg.chaves[p] = { ...c, cifra: cifrar(d.texto, p) };
+        }
+        return { valor: cfg, resultado: undefined };
+      })
+      .catch(() => avisar('chave_geral_recifragem_falhou'));
   }
 
   /** A chave geral do fornecedor (painel, ou ambiente), se habilitada. */
@@ -177,7 +222,9 @@ export function criarChaveGeral(store: Store) {
     const id = crypto.randomUUID();
     type R = { ok: true; reserva: Reserva } | { ok: false; erro: string };
     return store.sistema.alterar<R>(docUso(mes), (atual) => {
-      const u = semVencidas(lerUso(atual), agora);
+      const lido = lerUso(atual);
+      if (!lido) return { resultado: { ok: false as const, erro: 'O consumo da chave geral deste mês não pôde ser lido, e por isso ela está parada. Avise o administrador ou use a sua própria chave de API.' } };
+      const u = semVencidas(lido, agora);
       const geral = u.total + reservado(u);
       const meu = (u.porUsuario[usuario]?.usd ?? 0) + reservado(u, usuario);
       if (cfg.limiteGeralUsd !== null && geral >= cfg.limiteGeralUsd) {
@@ -199,6 +246,7 @@ export function criarChaveGeral(store: Store) {
     if (!Number.isFinite(delta) || delta === 0) return;
     await store.sistema.alterar(docUso(mes), (atual) => {
       const u = lerUso(atual);
+      if (!u) return { resultado: undefined };
       u.total = arred(Math.max(0, u.total + delta));
       const p = u.porUsuario[usuario] ?? { usd: 0, pedidos: 0 };
       u.porUsuario[usuario] = { usd: arred(Math.max(0, p.usd + delta)), pedidos: p.pedidos };
@@ -210,6 +258,7 @@ export function criarChaveGeral(store: Store) {
   async function liquidar(r: Reserva, usd: number): Promise<void> {
     await store.sistema.alterar(docUso(r.mes), (atual) => {
       const u = lerUso(atual);
+      if (!u) return { resultado: undefined };
       delete u.reservas[r.id];
       const v = Math.max(0, usd);
       u.total = arred(u.total + v);
@@ -222,7 +271,8 @@ export function criarChaveGeral(store: Store) {
   async function situacao(usuario: string, agora = Date.now()): Promise<SituacaoChaveGeral> {
     const cfg = await config();
     const mes = mesAtual(new Date(agora));
-    const u = semVencidas(lerUso(await store.sistema.ler(docUso(mes))), agora);
+    const lido = lerUso(await store.sistema.ler(docUso(mes)));
+    const u = semVencidas(lido ?? USO_VAZIO, agora);
     const usadoGeral = arred(u.total);
     const usadoMeu = arred(u.porUsuario[usuario]?.usd ?? 0);
     const resGeral = arred(reservado(u));
@@ -238,6 +288,7 @@ export function criarChaveGeral(store: Store) {
       reservadoGeralUsd: resGeral,
       restanteGeralUsd: cfg.limiteGeralUsd === null ? null : Math.max(0, arred(cfg.limiteGeralUsd - usadoGeral - resGeral)),
       restanteMeuUsd: cfg.limiteIndividualUsd === null ? null : Math.max(0, arred(cfg.limiteIndividualUsd - usadoMeu - reservado(u, usuario))),
+      ...(lido ? {} : { consumoIlegivel: true }),
     };
   }
 
@@ -245,7 +296,8 @@ export function criarChaveGeral(store: Store) {
   async function paraAdmin(nomes: Map<string, string>, agora = Date.now()) {
     const cfg = await config();
     const mes = mesAtual(new Date(agora));
-    const u = semVencidas(lerUso(await store.sistema.ler(docUso(mes))), agora);
+    const lido = lerUso(await store.sistema.ler(docUso(mes)));
+    const u = semVencidas(lido ?? USO_VAZIO, agora);
     const chaves = Object.fromEntries(
       PROVEDORES.map((p) => {
         const c = cfg.chaves[p];
@@ -260,6 +312,8 @@ export function criarChaveGeral(store: Store) {
       limiteIndividualUsd: cfg.limiteIndividualUsd,
       niveisPermitidos: cfg.niveisPermitidos,
       reservaUsd: RESERVA_USD,
+      mestraPropria: temMestraPropria(),
+      ...(lido ? {} : { consumoIlegivel: true }),
       atualizadoEm: cfg.atualizadoEm,
       atualizadoPor: cfg.atualizadoPor,
       chaves,
@@ -275,6 +329,9 @@ export function criarChaveGeral(store: Store) {
   }
 
   async function alterar(a: AlteracaoChaveGeral, autor: string, agora = new Date()): Promise<void> {
+    if (a.zerarConsumoIlegivel) {
+      await store.sistema.alterar(docUso(mesAtual(agora)), (atual) => (lerUso(atual) ? { resultado: undefined } : { valor: structuredClone(USO_VAZIO), resultado: undefined }));
+    }
     await store.sistema.alterar(DOC_CONFIG, (atual) => {
       const cfg = lerConfig(atual);
       if (a.habilitada !== undefined) cfg.habilitada = a.habilitada;
