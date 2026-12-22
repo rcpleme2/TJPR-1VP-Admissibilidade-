@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronDown, FolderOpen, Loader2, X } from 'lucide-react';
 import { custoPrevistoLote, formatarUsd } from '../../shared/custos';
 import { detectarInjecao } from '../../shared/injecao';
-import { extensaoAceita, montarProcessos, organizarPasta, SEM_PROCESSO, type ItemLote, type PapelLote, type PecaLida, type ProcessoLote } from '../../shared/lotePasta';
+import { extensaoAceita, montarProcessos, numerosCnj, organizarPasta, SEM_PROCESSO, type ItemLote, type PapelLote, type PecaLida, type ProcessoLote } from '../../shared/lotePasta';
 import type { EtapaAssistente } from '../../shared/modelos';
 import { soDigitos } from '../../shared/registro';
 import { lerPeca } from '../lib/lerPeca';
@@ -68,7 +68,9 @@ export const LoteView: React.FC<Props> = ({ onClose, modelos, fila, onAbrir, sem
   const [relendo, setRelendo] = useState<string | null>(null);
   useEffect(() => () => void leitura.current++, []);
 
-  const processos = useMemo(() => montarProcessos(itens, registrados), [itens, registrados]);
+  /** Números digitados pela pessoa, pela chave do processo, quando a pasta não traz um número válido. */
+  const [informados, setInformados] = useState<Record<string, string>>({});
+  const processos = useMemo(() => montarProcessos(itens, registrados, informados), [itens, registrados, informados]);
   const soltos = itens.filter((i) => i.grupo === SEM_PROCESSO);
   const marcado = (p: ProcessoLote) => !p.impedimentos.length && (marcados[p.chave] ?? !p.duvida);
   const escolhidos = processos.filter(marcado);
@@ -127,6 +129,7 @@ export const LoteView: React.FC<Props> = ({ onClose, modelos, fila, onAbrir, sem
     originais.current = new Map();
     setRelendo(null);
     setMarcados({});
+    setInformados({});
     setAbertos({});
     setRegistrados(new Set());
     setSemConsulta(false);
@@ -148,18 +151,23 @@ export const LoteView: React.FC<Props> = ({ onClose, modelos, fila, onAbrir, sem
     setItens(organizados);
     setLendo(null);
     // processos que já têm registro visível para esta pessoa
-    const numeros = [...new Set(montarProcessos(organizados).map((x) => soDigitos(x.numero)).filter((n) => n.length === 20))];
-    const achados = new Set<string>();
+    await conferirRegistros(montarProcessos(organizados).map((x) => x.numero));
+  };
+  const conferirRegistros = async (lista: string[]) => {
+    const vez = leitura.current;
+    const atual = () => leitura.current === vez;
+    const numeros = [...new Set(lista.map(soDigitos).filter((n) => n.length === 20))];
+    const achados: string[] = [];
     await emParalelo(numeros, 4, async (n) => {
       if (!atual()) return;
       try {
         const { casos } = await nuvem.casos.listar(n, 5);
-        if (casos.some((c) => soDigitos(c.numeroProcesso) === n)) achados.add(n);
+        if (casos.some((c) => soDigitos(c.numeroProcesso) === n)) achados.push(n);
       } catch {
         if (atual()) setSemConsulta(true);
       }
     });
-    if (atual()) setRegistrados(achados);
+    if (atual() && achados.length) setRegistrados((r) => new Set([...r, ...achados]));
   };
 
   const escolher = async () => {
@@ -184,7 +192,7 @@ export const LoteView: React.FC<Props> = ({ onClose, modelos, fila, onAbrir, sem
   };
   const marcarTodos = (v: boolean) => setMarcados(Object.fromEntries(processos.map((p) => [p.chave, v])));
   const comProblema = processos.filter((p) => p.impedimentos.length);
-  const nomeDe = (p: ProcessoLote) => p.numero || p.pasta || 'Sem número';
+  const nomeDe = (p: ProcessoLote) => p.numero || p.pasta || `Arquivos soltos que citam o processo ${p.chave}`;
 
   const linhaPeca = (i: ItemLote) => (
     <li key={i.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2 text-[13px]">
@@ -231,7 +239,7 @@ export const LoteView: React.FC<Props> = ({ onClose, modelos, fila, onAbrir, sem
         </button>
         <h1 className="mt-3 font-serif text-[32px] font-semibold leading-[1.1] tracking-[-0.015em] text-tinta">Lote por pasta</h1>
         <p className="mt-2 max-w-2xl text-[15px] text-tinta-2">
-          Escolha uma pasta com as peças de vários processos, em PDF ou .md. O ideal é uma subpasta por processo, com o número no nome; arquivos soltos são reunidos pelo número no nome ou no texto. A leitura é feita neste computador; só os processos que você marcar e enviar vão para o Claude.
+          Escolha uma pasta com as peças de vários processos, em PDF ou .md. Use uma subpasta por recurso, com o número dele no nome: é esse número que vale no registro, e não o que aparece nas peças. Arquivos soltos são reunidos pelo número no nome ou no texto. A leitura é feita neste computador; só os processos que você marcar e enviar vão para o Claude.
         </p>
       </div>
 
@@ -334,7 +342,21 @@ export const LoteView: React.FC<Props> = ({ onClose, modelos, fila, onAbrir, sem
                     />
                     <div className="min-w-[13rem] flex-1 basis-[13rem]">
                       <p className="num font-medium text-tinta">{nomeDe(p)}</p>
-                      {p.pasta && p.pasta !== p.numero && <p className="break-words text-[13px] text-tinta-3">{p.pasta}</p>}
+                      {p.numero && p.pasta && p.pasta !== p.numero && <p className="break-words text-[13px] text-tinta-3">{p.pasta}</p>}
+                      {p.pedeNumero && (
+                        <input
+                          aria-label={`Número do recurso de ${p.pasta || p.chave}`}
+                          placeholder="Número do recurso"
+                          className="num mt-1.5 h-8 w-60 max-w-full rounded-md border border-linha-forte bg-folha px-2 text-[13px]"
+                          value={informados[p.chave] ?? ''}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            setInformados((x) => ({ ...x, [p.chave]: v }));
+                            const [n] = numerosCnj(v, true);
+                            if (n) void conferirRegistros([n]);
+                          }}
+                        />
+                      )}
                     </div>
                     <Marca tom={p.impedimentos.length ? 'obice' : p.duvida ? 'atencao' : 'ok'}>{p.impedimentos.length ? 'Incompleto' : p.duvida ? 'Conferir' : 'Pronto'}</Marca>
                     <span className="num w-20 text-right text-[13px] text-tinta-2">{c === null ? '' : formatarUsd(c)}</span>

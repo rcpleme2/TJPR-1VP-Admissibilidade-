@@ -3,6 +3,7 @@ import type { Provedor } from '../types/admissibility';
 import { assistente, type ParametrosAssistente } from './api';
 import { criarFila, emCurso, type FilaLote } from './filaLote';
 import { nuvem } from './nuvem';
+import { guardarPecas } from './pecasLocais';
 
 interface Opcoes {
   usuarioId?: string;
@@ -29,6 +30,7 @@ export function useFilaLote(o: Opcoes): FilaLote {
         criarCaso: (dados, restrito) => nuvem.casos.criar(dados, true, restrito),
         obterCaso: nuvem.casos.obter,
         atualizarCaso: nuvem.casos.atualizar,
+        guardarPecas: (id, files) => void (op.current.usuarioId && guardarPecas(op.current.usuarioId, id, files)),
         naTela: (id) => op.current.naTela(id),
         aoMudarRegistros: () => op.current.aoMudarRegistros(),
         ler: () => {

@@ -51,3 +51,40 @@ export function trechosNaoAchados(r: Pick<ResultadoAssistente, 'ia' | 'verificac
     .filter(([, v]) => trechoAchado(v, pecas) === false)
     .map(([k]) => k);
 }
+
+/**
+ * Onde a busca aparece no texto, como [início, fim). Ignora acentos, caixa, pontuação e quebras de linha. Se um trecho
+ * longo não estiver inteiro (cortes, falha de leitura), devolve o primeiro pedaço dele que estiver.
+ */
+export function localizarNoTexto(texto: string, busca: string): Array<[number, number]> {
+  const alvo = soLetras(busca);
+  if (alvo.length < 2) return [];
+  let limpo = '';
+  const posicao: number[] = [];
+  for (let i = 0; i < texto.length; i++) {
+    const c = soLetras(texto[i]);
+    for (const x of c) {
+      limpo += x;
+      posicao.push(i);
+    }
+  }
+  const palavra = !/\s/.test(busca.trim());
+  const achar = (t: string, todos: boolean) => {
+    const out: Array<[number, number]> = [];
+    for (let i = limpo.indexOf(t); i >= 0; i = limpo.indexOf(t, i + t.length)) {
+      const par: [number, number] = [posicao[i], posicao[i + t.length - 1] + 1];
+      // uma palavra só não junta pedaços de palavras vizinhas (a quebrada com hífen no fim da linha vale)
+      if (palavra && /\s/.test(texto.slice(...par).replace(/-\s*\n\s*/g, ''))) continue;
+      out.push(par);
+      if (!todos || out.length >= 500) break;
+    }
+    return out;
+  };
+  const inteiro = achar(alvo, true);
+  if (inteiro.length || alvo.length < 40) return inteiro;
+  for (let i = 0; i + 30 <= alvo.length; i += 10) {
+    const p = achar(alvo.slice(i, i + 30), false);
+    if (p.length) return p;
+  }
+  return [];
+}

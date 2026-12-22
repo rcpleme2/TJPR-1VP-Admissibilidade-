@@ -37,6 +37,8 @@ export interface ItemLote extends PecaLida {
 export interface ProcessoLote {
   chave: string;
   numero: string;
+  /** O nome da pasta (ou do arquivo) não traz um número válido: a pessoa informa. */
+  pedeNumero: boolean;
   /** Pasta de origem, sem a pasta escolhida (vazia para arquivos soltos). */
   pasta: string;
   itens: ItemLote[];
@@ -112,7 +114,8 @@ export function organizarPasta(pecas: PecaLida[]): ItemLote[] {
     numerosDaPasta.set(caminho(p), s);
   }
   const grupoDe = (p: PecaLida): Pick<ItemLote, 'grupo' | 'agrupadoPor'> => {
-    const comNumero = p.pastas.reduce((ult, x, i) => (numerosCnj(x).length ? i : ult), -1);
+    // a pasta mais externa com número é a do recurso (a escolhida só conta na falta de outra); dentro dela pode haver as do processo principal
+    const comNumero = [...p.pastas.keys()].slice(1).concat(0).find((i) => p.pastas[i] !== undefined && numerosCnj(p.pastas[i]).length) ?? -1;
     if (comNumero >= 0) return { grupo: `pasta:${p.pastas.slice(0, comNumero + 1).join('/')}`, agrupadoPor: 'pasta' };
     if (p.pastas.length > 1 && numerosDaPasta.get(caminho(p))!.size <= 1) return { grupo: `pasta:${caminho(p)}`, agrupadoPor: 'pasta' };
     const peloNome = numerosCnj(p.nome)[0];
@@ -132,8 +135,12 @@ export function organizarPasta(pecas: PecaLida[]): ItemLote[] {
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
-/** Processos da lista, com o que impede o envio e o que merece conferência. `registrados`: números (só dígitos) já gravados. */
-export function montarProcessos(itens: ItemLote[], registrados: ReadonlySet<string> = new Set()): ProcessoLote[] {
+/**
+ * Processos da lista, com o que impede o envio e o que merece conferência. `registrados`: números (só dígitos) já gravados.
+ * O número do recurso vem só do nome da pasta, do nome do arquivo ou da pessoa (`informados`, por chave). O texto das peças
+ * traz o do processo principal (apelação, agravo) e nunca define o número.
+ */
+export function montarProcessos(itens: ItemLote[], registrados: ReadonlySet<string> = new Set(), informados: Readonly<Record<string, string>> = {}): ProcessoLote[] {
   const grupos = new Map<string, ItemLote[]>();
   for (const i of itens) if (i.grupo !== SEM_PROCESSO) grupos.set(i.grupo, [...(grupos.get(i.grupo) ?? []), i]);
 
@@ -143,10 +150,12 @@ export function montarProcessos(itens: ItemLote[], registrados: ReadonlySet<stri
     const enviados = lista.filter((i) => i.papel !== 'nao_enviar');
     const de = (papel: PapelLote) => enviados.filter((i) => i.papel === papel);
     const [acordaos, recursos] = [de('acordao'), de('recurso_especial')];
-    const indicado = naPasta ? (numerosCnj(caminho).at(-1) ?? lista.flatMap((i) => numerosCnj(i.nome))[0] ?? '') : chave;
-    const numero = indicado || maisCitado((acordaos.length ? acordaos : enviados).map((i) => i.texto));
+    const doNome = naPasta ? (numerosCnj(caminho.split('/').at(-1)!)[0] ?? lista.flatMap((i) => numerosCnj(i.nome))[0] ?? '') : lista.some((i) => i.agrupadoPor === 'nome') ? chave : '';
+    const numero = informados[chave] ? (numerosCnj(informados[chave])[0] ?? '') : doNome;
+    const pedeNumero = !validarCNJ(doNome).valido;
 
     const impedimentos: string[] = [];
+    if (!validarCNJ(numero).valido) impedimentos.push(numero ? `O número ${numero} tem erro de digitação (o dígito verificador não confere): informe o correto.` : 'O nome da pasta não traz o número do recurso: informe-o.');
     if (!acordaos.length) impedimentos.push('Falta o acórdão recorrido.');
     if (!recursos.length) impedimentos.push('Falta o recurso especial.');
     for (const i of enviados) if (i.erro) impedimentos.push(`${i.nome}: ${i.erro}`);
@@ -161,14 +170,8 @@ export function montarProcessos(itens: ItemLote[], registrados: ReadonlySet<stri
     if (recursos.length > 1) duvidas.push(`Há ${recursos.length} arquivos de recurso especial. Se forem recursos diferentes, deixe só um: cada exame trata de um recurso.`);
     if (acordaos.length > 1) duvidas.push(`Há ${acordaos.length} acórdãos recorridos: confira.`);
     if (numero && registrados.has(soDigitos(numero))) duvidas.push('Já existe registro deste processo.');
-    if (indicado && acordaos.length) {
-      const noAcordao = numerosCnj(acordaos.map((i) => i.texto).join('\n'));
-      if (noAcordao.length && !noAcordao.includes(indicado)) duvidas.push(`O número ${indicado} não aparece no acórdão: confira se a peça é deste processo.`);
-    }
 
     const avisos: string[] = [];
-    if (!numero) avisos.push('Número do processo não identificado.');
-    else if (!validarCNJ(numero).valido) avisos.push('O dígito verificador do número não confere.');
     if (!de('contrarrazoes').length) avisos.push('Sem contrarrazões.');
     if (pdfs.length) avisos.push(`${plural(pdfs.length, 'PDF escaneado vai', 'PDFs escaneados vão')} como imagem, com custo maior.`);
     if (enviados.some((i) => i.injecao)) avisos.push('Há trecho com aparência de instrução à IA.');
@@ -176,7 +179,8 @@ export function montarProcessos(itens: ItemLote[], registrados: ReadonlySet<stri
     return {
       chave,
       numero,
-      pasta: caminho.split('/').slice(1).join('/'),
+      pedeNumero,
+      pasta: caminho.split('/').slice(1).join('/') || caminho,
       itens: lista,
       impedimentos,
       avisos: [...duvidas, ...avisos],

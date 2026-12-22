@@ -5,7 +5,7 @@
  * página: se ela for recarregada, os envios que faltam esperam a pessoa escolher a pasta de novo.
  */
 import { arquivosNaoLidos, comRequisitos, ehAssistente, passoAtual, questoesParaRequisitos, resultadoInicial, type ResultadoAssistente } from '../../shared/assistente';
-import { comNumero, numeroDe, soDigitos, validarCNJ, type Caso, type RegistroDados } from '../../shared/registro';
+import { comNumero, soDigitos, validarCNJ, type Caso, type RegistroDados } from '../../shared/registro';
 import { numerosCnj } from '../../shared/lotePasta';
 import type { UploadedFileItem } from '../types/admissibility';
 import type { RespostaPasta, SituacaoPasta } from './api';
@@ -26,8 +26,6 @@ export interface ProcessoNaFila {
   numeros?: string[];
   casoId?: string;
   mensagem?: string;
-  /** Ponto a conferir no registro (fica até o fim). */
-  aviso?: string;
   em: string;
 }
 export interface EstadoFila {
@@ -43,6 +41,8 @@ export interface ServicosFila {
   criarCaso: (dados: RegistroDados, restrito: boolean) => Promise<Caso>;
   obterCaso: (id: string) => Promise<Caso>;
   atualizarCaso: (id: string, versao: number, dados: RegistroDados) => Promise<Caso>;
+  /** Guarda as peças do registro neste navegador, para a conferência. */
+  guardarPecas: (casoId: string, files: UploadedFileItem[]) => void;
   /** O registro está aberto na tela? (a tela cuida dele; a fila espera) */
   naTela: (casoId: string) => boolean;
   aoMudarRegistros: () => void;
@@ -104,20 +104,19 @@ export function criarFila(s: ServicosFila) {
   async function gravarInicio(p: ProcessoNaFila, r: Extract<SituacaoPasta, { situacao: 'pronto' }>) {
     const resp = r.resultado as Omit<Parameters<typeof resultadoInicial>[0], 'arquivosNaoLidos'>;
     let dados = resultadoInicial({ ...resp, arquivosNaoLidos: arquivosNaoLidos(p.documentos.map((d) => d.nome), resp.dados.documentosLidos) }, p.documentos);
-    // o número da pasta foi conferido pela pessoa; o lido pela IA só vale na falta dele
-    const lido = numeroDe(dados);
-    const daPasta = validarCNJ(p.numero).valido;
-    if (!daPasta && !validarCNJ(lido).valido) return mudar(p.id, { situacao: 'gravar', mensagem: 'O número do processo não foi identificado nas peças. Informe-o para gravar o registro.' });
-    if (daPasta) dados = comNumero(dados, p.numero) as ResultadoAssistente;
+    // vale sempre o número da pasta: o lido pela IA nas peças costuma ser o do processo principal (apelação, agravo)
+    if (!validarCNJ(p.numero).valido) return mudar(p.id, { situacao: 'gravar', mensagem: 'O nome da pasta não traz o número do recurso. Informe-o para gravar o registro.' });
+    dados = comNumero(dados, p.numero) as ResultadoAssistente;
+    dados = { ...dados, ia: { ...dados.ia, dados: { ...dados.ia.dados, autos: p.numero } } };
     const c = await s.criarCaso(dados, p.restrito);
+    const files = pecas.get(p.id);
+    if (files) s.guardarPecas(c.id, files);
     const passo = passoAtual(dados);
     mudar(p.id, {
       casoId: c.id,
-      numero: numeroDe(dados),
       loteId: undefined,
       etapa: passo === 'requisitos' ? 'requisitos' : 'inicio',
       situacao: passo === 'requisitos' ? 'enviar' : passo === 'prejudicial' ? 'decidir' : 'pronto',
-      ...(daPasta && validarCNJ(lido).valido && soDigitos(lido) !== soDigitos(p.numero) ? { aviso: `A IA leu outro número nas peças (${lido}): confira.` } : {}),
     });
     s.aoMudarRegistros();
   }
@@ -261,6 +260,7 @@ export function criarFila(s: ServicosFila) {
         const g = grupos.find((x) => (x.chave === p.chave || (x.numero && soDigitos(x.numero) === soDigitos(p.numero))) && p.documentos.every((d) => x.files.some((f) => f.name.slice(0, 300) === d.nome)));
         if (!g) continue;
         if (!pecas.has(p.id)) pecas.set(p.id, p.documentos.map((d) => ({ ...g.files.find((f) => f.name.slice(0, 300) === d.nome)!, role: d.tipo as UploadedFileItem['role'] })));
+        if (p.casoId) s.guardarPecas(p.casoId, pecas.get(p.id)!);
         if (p.situacao !== 'pronto' && p.situacao !== 'decidir') usados.push(g.chave);
       }
       ouvintes.forEach((f) => f());

@@ -67,7 +67,7 @@ export const ProcessandoExame: React.FC<Props> = ({ dados: r, etapa, andamento, 
       )}
       <p className="mt-2 text-[13px] text-tinta-3">
         {ag?.loteId
-          ? `Pode sair desta tela: o lote continua no fornecedor e o resultado é buscado quando o registro for aberto de novo.${etapa === 'requisitos' && verificador ? ' Nesse caso, a verificação que viria depois não é feita, porque as peças não ficam gravadas.' : ''}`
+          ? `Pode sair desta tela: o lote continua no fornecedor e o resultado é buscado quando o registro for aberto de novo.${etapa === 'requisitos' && verificador ? ' Nesse caso, a verificação que viria depois só é feita se ele for aberto neste mesmo navegador, onde estão as peças.' : ''}`
           : 'Não feche a página nem comece outro exame antes do fim: o pedido em curso se perderia.'}
       </p>
       <div className="mt-6 flex flex-wrap gap-2">

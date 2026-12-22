@@ -24,6 +24,7 @@ describe('fila do lote por pasta', () => {
   let aberto: string | null;
   let restritos: boolean[];
   let n: number;
+  let guardadas: Array<[string, number]>;
   const servicos = (): ServicosFila => ({
     enviar: async (etapa) => {
       if (falhaEnvio) throw falhaEnvio();
@@ -45,6 +46,7 @@ describe('fila do lote por pasta', () => {
       casos.set(id, c);
       return c;
     },
+    guardarPecas: (id, f) => void guardadas.push([id, f.length]),
     naTela: (id) => id === aberto,
     aoMudarRegistros: () => undefined,
     ler: () => gravado,
@@ -60,6 +62,7 @@ describe('fila do lote por pasta', () => {
     aberto = null;
     restritos = [];
     n = 0;
+    guardadas = [];
   });
   const um = (nome = 'a', numero = N1) => ({ chave: `pasta:${nome}`, numero, nome, files: files(nome) });
   const dadosDoCaso = (id = 'c1') => casos.get(id)!.dados as ResultadoAssistente;
@@ -72,11 +75,14 @@ describe('fila do lote por pasta', () => {
     resposta = () => ({ situacao: 'pronto', resultado: doInicio() });
     await f.rodar();
     expect(enviados).toEqual(['inicio', 'requisitos']);
+    expect(guardadas).toEqual([['c1', 2]]);
     expect(restritos).toEqual([true]);
     expect(dadosDoCaso().aguardando).toMatchObject({ etapa: 'requisitos', loteId: 'msgbatch_lote00002', numeros: ['1', '2', '3'] });
     resposta = () => ({ situacao: 'pronto', resultado: { requisitos: ex.requisitos, log: [] } });
     await f.rodar();
     expect(f.estado().processos[0].situacao).toBe('pronto');
+    // o número é o da pasta, não o que a IA leu nas peças, e não conta como correção da pessoa
+    expect([dadosDoCaso().dados.autos, dadosDoCaso().ia.dados.autos]).toEqual([N1, N1]);
     expect(dadosDoCaso().requisitos).toHaveLength(3);
     expect(dadosDoCaso().aguardando).toBeUndefined();
     // as peças nunca vão para o armazenamento
@@ -166,7 +172,7 @@ describe('fila do lote por pasta', () => {
     const f = criarFila(servicos());
     f.incluir([um('a', '')], false);
     await espera();
-    resposta = (l) => (l.endsWith('1') ? { situacao: 'pronto', resultado: doInicio({ ...ex.dados, autos: '' }) } : { situacao: 'processando' });
+    resposta = (l) => (l.endsWith('1') ? { situacao: 'pronto', resultado: doInicio({ ...ex.dados, autos: '0000001-02.2022.8.16.0014' }) } : { situacao: 'processando' });
     await f.rodar();
     const p = f.estado().processos[0];
     expect(p.situacao).toBe('gravar');

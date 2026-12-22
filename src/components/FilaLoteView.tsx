@@ -76,7 +76,6 @@ export const FilaLoteView: React.FC<{ fila: FilaLote; estado: EstadoFila; onAbri
                   {p.situacao === 'aguardando' ? `Enviado em ${dataHoraBr(p.em)}` : ''}
                   {p.restrito ? `${p.situacao === 'aguardando' ? ', ' : ''}acesso restrito` : ''}
                 </p>
-                {p.aviso && <p className="text-atencao">{p.aviso}</p>}
                 {p.mensagem && <p className={p.situacao === 'erro' ? 'text-obice' : 'text-atencao'}>{p.mensagem}</p>}
               </div>
               <Marca tom={tom}>{texto}</Marca>

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, CheckCircle2, ChevronRight, Copy, FileDown, Loader2, Plus, RotateCcw, ShieldAlert, ShieldCheck } from 'lucide-react';
 import {
   chavesConferencia,
@@ -31,6 +31,7 @@ import { nuvem } from '../lib/nuvem';
 import { linkInteiroTeor, rotuloChave as rotuloDispositivo } from '../../shared/jurisprudenciaStj';
 import { dataBr, paraIso } from '../../shared/datas';
 import { AprovarAnalise } from './AprovarAnalise';
+import { AbrirTrecho, BotaoPecas, PecasPainel, type PecasDoExame } from './PecasPainel';
 import { Botao, campo, campoArea, campoSelect, dataHora, Folha, Marca, Nota, TituloSecao, type Tom } from './ui';
 
 interface Props {
@@ -48,6 +49,8 @@ interface Props {
   onVerificar: () => void;
   /** Os arquivos não estão mais na tela (registro aberto da lista): o pedido 3 precisa deles. */
   semArquivos: boolean;
+  /** Peças do exame neste navegador, para conferir o texto (ausente no caso de exemplo). */
+  pecas?: PecasDoExame;
   onWord: (texto: string) => void;
   onNovoExame: () => void;
   /** Aprovação da análise, ao fim da tela (ausente no caso de exemplo). */
@@ -184,13 +187,20 @@ const NotaVerificador: React.FC<{
 };
 
 /** Trecho literal da peça, com o rótulo da origem. */
-const Trecho: React.FC<{ texto?: string; rotulo?: string; naoAchado?: boolean }> = ({ texto, rotulo, naoAchado }) =>
-  texto?.trim() ? (
+const Trecho: React.FC<{ texto?: string; rotulo?: string; naoAchado?: boolean }> = ({ texto, rotulo, naoAchado }) => {
+  const abrir = useContext(AbrirTrecho);
+  return texto?.trim() ? (
     <blockquote className="mt-2 border-l-2 border-acento bg-bege px-3.5 py-2 text-[13px] leading-relaxed text-tinta-2">
       {rotulo && <span className="mb-0.5 block text-[12px] font-medium not-italic text-tinta-3">{rotulo}</span>}“{texto.trim()}”
       {naoAchado && <span className="mt-1 block text-[12px] text-atencao">Não localizado no texto dos arquivos. Confira na peça antes de citar.</span>}
+      {abrir && !naoAchado && (
+        <button type="button" onClick={() => abrir(texto)} className="mt-1 block text-[12px] font-medium text-toga underline-offset-2 hover:underline">
+          Ver na peça
+        </button>
+      )}
     </blockquote>
   ) : null;
+};
 
 const Conferido: React.FC<{
   marcado: boolean;
@@ -440,12 +450,26 @@ export const AssistenteView: React.FC<Props> = ({
   verificador,
   onVerificar,
   semArquivos,
+  pecas,
   onWord,
   onNovoExame,
   onCasoAvaliacao,
   aprovacao,
 }) => {
   const passo = passoAtual(r);
+  const [pecasAbertas, setPecasAbertas] = useState(false);
+  const [pedidoTrecho, setPedidoTrecho] = useState<{ trecho: string; vez: number } | null>(null);
+  const temPecas = Boolean(pecas?.files);
+  const abrirTrecho = useMemo(
+    () =>
+      temPecas
+        ? (trecho: string) => {
+            setPedidoTrecho((p) => ({ trecho, vez: (p?.vez ?? 0) + 1 }));
+            setPecasAbertas(true);
+          }
+        : null,
+    [temPecas],
+  );
   const [copiado, setCopiado] = useState(false);
   const minutaGerada = useMemo(() => redigirMinuta(r), [r]);
   const minuta = r.minutaEditada ?? minutaGerada;
@@ -506,7 +530,21 @@ export const AssistenteView: React.FC<Props> = ({
   const alertaInjecao = r.dados.alertaDescricao.trim();
 
   return (
+    <AbrirTrecho.Provider value={abrirTrecho}>
     <div className="mt-6 space-y-7">
+      {pecas && !pecasAbertas && <BotaoPecas onClick={() => setPecasAbertas(true)} />}
+      {pecas && pecasAbertas && (
+        <PecasPainel
+          {...pecas}
+          documentos={r.documentos.map((d) => d.nome)}
+          processadoEm={r.meta.geradoEm}
+          pedido={pedidoTrecho}
+          onFechar={() => {
+            setPecasAbertas(false);
+            setPedidoTrecho(null);
+          }}
+        />
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-linha pb-3">
         <Passos r={r} />
         <Botao tamanho="sm" variante="discreto" onClick={onNovoExame} title="Começar outro exame (este fica gravado nos registros)">
@@ -560,13 +598,13 @@ export const AssistenteView: React.FC<Props> = ({
             <Botao
               onClick={() => onPrejudicial('discordo')}
               disabled={semArquivos}
-              title={semArquivos ? 'Anexe os arquivos de novo para continuar a análise' : undefined}
+              title={semArquivos ? 'Escolha os arquivos em “Ver peças” para continuar a análise' : undefined}
             >
               Discordo, continuar a análise dos demais requisitos
             </Botao>
           </div>
           {semArquivos && (
-            <p className="mt-2 text-[13px] text-atencao">Para continuar a análise, comece um novo exame com os arquivos: eles não ficam gravados.</p>
+            <p className="mt-2 text-[13px] text-atencao">Para continuar a análise, escolha os arquivos em “Ver peças”: eles não estão neste navegador.</p>
           )}
           <div className="mt-7 border-t border-linha pt-5">
             <h3 className="text-[15px] font-semibold text-tinta">Minuta nesses termos</h3>
@@ -590,7 +628,7 @@ export const AssistenteView: React.FC<Props> = ({
               <p className="font-semibold text-atencao">O pedido 3 (demais requisitos) foi enviado em {dataHora(r.aguardando!.desde)}, mas o retorno não chegou.</p>
               <p className="mt-1 text-sm text-tinta-2">
                 A página foi fechada ou recarregada antes da resposta.{' '}
-                {semArquivos ? 'Os arquivos não ficam gravados: para continuar, comece um novo exame com eles.' : 'Envie de novo para continuar.'}
+                {semArquivos ? 'Os arquivos não estão neste navegador: para continuar, escolha-os em “Ver peças”.' : 'Envie de novo para continuar.'}
               </p>
               {!semArquivos && (
                 <Botao className="mt-3" variante="primario" onClick={onRepetirRequisitos}>
@@ -601,7 +639,7 @@ export const AssistenteView: React.FC<Props> = ({
           ) : (
             <>
               <p className="text-sm text-tinta-2">
-                Os demais requisitos ainda não foram examinados.{semArquivos ? ' Os arquivos não ficam gravados: para continuar, comece um novo exame com eles.' : ''}
+                Os demais requisitos ainda não foram examinados.{semArquivos ? ' Os arquivos não estão neste navegador: para continuar, escolha-os em “Ver peças”.' : ''}
               </p>
               {!semArquivos && (
                 <Botao className="mt-3" variante="primario" onClick={onRepetirRequisitos}>
@@ -657,7 +695,7 @@ export const AssistenteView: React.FC<Props> = ({
                       tamanho="sm"
                       onClick={onVerificar}
                       disabled={semArquivos}
-                      title={semArquivos ? 'Os arquivos não ficam gravados: comece um novo exame com eles' : undefined}
+                      title={semArquivos ? 'Os arquivos não estão neste navegador: escolha-os em “Ver peças”' : undefined}
                     >
                       <RotateCcw className="size-3.5" /> Tentar de novo
                     </Botao>
@@ -689,7 +727,7 @@ export const AssistenteView: React.FC<Props> = ({
                     tamanho="sm"
                     onClick={onVerificar}
                     disabled={semArquivos}
-                    title={semArquivos ? 'Os arquivos não ficam gravados: comece um novo exame com eles' : undefined}
+                    title={semArquivos ? 'Os arquivos não estão neste navegador: escolha-os em “Ver peças”' : undefined}
                   >
                     Verificar agora
                   </Botao>
@@ -1029,5 +1067,6 @@ export const AssistenteView: React.FC<Props> = ({
         </details>
       )}
     </div>
+    </AbrirTrecho.Provider>
   );
 };

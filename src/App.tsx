@@ -39,6 +39,7 @@ import { detectarInjecao } from '../shared/injecao';
 import { useFilaLote } from './lib/useFilaLote';
 import type { ProcessoNaFila } from './lib/filaLote';
 import { trechosNaoAchados } from '../shared/trechos';
+import { apagarPecas, guardarPecas, lerPecasGuardadas, limparPecasAntigas } from './lib/pecasLocais';
 import { estimarCusto, formatarUsd, tokensDeTexto, TOKENS_POR_PAGINA_PDF } from '../shared/custos';
 import { LoginView } from './components/LoginView';
 import { AlertasSeguranca } from './components/AlertasSeguranca';
@@ -72,7 +73,7 @@ const Carregando = () => (
     Carregando…
   </p>
 );
-import { Download, Plus, X } from 'lucide-react';
+import { ArrowLeft, Download, Plus, X } from 'lucide-react';
 
 type Aba = 'dashboard' | 'checklist' | 'precedentes';
 /** O agente faz duas chamadas, com pesquisa nas fontes oficiais: pode levar vários minutos. */
@@ -91,6 +92,10 @@ export default function App() {
   const [bancoAberto, setBancoAberto] = useState(false);
   /** Lote por pasta: null até ser aberto; depois fica montado (escondido), para não perder a leitura da pasta. */
   const [loteAberto, setLoteAberto] = useState<boolean | null>(null);
+  /** De onde o registro na tela foi aberto, para o botão Voltar. */
+  const [origemRegistro, setOrigemRegistro] = useState<'inicio' | 'banco' | 'lote'>('inicio');
+  /** A pesquisa ou o banco de decisões foi aberto a partir do lote. */
+  const [saiuDoLote, setSaiuDoLote] = useState(false);
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -384,7 +389,7 @@ export default function App() {
     try {
       if (escolha === 'outro') adotarCaso(await nuvem.casos.criar(dados, true), false, dados);
       else if (existente && escolha === 'substituir') adotarCaso(await nuvem.casos.atualizar(existente.id, existente.versao, dados), false, dados);
-      else if (existente) adotarCaso(await nuvem.casos.obter(existente.id), false);
+      else if (existente) await abrirCasoDaLista(existente.id);
       atualizarLista();
     } catch (e) {
       tratarErroGravacao(e);
@@ -434,21 +439,49 @@ export default function App() {
   }, [texto, reverificar]);
 
   /** Os arquivos na tela são as peças deste exame? */
+  const [pecasNaoGuardadas, setPecasNaoGuardadas] = useState(false);
+  /** Registro cujas peças já estão guardadas neste navegador. */
+  const pecasGuardadasRef = useRef('');
   const pecasDoExame = (r: Pick<ResultadoAssistente, 'documentos'>) => {
     const nomes = new Set(files.map((f) => f.name.slice(0, 300)));
     return files.length > 0 && r.documentos.length === files.length && r.documentos.every((d) => nomes.has(d.nome));
   };
 
+  /** Lê de novo as peças do exame, escolhidas pela pessoa no computador. */
+  const relerPecas = async (r: ResultadoAssistente, escolhidos: File[]) => {
+    const porNome = new Map(escolhidos.map((f) => [f.name.slice(0, 300), f]));
+    const faltam = r.documentos.filter((d) => !porNome.has(d.nome));
+    if (faltam.length) throw new Error(`Faltam peças deste exame (o nome do arquivo deve ser o mesmo): ${faltam.map((d) => d.nome).join('; ')}.`);
+    const { relerPeca } = await import('./lib/avaliacao');
+    return Promise.all(r.documentos.map((d) => relerPeca(porNome.get(d.nome)!, d.tipo as UploadedFileItem['role'])));
+  };
+  const escolherPecas = async (escolhidos: File[]) => {
+    if (!assist) return;
+    const pecas = await relerPecas(assist, escolhidos);
+    if (!naTela(assist.meta.geradoEm)) return;
+    pecasGuardadasRef.current = '';
+    setFiles(pecas);
+  };
+  const apagarPecasDaqui = async () => {
+    if (!usuario || !registro) return;
+    await apagarPecas(usuario.id, registro.id);
+    setFiles([]);
+  };
+  // As peças ficam neste navegador, para conferir o texto depois.
+  useEffect(() => {
+    if (!usuario || !registro || !assist || assist.meta?.provedor === 'exemplo' || pecasGuardadasRef.current === registro.id || !pecasDoExame(assist)) return;
+    pecasGuardadasRef.current = registro.id;
+    setPecasNaoGuardadas(false);
+    void guardarPecas(usuario.id, registro.id, files).then((ok) => setPecasNaoGuardadas(!ok));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [usuario?.id, registro?.id, assist?.documentos, files]);
+  useEffect(() => void limparPecasAntigas(), []);
+
   const guardarCasoAvaliacao = async (escolhidos: File[] | null) => {
     if (!assist) return;
     let pecas = files;
-    if (escolhidos) {
-      const porNome = new Map(escolhidos.map((f) => [f.name.slice(0, 300), f]));
-      const faltam = assist.documentos.filter((d) => !porNome.has(d.nome));
-      if (faltam.length) throw new Error(`Faltam peças deste exame (o nome do arquivo deve ser o mesmo): ${faltam.map((d) => d.nome).join('; ')}.`);
-      const { relerPeca } = await import('./lib/avaliacao');
-      pecas = await Promise.all(assist.documentos.map((d) => relerPeca(porNome.get(d.nome)!, d.tipo as UploadedFileItem['role'])));
-    } else if (!pecasDoExame(assist)) throw new Error('Os arquivos na tela não são as peças deste exame. Abra o registro de novo pela lista e escolha as peças.');
+    if (escolhidos) pecas = await relerPecas(assist, escolhidos);
+    else if (!pecasDoExame(assist)) throw new Error('Os arquivos na tela não são as peças deste exame. Abra o registro de novo pela lista e escolha as peças.');
     const { baixarCaso } = await import('./lib/avaliacao');
     await baixarCaso(assist, pecas);
   };
@@ -752,10 +785,7 @@ export default function App() {
   const abrirDoLote = async (p: ProcessoNaFila) => {
     if (!p.casoId) return;
     const pecas = filaLote.pecas(p.id) ?? [];
-    if (!(await abrirCasoDaLista(p.casoId))) return;
-    setFiles(pecas);
-    setNotes('');
-    setSecurityWarnings(pecas.flatMap((f) => (f.textPreview ? detectarInjecao(f.textPreview, f.name) : [])));
+    if (!(await abrirCasoDaLista(p.casoId, 'lote', pecas))) return;
     window.scrollTo({ top: 0 });
   };
 
@@ -982,11 +1012,42 @@ export default function App() {
     setErrorMessage(null);
     setSecurityWarnings([]);
     setRegistro(null);
+    setOrigemRegistro('inicio');
+    pecasGuardadasRef.current = '';
+    setPecasNaoGuardadas(false);
     setDuplicado(null);
     setAcessoAberto(false);
     setSalvamento({ estado: 'novo' });
     baselineRef.current = '';
     atualizarLista();
+  };
+
+  /** Volta à tela de onde o registro foi aberto (lista, lote ou banco de decisões), depois de gravar as alterações. */
+  const voltarDoRegistro = async () => {
+    const dados = resultRef.current;
+    const aberto = registroRef.current?.id;
+    const porGravar = () => JSON.stringify(resultRef.current) !== baselineRef.current || registroRef.current?.status !== statusGravadoRef.current;
+    if (pedidoAtivo && !assist?.aguardando?.loteId && !window.confirm('Há um pedido à IA em andamento, que será cancelado. Voltar assim mesmo?')) return;
+    if (dados && dados.meta?.provedor !== 'exemplo') {
+      if (aberto && salvamentoRef.current.estado !== 'conflito') {
+        for (let i = 0; i < 50 && salvandoRef.current; i++) await new Promise((ok) => setTimeout(ok, 200));
+        if (porGravar()) await gravar();
+      }
+      // trocou de tela enquanto gravava
+      if (registroRef.current?.id !== aberto) return;
+      if ((!aberto || porGravar()) && !window.confirm('Há alterações que não foram gravadas e serão perdidas. Voltar assim mesmo?')) return;
+    }
+    const origem = origemRegistro;
+    handleReset();
+    if (origem === 'lote') setLoteAberto(true);
+    if (origem === 'banco') setBancoAberto(true);
+    window.scrollTo({ top: 0 });
+  };
+  /** Fecha a pesquisa ou o banco de decisões: volta ao lote, se foi de lá que a pessoa saiu. */
+  const fecharTela = () => {
+    setConsultaAberta(false);
+    setBancoAberto(false);
+    if (saiuDoLote) setLoteAberto(true);
   };
 
   const alterarNumero = (n: string) => {
@@ -1016,9 +1077,18 @@ export default function App() {
     }
   };
 
-  const abrirCasoDaLista = async (id: string) => {
+  const abrirCasoDaLista = async (id: string, origem: 'inicio' | 'banco' | 'lote' = 'inicio', pecas: UploadedFileItem[] = []) => {
     try {
-      adotarCaso(await nuvem.casos.obter(id));
+      const c = await nuvem.casos.obter(id);
+      // as peças na tela são de outro exame, ainda que com os mesmos nomes de arquivo: valem só as deste registro
+      const doCaso = pecas.length ? pecas : usuario ? await lerPecasGuardadas(usuario.id, id) : [];
+      adotarCaso(c);
+      setOrigemRegistro(origem);
+      pecasGuardadasRef.current = doCaso.length && !pecas.length ? id : '';
+      setPecasNaoGuardadas(false);
+      setFiles(doCaso);
+      setNotes('');
+      setSecurityWarnings(doCaso.flatMap((f) => (f.textPreview ? detectarInjecao(f.textPreview, f.name) : [])));
       return true;
     } catch (e) {
       sessaoExpirada(e);
@@ -1030,6 +1100,7 @@ export default function App() {
     if (!window.confirm(`Excluir definitivamente o registro ${c.numeroProcesso}, com todo o histórico?`)) return;
     try {
       await nuvem.casos.excluir(c.id);
+      if (usuario) void apagarPecas(usuario.id, c.id).catch(() => {});
       if (registro?.id === c.id) handleReset();
       atualizarLista();
     } catch (e) {
@@ -1061,6 +1132,12 @@ export default function App() {
     { id: 'precedentes', rotulo: 'Precedentes', contagem: alertasPrecedentes || undefined, alerta: alertasPrecedentes > 0 },
   ];
 
+  const botaoVoltar = (
+    <button type="button" onClick={() => void voltarDoRegistro()} className="-ml-1 mb-4 inline-flex items-center gap-1.5 rounded px-1 text-[13px] text-tinta-3 hover:text-tinta">
+      <ArrowLeft className="size-3.5" /> {origemRegistro === 'lote' ? 'Voltar ao lote' : origemRegistro === 'banco' ? 'Voltar às decisões' : 'Voltar'}
+    </button>
+  );
+
   if (autenticando) return <div className="min-h-screen" aria-busy="true" />;
   if (!usuario) return <LoginView onLogin={setUsuario} />;
 
@@ -1069,6 +1146,7 @@ export default function App() {
       <Header
         onOpenGuide={() => setIsGuideOpen(true)}
         onOpenConsulta={() => {
+          setSaiuDoLote((v) => Boolean(loteAberto) || (v && bancoAberto));
           setBancoAberto(false);
           setConsultaAberta(true);
           setLoteAberto((v) => v && false);
@@ -1076,6 +1154,7 @@ export default function App() {
         onOpenBanco={
           usuario
             ? () => {
+                setSaiuDoLote((v) => Boolean(loteAberto) || (v && consultaAberta));
                 setConsultaAberta(false);
                 setLoteAberto((v) => v && false);
                 setBancoAberto(true);
@@ -1121,9 +1200,9 @@ export default function App() {
           </div>
         )}
         {loteAberto ? null : bancoAberto ? (
-          <BancoDecisoesView usuario={usuario ? { id: usuario.id, papel: usuario.papel } : null} onAbrirCaso={abrirCasoDaLista} onClose={() => setBancoAberto(false)} />
+          <BancoDecisoesView usuario={usuario ? { id: usuario.id, papel: usuario.papel } : null} onAbrirCaso={(id) => abrirCasoDaLista(id, 'banco')} onClose={fecharTela} />
         ) : consultaAberta ? (
-          <PesquisaView baseCustom={baseCustom} onBaseChange={handleBaseChange} onClose={() => setConsultaAberta(false)} />
+          <PesquisaView baseCustom={baseCustom} onBaseChange={handleBaseChange} onClose={fecharTela} />
         ) : !analysisResult ? (
           <>
           {avisosBases.length > 0 && (
@@ -1163,7 +1242,7 @@ export default function App() {
               setLimiteCasos(200);
             }}
             onMaisCasos={temMaisCasos ? () => setLimiteCasos((n) => n + 300) : undefined}
-            onOpenCaso={abrirCasoDaLista}
+            onOpenCaso={(id) => abrirCasoDaLista(id)}
             onDeleteCaso={excluirCaso}
             podeExcluir={(c) => usuario?.papel === 'admin' || c.criadoPor.id === usuario?.id}
             motor={{ nome: descreverPapeis(), pronto: temChave && (!usaCopilot || Boolean(pastaCopilot)), pesquisa: papeis.analista === 'claude' || papeis.analista === 'copilot', estimativa: textoEstimativa }}
@@ -1180,6 +1259,8 @@ export default function App() {
           />
           </>
         ) : assist && emProcesso ? (
+          <>
+          {botaoVoltar}
           <ProcessandoExame
             dados={assist}
             etapa={emProcesso}
@@ -1188,8 +1269,10 @@ export default function App() {
             onCancelar={() => void cancelarEtapa(emProcesso)}
             onNovoExame={handleReset}
           />
+          </>
         ) : (
           <div>
+            {botaoVoltar}
             <CasoCabecalho
               dados={analysisResult}
               estado={analysisResult.meta?.provedor === 'exemplo' ? 'exemplo' : salvamento.estado}
@@ -1223,6 +1306,7 @@ export default function App() {
                 verificador={verificadorApi ? nomeMotor(verificadorApi).nome : null}
                 onVerificar={() => rodarVerificacao(assist, assist.ia.requisitos ?? assist.requisitos ?? [])}
                 semArquivos={!pecasDoExame(assist)}
+                pecas={assist.meta?.provedor === 'exemplo' ? undefined : { files: pecasDoExame(assist) ? files : null, naoGuardadas: pecasNaoGuardadas, onEscolher: escolherPecas, onApagar: apagarPecasDaqui }}
                 onWord={(t) => baixarTextoWord(t, numeroDe(assist))}
                 onNovoExame={handleReset}
                 onCasoAvaliacao={assist.meta?.provedor === 'exemplo' ? undefined : guardarCasoAvaliacao}

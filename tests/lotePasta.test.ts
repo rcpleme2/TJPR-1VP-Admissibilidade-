@@ -32,7 +32,7 @@ describe('lote por pasta', () => {
     expect(p.itens.map((i) => i.papel)).toEqual(['acordao', 'recurso_especial', 'contrarrazoes']);
   });
 
-  it('subpasta sem número usa o número do acórdão; arquivos soltos vão pelo nome ou pelo texto', () => {
+  it('o número vem da pasta, do nome do arquivo ou da pessoa, nunca do texto das peças', () => {
     const itens = organizarPasta([
       peca('raiz/Fulano/1.pdf', acordao(A)),
       peca('raiz/Fulano/2.pdf', resp(A)),
@@ -41,11 +41,20 @@ describe('lote por pasta', () => {
       peca('raiz/avulso.pdf'),
     ]);
     expect(itens.at(-1)!.grupo).toBe(SEM_PROCESSO);
-    const ps = montarProcessos(itens);
-    expect(ps.map((p) => [p.numero, p.impedimentos, p.itens.map((i) => i.papel)])).toEqual([
-      [B, [], ['acordao', 'recurso_especial']],
-      [A, [], ['acordao', 'recurso_especial']],
-    ]);
+    const falta = 'O nome da pasta não traz o número do recurso: informe-o.';
+    const resumo = (ps: ReturnType<typeof montarProcessos>) => ps.map((p) => [p.numero, p.pedeNumero, p.impedimentos]);
+    expect(resumo(montarProcessos(itens))).toEqual([[B, false, []], ['', true, [falta]]]);
+    expect(resumo(montarProcessos(itens, new Set(), { 'pasta:raiz/Fulano': A }))).toEqual([[B, false, []], [A, true, []]]);
+    const errado = A.replace(/-\d\d/, '-00');
+    expect(montarProcessos(organizarPasta([peca(`r/${errado}/acordao.pdf`, acordao(A)), peca(`r/${errado}/resp.pdf`)]))[0]).toMatchObject({ numero: errado, pedeNumero: true, impedimentos: [expect.stringMatching(/dígito verificador/)] });
+  });
+
+  it('pasta do recurso com peças e subpasta do processo principal: vale o número da pasta do recurso', () => {
+    const ps = montarProcessos(organizarPasta([peca(`r/REsp ${A}/Apelação ${B}/acordao ${B}.pdf`, acordao(B)), peca(`r/REsp ${A}/resp.pdf`, resp(B))]));
+    expect(ps).toHaveLength(1);
+    expect(ps[0]).toMatchObject({ numero: A, impedimentos: [], avisos: ['Sem contrarrazões.'], duvida: false });
+    // um processo só: a própria pasta escolhida
+    expect(montarProcessos(organizarPasta([peca(`${A}/acordao.pdf`, acordao(B)), peca(`${A}/resp.pdf`)]))[0].numero).toBe(A);
   });
 
   it('subpasta com arquivos de números diferentes é separada por número', () => {
@@ -57,7 +66,8 @@ describe('lote por pasta', () => {
     expect(d(peca(`r/${A}/acordao.pdf`))[0].impedimentos).toEqual(['Falta o recurso especial.']);
     const dois = d(peca(`r/${A}/acordao.pdf`, acordao(B)), peca(`r/${A}/resp1.pdf`, resp(A)), peca(`r/${A}/resp 2.pdf`, resp(A)))[0];
     expect(dois).toMatchObject({ impedimentos: [], duvida: true });
-    expect(dois.avisos.join(' ')).toMatch(/2 arquivos de recurso especial.*não aparece no acórdão/);
+    expect(dois.avisos.join(' ')).toMatch(/2 arquivos de recurso especial/);
+    expect(dois.numero).toBe(A);
     expect(d(peca(`r/${B}/acordao.pdf`), peca(`r/${B}/resp.pdf`))[0].avisos[0]).toBe('Já existe registro deste processo.');
     expect(d(peca(`r/${A} a/acordao.pdf`), peca(`r/${A} b/acordao.pdf`)).every((p) => p.duvida && /mesmo número/.test(p.avisos[0]))).toBe(true);
   });

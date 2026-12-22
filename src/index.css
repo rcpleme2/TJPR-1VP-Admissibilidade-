@@ -119,3 +119,17 @@
 .destaque-alvo {
   animation: destaque-alvo 1.4s ease-out;
 }
+
+.painel-pecas {
+  margin: 0;
+}
+/* Peças ao lado da conferência: em tela larga, a página cede o espaço do painel. */
+@media (min-width: 1024px) {
+  .painel-pecas {
+    width: 42vw;
+  }
+  .com-pecas main {
+    width: auto;
+    margin-inline: 0 42vw;
+  }
+}
