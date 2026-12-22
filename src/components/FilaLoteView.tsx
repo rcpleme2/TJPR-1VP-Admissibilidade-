@@ -21,7 +21,11 @@ export const FilaLoteView: React.FC<{ fila: FilaLote; estado: EstadoFila; onAbri
   if (!processos.length) return null;
   const andando = processos.filter(emCurso).length;
   const prontos = processos.filter((p) => p.situacao === 'pronto');
-  const semPecas = processos.some((p) => (p.situacao === 'enviar' || (p.etapa === 'inicio' && p.situacao === 'aguardando')) && !fila.pecas(p.id));
+  const comErro = processos.filter((p) => p.situacao === 'erro');
+  // as peças ainda serão enviadas em alguma etapa
+  const pedePecas = processos.filter((p) => p.situacao === 'enviar' || (p.etapa === 'inicio' && p.situacao === 'aguardando'));
+  const usaPecas = pedePecas.length > 0;
+  const semPecas = pedePecas.some((p) => !fila.pecas(p.id));
   const tirar = (p: ProcessoNaFila) => {
     if (emCurso(p) && !p.casoId && !window.confirm(`Tirar ${p.numero || p.nome} da lista? O exame deste processo será cancelado.`)) return;
     fila.tirar([p.id]);
@@ -37,10 +41,15 @@ export const FilaLoteView: React.FC<{ fila: FilaLote; estado: EstadoFila; onAbri
         </p>
       </div>
       {andando > 0 && (
-        <p className="mt-1 text-[13px] text-tinta-3">
-          O resultado costuma sair em menos de 1 hora e pode levar até 24 horas. Mantenha esta página aberta: as peças ficam só nela e são usadas de novo no exame dos requisitos.
-        </p>
+        <p className="mt-1 text-[13px] text-tinta-3">O resultado costuma sair em menos de 1 hora e pode levar até 24 horas.</p>
       )}
+      {usaPecas && !semPecas && (
+        <Nota tom="atencao" className="mt-3">
+          <strong className="block font-semibold text-tinta">Permaneça nesta página até o fim do processamento.</strong>
+          Não feche nem recarregue a página: as peças ficam só nela e ainda serão usadas no exame dos requisitos. Mantenha também a pasta no mesmo lugar do computador, para o caso de ser preciso escolhê-la de novo.
+        </Nota>
+      )}
+      {andando > 0 && !usaPecas && <Nota className="mt-3">Todas as peças já foram enviadas. Se a página for fechada, o resultado é buscado quando ela for aberta de novo.</Nota>}
       {pausa && (
         <Nota tom="obice" role="alert" className="mt-3">
           Envios parados: {pausa}{' '}
@@ -108,6 +117,11 @@ export const FilaLoteView: React.FC<{ fila: FilaLote; estado: EstadoFila; onAbri
           );
         })}
       </ul>
+      {comErro.length > 1 && (
+        <button type="button" onClick={() => fila.tirar(comErro.map((p) => p.id))} className="mr-5 mt-2 text-[13px] text-obice hover:underline">
+          Tirar da lista os {comErro.length} não concluídos
+        </button>
+      )}
       {prontos.length > 1 && (
         <button type="button" onClick={() => fila.tirar(prontos.map((p) => p.id))} className="mt-2 text-[13px] text-toga hover:underline">
           Tirar da lista os {prontos.length} prontos (os registros continuam gravados)

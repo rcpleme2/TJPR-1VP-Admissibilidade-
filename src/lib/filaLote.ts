@@ -54,7 +54,7 @@ const CONSULTA_MS = 60_000;
 const POR_CONSULTA = 20;
 export const emCurso = (p: ProcessoNaFila) => p.situacao === 'enviar' || p.situacao === 'aguardando';
 
-/** Erro que é só deste processo; os demais (limite, chave, conexão) param a fila inteira. */
+/** Erro que é só deste processo; limite e chave param a fila inteira. */
 const soDoProcesso = (e: unknown) => {
   const x = e as { status?: number; codigo?: string };
   return (x.status === 400 && !x.codigo) || x.status === 413;
@@ -65,6 +65,7 @@ export function criarFila(s: ServicosFila) {
   const ouvintes = new Set<() => void>();
   let rodando = false;
   let ultimaConsulta = 0;
+  let falhasSeguidas = 0;
   let memoria = '';
   let estado: EstadoFila = { processos: [] };
 
@@ -176,8 +177,13 @@ export function criarFila(s: ServicosFila) {
       }
     } catch (e) {
       if (soDoProcesso(e)) return mudar(p.id, { situacao: 'erro', mensagem: (e as Error).message });
+      // falha do servidor ou da conexão: o processo fica com erro e os outros seguem; duas em sequência param a fila
+      const status = (e as { status?: number }).status ?? 0;
+      if ((status === 0 || status >= 500) && ++falhasSeguidas < 2) return mudar(p.id, { situacao: 'erro', mensagem: (e as Error).message });
+      falhasSeguidas = 0;
       return pausar((e as Error).message);
     }
+    falhasSeguidas = 0;
     // tirado da lista durante o envio
     if (!achar(p.id)) return s.cancelar(r.id);
     mudar(p.id, { situacao: 'aguardando', loteId: r.id, numeros, em: new Date().toISOString() });

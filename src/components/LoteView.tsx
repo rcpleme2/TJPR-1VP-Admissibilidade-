@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, ChevronDown, FolderOpen, Loader2 } from 'lucide-react';
+import { ArrowLeft, ChevronDown, FolderOpen, Loader2, X } from 'lucide-react';
 import { custoPrevistoLote, formatarUsd } from '../../shared/custos';
 import { detectarInjecao } from '../../shared/injecao';
 import { extensaoAceita, montarProcessos, organizarPasta, SEM_PROCESSO, type ItemLote, type PapelLote, type PecaLida, type ProcessoLote } from '../../shared/lotePasta';
@@ -177,6 +177,13 @@ export const LoteView: React.FC<Props> = ({ onClose, modelos, fila, onAbrir, sem
   };
 
   const mudar = (id: string, patch: Partial<ItemLote>) => setItens((l) => l.map((i) => (i.id === id ? { ...i, ...patch, nota: undefined } : i)));
+  /** Tira processos da lista (nada é apagado do computador). */
+  const excluir = (ps: ProcessoLote[]) => {
+    const fora = new Set(ps.map((p) => p.chave));
+    setItens((l) => l.filter((i) => !fora.has(i.grupo)));
+  };
+  const marcarTodos = (v: boolean) => setMarcados(Object.fromEntries(processos.map((p) => [p.chave, v])));
+  const comProblema = processos.filter((p) => p.impedimentos.length);
   const nomeDe = (p: ProcessoLote) => p.numero || p.pasta || 'Sem número';
 
   const linhaPeca = (i: ItemLote) => (
@@ -296,6 +303,19 @@ export const LoteView: React.FC<Props> = ({ onClose, modelos, fila, onAbrir, sem
               </label>
             )}
           </div>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 border-b border-linha py-2.5 text-[13px]">
+            <button type="button" onClick={() => marcarTodos(true)} className="text-toga hover:underline">
+              Marcar todos
+            </button>
+            <button type="button" onClick={() => marcarTodos(false)} className="text-toga hover:underline">
+              Desmarcar todos
+            </button>
+            {comProblema.length > 0 && (
+              <button type="button" onClick={() => excluir(comProblema)} className="text-obice hover:underline">
+                Excluir da lista {comProblema.length === 1 ? 'o processo com problema' : `os ${comProblema.length} processos com problema`}
+              </button>
+            )}
+          </div>
           <ul className="divide-y divide-linha">
             {(soPendentes ? pendentes : processos).map((p) => {
               const aberto = abertos[p.chave] ?? (p.impedimentos.length > 0 || p.duvida);
@@ -327,6 +347,9 @@ export const LoteView: React.FC<Props> = ({ onClose, modelos, fila, onAbrir, sem
                       {enviados} {enviados === 1 ? 'peça' : 'peças'}
                       <ChevronDown aria-hidden className={`size-4 transition-transform ${aberto ? 'rotate-180' : ''}`} />
                     </button>
+                    <button type="button" aria-label={`Excluir ${nomeDe(p)} da lista`} title="Excluir da lista (nada é apagado do computador)" onClick={() => excluir([p])} className="rounded p-0.5 text-tinta-3 hover:text-obice">
+                      <X className="size-4" />
+                    </button>
                   </div>
                   {(p.impedimentos.length > 0 || p.avisos.length > 0) && (
                     <ul className="mt-1.5 space-y-0.5 pl-7 text-[13px]">
@@ -347,11 +370,12 @@ export const LoteView: React.FC<Props> = ({ onClose, modelos, fila, onAbrir, sem
               );
             })}
           </ul>
-          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-linha pt-4">
+          <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-linha bg-papel py-4">
             <label className="flex cursor-pointer items-center gap-2 text-sm text-tinta-2">
               <input type="checkbox" checked={restrito} onChange={(e) => setRestrito(e.target.checked)} />
               Criar os registros com acesso restrito (segredo de justiça)
             </label>
+            {escolhidos.length < processos.length && <p className="text-[13px] text-tinta-3">Só os marcados são enviados. Os demais continuam na lista e podem ir depois.</p>}
             {semChave ? (
               <Botao onClick={onConfigurar}>Configurar a chave do Claude</Botao>
             ) : (

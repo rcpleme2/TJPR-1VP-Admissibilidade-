@@ -128,6 +128,22 @@ describe('fila do lote por pasta', () => {
     expect(g.estado().processos.map((p) => p.situacao)).toEqual(['erro', 'aguardando']);
   });
 
+  it('falha do servidor num processo não impede os outros; em sequência, para a fila', async () => {
+    const s = servicos();
+    const enviar = s.enviar;
+    let vez = 0;
+    s.enviar = (...a) => (vez++ ? enviar(...a) : Promise.reject(Object.assign(new Error('indisponível'), { status: 502 })));
+    const f = criarFila(s);
+    f.incluir([um('a'), um('b')], false);
+    await espera();
+    expect(f.estado().processos.map((p) => p.situacao)).toEqual(['erro', 'aguardando']);
+    s.enviar = () => Promise.reject(new Error('sem conexão'));
+    f.incluir([um('c'), um('d'), um('e')], false);
+    await espera();
+    expect(f.estado().processos.slice(2).map((p) => p.situacao)).toEqual(['erro', 'enviar', 'enviar']);
+    expect(f.estado().pausa).toBe('sem conexão');
+  });
+
   it('registro aberto na tela fica por conta da tela, e o que ela gravou não é sobrescrito', async () => {
     const f = criarFila(servicos());
     f.incluir([um()], false);
