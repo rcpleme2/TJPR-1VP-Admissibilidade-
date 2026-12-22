@@ -3,6 +3,7 @@ import {
   arquivosNaoLidos,
   chavesConferencia,
   chavesPendentes,
+  classificarNorma,
   complemento,
   dataMinuta,
   CAMPOS_REQUISITOS,
@@ -11,6 +12,7 @@ import {
   montarSistema,
   montarSistemaComum,
   montarTarefa,
+  normalizarValor,
   normalizarVerificacao,
   obicesDaQuestao,
   passoAtual,
@@ -21,15 +23,20 @@ import {
   redigirMinuta,
   RequisitosSchema,
   respostaItens,
+  resultadoProposto,
   ResultadoAssistenteSchema,
   type Questao,
   type Requisitos,
 } from '../shared/assistente';
+import { exameCompleto } from '../shared/decisoes';
+import { porQuestao } from '../server/assistente';
 import { exemploAssistente } from '../server/exemploAssistente';
 
 const vazio = <C extends readonly string[]>(c: C) => Object.fromEntries(c.map((k) => [k, ''])) as Record<C[number], string>;
 const q = (numero: string, extra: Partial<Questao> = {}): Questao => ({ ...vazio(CAMPOS_TRIAGEM), numero, titulo: `Questão ${numero}`, tema: 'nao', ...extra });
 const req = (numero: string, extra: Partial<Requisitos> = {}): Requisitos => ({ ...vazio(CAMPOS_REQUISITOS), numero, ...extra });
+const completo = (numero: string, extra: Partial<Requisitos> = {}): Requisitos =>
+  req(numero, { norma: 'federal', fundamentacao: 'sim', prequestionamento: 'sim', fundamentos: 'sim', fatos: 'nao', jurisprudencia: 'nao', divergencia: 'nao', ...extra });
 const dados = (decisao = 'colegiada') => ({ decisao, decisaoJustificativa: 'j', decisaoTrecho: 't' });
 
 describe('prejudicial: precedência do código', () => {
@@ -72,7 +79,65 @@ describe('óbices e desfecho por questão', () => {
   it('desfecho: conforme → negar seguimento; óbice → inadmitir; nada → admitir', () => {
     expect(desfechoQuestao(q('1', { tema: 'conforme' }), undefined)).toBe('NEGAR_SEGUIMENTO');
     expect(desfechoQuestao(q('1'), req('1', { fatos: 'provas' }))).toBe('INADMITIR');
-    expect(desfechoQuestao(q('1'), req('1', { fatos: 'nao' }))).toBe('ADMITIR');
+    expect(desfechoQuestao(q('1'), completo('1'))).toBe('ADMITIR');
+  });
+  it('falta de resposta ou valor inválido não vira admissão', () => {
+    expect(desfechoQuestao(q('1'), req('1'))).toBe('NAO_EXAMINADA');
+    expect(desfechoQuestao(q('1'), undefined)).toBe('NAO_EXAMINADA');
+    expect(desfechoQuestao(q('1'), completo('1', { fatos: 'talvez' }))).toBe('NAO_EXAMINADA');
+    expect(desfechoQuestao(q('1', { tema: '' }), completo('1'))).toBe('NAO_EXAMINADA');
+    // alega os arts. 489/1.022: a resposta sobre a omissão é obrigatória
+    expect(desfechoQuestao(q('1', { dispositivos: 'art. 1.022, II, do CPC' }), completo('1'))).toBe('NAO_EXAMINADA');
+    expect(normalizarValor('fatos', ' Não ')).toBe('nao');
+    expect(normalizarValor('prequestionamento', 'SEMED')).toBe('semEd');
+    const r = exemploAssistente();
+    const conferidos = Object.fromEntries(chavesConferencia(r).map((k) => [k, { por: 'x', em: '2026-01-01T00:00:00Z' }]));
+    const ruim = { ...r, conferidos, requisitos: r.requisitos!.map((x) => (x.numero === '3' ? { ...x, fatos: '' } : x)) };
+    expect(chavesPendentes({ ...r, conferidos })).toEqual([]);
+    expect(chavesPendentes(ruim)).toEqual(['q3.fatos']);
+    expect(resultadoProposto(ruim)).toBe('Exame incompleto');
+    expect(exameCompleto(ruim)).toBe(false);
+    expect(redigirMinuta(ruim)).toContain('[dispositivo pendente');
+  });
+  it('a resposta de uma questão nunca vai para outra', () => {
+    const itens = [req('Questão 1', { fatos: 'Não' }), req('3', { fatos: 'provas' })];
+    const log = [{ etapa: 'x', inicio: '', segundos: 0, modelo: 'm', ok: true, detalhe: '', entrada: 0, saida: 0, usd: null }];
+    const r = porQuestao(itens, [q('1'), q('2'), q('3')], log);
+    expect(r.map((x) => [x.numero, x.fatos])).toEqual([['1', 'nao'], ['2', ''], ['3', 'provas']]);
+    expect(log[0]!.detalhe).toContain('a questão 2');
+    // sem nenhum número e com a quantidade exata, vale a ordem
+    expect(porQuestao([req('', { fatos: 'nao' }), req('', { fatos: 'provas' })], [q('1'), q('2')]).map((x) => x.fatos)).toEqual(['nao', 'provas']);
+  });
+  it('norma constitucional, local, súmula e ato infralegal têm óbice próprio', () => {
+    expect(classificarNorma('art. 5º, X, da Constituição Federal; art. 93 da CF')).toBe('constitucional');
+    expect(classificarNorma('art. 3º da Lei Estadual 1.234/2000')).toBe('local');
+    expect(classificarNorma('Súmula 54/STJ')).toBe('sumula');
+    expect(classificarNorma('art. 2º da Resolução 1.000/2021 da ANEEL')).toBe('infralegal');
+    expect(classificarNorma('art. 5º da CF; art. 186 do Código Civil')).toBe('federal');
+    expect(classificarNorma('')).toBe('federal');
+    const f = (norma: string) => obicesDaQuestao(q('1'), completo('1', { norma })).map((o) => o.fundamento);
+    expect(f('local')).toEqual(['Súmula 280/STF']);
+    expect(f('sumula')).toEqual(['Súmula 518/STJ']);
+    expect(f('constitucional')).toEqual(['art. 102, III, da CF']);
+    expect(f('')).toEqual([]);
+    // registro anterior, sem o campo: não há o que conferir nem o que bloquear
+    const r = exemploAssistente();
+    const antigo = { ...r, requisitos: r.requisitos!.map((x) => ({ ...x, norma: '' })) };
+    expect(chavesConferencia(antigo).some((k) => k.endsWith('.norma'))).toBe(false);
+  });
+  it('minuta: omissão reconhecida, resultado misto e divergência', () => {
+    const base = exemploAssistente();
+    const m = (questoes: Questao[], requisitos: Requisitos[]) => redigirMinuta({ ...base, questoes, requisitos, prejudicial: null });
+    const omissao = m([q('1', { dispositivos: 'art. 1.022 do CPC' })], [completo('1', { omissao: 'omisso' })]);
+    expect(omissao).not.toContain('O acórdão debateu a matéria');
+    expect(omissao).toContain('não examinou');
+    expect(omissao).toContain('admito o recurso especial');
+    const misto = m([q('1', { tema: 'conforme', temaNum: '5' }), q('2'), q('3')], [completo('2'), completo('3', { fatos: 'provas' })]);
+    expect(misto).toContain('Admito-o quanto a "Questão 2"');
+    expect(misto).toContain('o exame da questão relativa a "Questão 3"');
+    expect(misto).not.toContain('Admito-o quanto ao restante');
+    expect(m([q('1')], [completo('1', { divergencia: 'semCotejo' })])).not.toContain('Súmula nº 13');
+    expect(m([q('1')], [completo('1', { divergencia: 'paradigmaProprio' })])).not.toContain('cotejo');
   });
 });
 

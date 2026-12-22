@@ -47,6 +47,7 @@ export function exemploAssistente(): ResultadoAssistente {
   const requisitos = [
     {
       numero: '1',
+      norma: 'federal',
       omissao: 'enfrentou',
       omissaoJustificativa: 'O acórdão dos embargos examinou a alegação de culpa exclusiva e a afastou com base na prova dos autos.',
       omissaoTrecho: 'a tese de culpa exclusiva da vítima foi expressamente analisada e afastada, à míngua de prova da frenagem injustificada',
@@ -59,6 +60,7 @@ export function exemploAssistente(): ResultadoAssistente {
     },
     {
       numero: '2',
+      norma: 'federal',
       omissao: '',
       fundamentacao: 'sim',
       prequestionamento: 'sim',
@@ -73,6 +75,7 @@ export function exemploAssistente(): ResultadoAssistente {
     },
     {
       numero: '3',
+      norma: 'federal',
       omissao: '',
       fundamentacao: 'sim',
       fundamentacaoJustificativa: 'O recurso indica com clareza o dispositivo e por que o termo inicial estaria errado.',

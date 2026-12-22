@@ -223,7 +223,7 @@ describe('API HTTP', () => {
       if (/\/models\?/.test(String(url))) return new Response(JSON.stringify({ models: [] }), { status: 200 });
       const corpo = String(init?.body ?? '');
       sistemas.push(corpo);
-      const tipo = /Campos do formato: documentosLidos/.test(corpo) ? 'dados' : /Campos do formato: numero, omissao/.test(corpo) ? 'requisitos' : /Campos do formato: numero, conclusao/.test(corpo) ? 'verificacao' : 'triagem';
+      const tipo = /Campos do formato: documentosLidos/.test(corpo) ? 'dados' : /Campos do formato: numero, norma/.test(corpo) ? 'requisitos' : /Campos do formato: numero, conclusao/.test(corpo) ? 'verificacao' : 'triagem';
       urls.push(`${tipo} ${String(url)}`);
       const itens =
         tipo === 'dados'

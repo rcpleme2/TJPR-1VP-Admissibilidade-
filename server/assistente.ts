@@ -17,13 +17,16 @@ import crypto from 'node:crypto';
 import { z } from 'zod';
 import {
   arquivosNaoLidos,
+  classificarNorma,
   completarPrompts,
+  CONCLUSOES_REQUISITOS,
   conferirTemasNaBase,
   DadosSchema,
   ItemVerificacaoIaSchema,
   MAX_INSTRUCOES_ASSISTENTE,
   montarSistemaComum,
   montarTarefa,
+  normalizarValor,
   normalizarVerificacao,
   PromptsSchema,
   QuestaoIaSchema,
@@ -311,7 +314,7 @@ export async function iniciarExame(p: PedidoAssistente, apiKey: string, etapa: (
   const dados = rDados.value[0]!;
   // o código confere na base do STJ os temas indicados (número, situação e texto oficial da tese)
   const conferidos = conferirTemasNaBase(
-    rTriagem.value.map((q, i) => ({ ...q, numero: String(i + 1) })),
+    rTriagem.value.map((q, i) => ({ ...q, tema: normalizarValor('tema', q.tema), numero: String(i + 1) })),
     apoio.base?.indice ?? null,
   );
   const questoes = conferidos.questoes;
@@ -330,10 +333,28 @@ export async function iniciarExame(p: PedidoAssistente, apiKey: string, etapa: (
   };
 }
 
-/** Um item por questão, pelo número; a que faltar fica vazia (a pessoa completa na conferência). */
-function porQuestao(itens: Requisitos[], numeros: string[]): Requisitos[] {
-  const porNumero = new Map(itens.map((x) => [x.numero.trim().replace(/^quest[ãa]o\s*/i, ''), x]));
-  return numeros.map((n, i) => ({ ...(porNumero.get(n) ?? itens[i] ?? RequisitosSchema.parse({})), numero: n }));
+/**
+ * Um item por questão, pelo número; a que faltar fica vazia (a pessoa completa na conferência) e nunca recebe a resposta
+ * de outra. Só se a IA omitiu todos os números e devolveu a quantidade exata vale a ordem. Os valores saem na grafia do sistema.
+ */
+export function porQuestao(itens: Requisitos[], questoes: Array<Pick<Questao, 'numero'> & Partial<Questao>>, log: LogEtapa[] = []): Requisitos[] {
+  const limpo = (x: Requisitos) => x.numero.trim().replace(/^quest[ãa]o\s*/i, '');
+  const semNumeros = itens.length === questoes.length && itens.every((x) => !limpo(x));
+  const porNumero = new Map(itens.map((x) => [limpo(x), x]));
+  const faltam: string[] = [];
+  const out = questoes.map((q, i) => {
+    const achado = porNumero.get(q.numero) ?? (semNumeros ? itens[i] : undefined);
+    if (!achado) {
+      faltam.push(q.numero);
+      return { ...RequisitosSchema.parse({}), norma: classificarNorma(q.dispositivos ?? ''), numero: q.numero };
+    }
+    const r = { ...achado, numero: q.numero };
+    for (const c of CONCLUSOES_REQUISITOS) r[c] = normalizarValor(c, r[c]);
+    if (!r.norma) r.norma = classificarNorma(q.dispositivos ?? '');
+    return r;
+  });
+  if (faltam.length && log.length) log[log.length - 1]!.detalhe = `A IA não respondeu sobre ${faltam.length > 1 ? 'as questões' : 'a questão'} ${faltam.join(', ')}.`;
+  return out;
 }
 
 /** No Claude em lote, o lote passa a ser retomável: o número vai para a tela e o lote sobrevive ao fechamento da página. */
@@ -359,7 +380,7 @@ export async function examinarRequisitos(
   const log: LogEtapa[] = [];
   const itens = await pedir('requisitos', motor, montarSistemaComum(prompts, p.instrucoes, marca), partes, RequisitosSchema, log, etapa, chamar);
   return {
-    requisitos: porQuestao(itens, questoes.map((q) => q.numero)),
+    requisitos: porQuestao(itens, questoes, log),
     log,
     motor: { provedor: motor.provider, modelo: motor.model },
     ...(juris.em ? { acordaosStj: juris.acordaosStj, baseJurisEm: juris.em } : {}),
@@ -420,7 +441,7 @@ export function resultadoRetomado(
   if (etapa === 'requisitos') {
     const v = validarItens(texto, RequisitosSchema);
     if (!v.ok) throw new ProviderError(`${NOME[etapa]}: a resposta do lote veio fora do formato (${v.erro.slice(0, 200)}). Comece um novo exame com os arquivos.`, 502, false);
-    return { requisitos: porQuestao(v.itens, numeros), log, motor };
+    return { requisitos: porQuestao(v.itens, numeros.map((numero) => ({ numero })), log), log, motor };
   }
   const v = validarItens(texto, ItemVerificacaoIaSchema);
   if (!v.ok) throw new ProviderError(`${NOME[etapa]}: a resposta do lote veio fora do formato (${v.erro.slice(0, 200)}). Peça a verificação de novo com os arquivos.`, 502, false);

@@ -22,7 +22,7 @@ import {
 import { consolidar, regrasEstruturais } from '../shared/agenteChecagens';
 import { EntradasPrazoSchema } from '../shared/schema';
 import { relatorioDivergencias, type RegistroParaRelatorio } from '../shared/divergencias';
-import { aplicarEdicao, EdicaoDecisaoSchema, filtrarDecisoes, FiltroDecisoesSchema, indiceDecisoes, montarDecisao, type Decisao } from '../shared/decisoes';
+import { aplicarEdicao, EdicaoDecisaoSchema, exameCompleto, filtrarDecisoes, FiltroDecisoesSchema, indiceDecisoes, montarDecisao, type Decisao } from '../shared/decisoes';
 import { alteracoesDetalhadas } from '../shared/trilha';
 import type { Store } from './store/types';
 
@@ -75,7 +75,7 @@ export function criarRotasCasos(store: Store) {
   };
   /** Ao concluir um registro do assistente, se a pessoa escolher, a decisão entra (ou é regerada) no banco, sem o nome das partes. */
   const incluirNoBanco = async (caso: Caso, autor: Autor) => {
-    if (caso.status !== 'concluido' || !ehAssistente(caso.dados)) return;
+    if (caso.status !== 'concluido' || !ehAssistente(caso.dados) || !exameCompleto(caso.dados)) return;
     await store.decisoes.salvar(montarDecisao(caso.id, caso.numeroProcesso, caso.dados, autor, new Date().toISOString()));
     cacheDecisoes = null;
   };

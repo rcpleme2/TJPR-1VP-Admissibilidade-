@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { History, Loader2 } from 'lucide-react';
 import { ehAgente, ehAssistente, numeroDe, STATUS_CASO, validarCNJ, type RegistroDados, type StatusCaso } from '../../shared/registro';
 import { ROTULO_TIPO_RECURSO } from '../../shared/agente';
+import { exameCompleto } from '../../shared/decisoes';
 import { nuvem } from '../lib/nuvem';
 import { Botao, dataHora } from './ui';
 
@@ -42,6 +43,7 @@ export const CasoCabecalho: React.FC<Props> = (p) => {
   const [incluir, setIncluir] = useState(true);
   const [noBanco, setNoBanco] = useState<boolean | null>(null);
   const ehAssist = Boolean(assist);
+  const completo = !assist || exameCompleto(assist);
   useEffect(() => {
     if (!ehAssist || !p.casoId) return setNoBanco(null);
     let vivo = true;
@@ -199,11 +201,13 @@ export const CasoCabecalho: React.FC<Props> = (p) => {
             Concluir o exame
           </p>
           <label className="flex cursor-pointer items-start gap-2.5 text-sm text-tinta-2">
-            <input type="checkbox" checked={incluir} onChange={(e) => setIncluir(e.target.checked)} className="mt-0.5 size-4 accent-acento" />
+            <input type="checkbox" checked={incluir && completo} disabled={!completo} onChange={(e) => setIncluir(e.target.checked)} className="mt-0.5 size-4 accent-acento" />
             <span>
               {noBanco ? 'Atualizar a decisão no banco de decisões' : 'Incluir a decisão no banco de decisões'}
               <span className="block text-[13px] text-tinta-3">
-                {noBanco
+                {!completo
+                  ? 'Há questão sem exame completo: a decisão não pode entrar no banco.'
+                  : noBanco
                   ? incluir
                     ? 'A versão incluída antes é substituída por esta, inclusive as edições feitas no banco.'
                     : 'A decisão incluída antes continua no banco, como está.'
@@ -217,7 +221,7 @@ export const CasoCabecalho: React.FC<Props> = (p) => {
               variante="primario"
               onClick={() => {
                 setConcluindo(false);
-                p.onStatus('concluido', incluir);
+                p.onStatus('concluido', incluir && completo);
               }}
             >
               Concluir

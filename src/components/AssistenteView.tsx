@@ -9,6 +9,7 @@ import {
   passoAtual,
   redigirMinuta,
   chavesPendentes,
+  chavesSemResposta,
   conferirTemaNaBase,
   numeroDoTema,
   temaBaseAtual,
@@ -55,6 +56,7 @@ const TOM_DESFECHO: Record<string, Tom> = {
   NEGAR_SEGUIMENTO: 'obice',
   SOBRESTAR: 'atencao',
   RETRATACAO: 'atencao',
+  NAO_EXAMINADA: 'atencao',
 };
 
 const hora = (iso: string) =>
@@ -394,6 +396,7 @@ export const AssistenteView: React.FC<Props> = ({
   const chaves = chavesConferencia(r);
   // conferida ou alterada pela pessoa; a minuta só é gerada quando não resta nenhuma pendente
   const pendentes = chavesPendentes(r);
+  const semResposta = chavesSemResposta(r);
   const feitas = chaves.length - pendentes.length;
   const minutaLiberada = passo !== 'conferencia' || !pendentes.length || r.minutaEditada !== undefined;
   const reqs = new Map((r.requisitos ?? []).map((x) => [x.numero, x]));
@@ -712,7 +715,7 @@ export const AssistenteView: React.FC<Props> = ({
             const des = desfechoQuestao(q, req);
             const obs = obicesDaQuestao(q, req);
             const temRequisitos = Boolean(req);
-            const conclusoes: Conclusao[] = ['tema', ...(temRequisitos ? CONCLUSOES_REQUISITOS : [])];
+            const conclusoes: Conclusao[] = ['tema', ...(req ? CONCLUSOES_REQUISITOS.filter((c) => c !== 'norma' || req.norma.trim()) : [])];
             return (
               <Folha key={q.numero} className="overflow-hidden" aria-labelledby={`q-${q.numero}`}>
                 <header className="border-b border-linha px-6 py-5">
@@ -732,6 +735,8 @@ export const AssistenteView: React.FC<Props> = ({
                         ? 'Admissível'
                         : des === 'NEGAR_SEGUIMENTO'
                           ? 'Negar seguimento (tema)'
+                          : des === 'NAO_EXAMINADA'
+                            ? 'Exame incompleto'
                           : `Inadmissível: ${obs.map((o) => o.fundamento).join('; ')}`}
                     </Marca>
                   </div>
@@ -792,6 +797,9 @@ export const AssistenteView: React.FC<Props> = ({
                           </div>
                           <Conferido marcado={Boolean(r.conferidos[chave])} quem={r.conferidos[chave]} onMarcar={(v) => conferir(chave, v)} />
                         </div>
+                        {semResposta.has(chave) && (
+                          <p className="mt-2 text-[13px] font-medium text-atencao">A IA não deu resposta válida neste ponto. Escolha um valor: marcar como conferido não basta.</p>
+                        )}
                         {(origem[`${c}Justificativa`] ?? '').trim() && (
                           <p className="mt-2 max-w-[75ch] text-[14px] leading-snug text-tinta-2">{origem[`${c}Justificativa`]}</p>
                         )}

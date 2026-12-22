@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
+import './rotasAsync';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
@@ -613,7 +614,10 @@ export function createApp(store: Store) {
       return res.status(413).json({ error: 'Arquivos grandes demais. O limite é de cerca de 22 MB de PDFs por análise.' });
     }
     if (err?.type === 'entity.parse.failed') return res.status(400).json({ error: 'Requisição malformada.' });
-    next(err);
+    // erro inesperado (ex.: banco indisponível): atinge só este pedido, não o servidor
+    auditar({ ok: false, evento: 'erro_na_rota', metodo: _req.method, rota: _req.path.replace(/[\w-]{16,}/g, ':id'), erro: err?.name, codigo: err?.code });
+    if (res.headersSent) return next(err);
+    res.status(500).json({ error: 'O servidor não conseguiu concluir este pedido. Tente de novo em instantes.' });
   });
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Rota não encontrada.' }));
@@ -629,6 +633,8 @@ export function createApp(store: Store) {
 }
 
 async function iniciar() {
+  // uma promessa esquecida não pode derrubar os exames em curso: fica no log
+  process.on('unhandledRejection', (e) => console.error(JSON.stringify({ severity: 'ERROR', evento: 'promessa_rejeitada', erro: (e as Error)?.name, mensagem: redigirSegredos(String((e as Error)?.message ?? '')).slice(0, 200) })));
   especificacao(); // falha cedo se o documento do agente estiver ausente ou com marcadores quebrados
   const store = await criarStore();
   await semearAdmin(store, auditar);
@@ -648,6 +654,7 @@ async function iniciar() {
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     console.error(JSON.stringify({ severity: 'ERROR', evento: 'erro_nao_tratado', erro: (err as Error)?.name }));
+    if (res.headersSent) return _next(err);
     res.status(500).json({ error: 'Erro interno.' });
   });
 

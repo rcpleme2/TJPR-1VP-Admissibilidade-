@@ -88,6 +88,13 @@ export function anonimizar(texto: string, partes: { recorrente: string; recorrid
   return t;
 }
 
+/** O exame está completo (toda questão tem desfecho): só assim entra no banco. */
+export function exameCompleto(r: ResultadoAssistente): boolean {
+  if (r.prejudicial && r.decisaoPrejudicial !== 'discordo') return true;
+  const reqs = new Map((r.requisitos ?? []).map((x) => [x.numero.trim(), x]));
+  return r.questoes.length > 0 && r.questoes.every((q) => desfechoQuestao(q, reqs.get(q.numero)) !== 'NAO_EXAMINADA');
+}
+
 // --- Montagem a partir do registro concluído ------------------------------------------------------------------
 
 /** "Súmulas 282 e 356/STF" → ["Súmula 282/STF", "Súmula 356/STF"]. */
@@ -108,6 +115,8 @@ export function montarDecisao(casoId: string, numeroProcesso: string, r: Resulta
   const pre = r.prejudicial && r.decisaoPrejudicial !== 'discordo' ? r.prejudicial : null;
   const questoes: QuestaoDecisao[] = r.questoes.map((q) => {
     const req = reqs.get(q.numero);
+    const desfecho = pre ? pre.destino : desfechoQuestao(q, req);
+    if (desfecho === 'NAO_EXAMINADA') throw new Error('Exame incompleto: a decisão não pode entrar no banco.');
     const trib = tribunalTema(q);
     const fundamentos = pre
       ? [pre.fundamento]
@@ -123,7 +132,7 @@ export function montarDecisao(casoId: string, numeroProcesso: string, r: Resulta
       tema: q.tema.trim(),
       temaNum: numeroTema(q.temaNum),
       ...(numeroTema(q.temaNum) ? { temaTribunal: trib } : {}),
-      desfecho: pre ? pre.destino : desfechoQuestao(q, req),
+      desfecho,
       fundamentos: unicos(fundamentos).slice(0, 20),
     };
   });
