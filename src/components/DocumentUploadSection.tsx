@@ -1,11 +1,11 @@
 import { MAX_INSTRUCOES_ASSISTENTE } from '../../shared/assistente';
 import React, { useEffect, useRef, useState } from 'react';
-import { BarChart3, Check, Loader2, Lock, Plus, Search, Trash2 } from 'lucide-react';
+import { BarChart3, Check, FolderOpen, Loader2, Lock, Plus, Search, Trash2 } from 'lucide-react';
 import { UploadedFileItem } from '../types/admissibility';
 import { LIMITES } from '../../shared/schema';
 import { rotuloRecurso, type CasoResumo } from '../../shared/registro';
 import { ArquivoCard } from './ArquivoCard';
-import { extrairPdf } from '../lib/pdfText';
+import { ACEITA_PECAS, ehMd, ehPdf, lerPeca, MAX_BYTES_PECA } from '../lib/lerPeca';
 import { linksArrastados, temArquivos, temLinks, trazerLinks } from '../lib/extensao';
 import { ROTULO_STATUS } from './CasoCabecalho';
 import { detectarPapel, papelPeloConteudo } from '../../shared/classificacao';
@@ -42,6 +42,8 @@ interface DocumentUploadSectionProps {
   /** Abre o modal de prompts do assistente. */
   onPrompts?: () => void;
   onRelatorio?: () => void;
+  /** Abre a preparação do lote por pasta. */
+  onLote?: () => void;
   promptsAlterados?: number;
 }
 
@@ -80,6 +82,7 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
   podeExcluir,
   onCancel,
   onRelatorio,
+  onLote,
   onPrompts,
   promptsAlterados = 0,
 }) => {
@@ -88,16 +91,15 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
   const handleFileSelection = async (fileList: FileList | File[], roleOverride?: UploadedFileItem['role']) => {
     let quantidade = files.length;
     for (const file of Array.from(fileList)) {
-      const ehPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-      if (!ehPdf) {
-        onError(`"${file.name}" não é um PDF e foi ignorado.`);
+      if (!ehPdf(file) && !ehMd(file)) {
+        onError(`"${file.name}" não é PDF nem .md e foi ignorado.`);
         continue;
       }
       if (quantidade >= LIMITES.maxArquivos) {
         onError(`Limite de ${LIMITES.maxArquivos} arquivos por análise atingido.`);
         break;
       }
-      if (file.size > 60 * 1048576) {
+      if (file.size > MAX_BYTES_PECA) {
         onError(`"${file.name}" tem mais de 60 MB e não pode ser processado no navegador.`);
         continue;
       }
@@ -118,35 +120,19 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
         extraindo: true,
       });
       try {
-        const r = await extrairPdf(file);
-        if (r.escaneado || r.caracteres === 0) {
-          onUpdateFile(id, {
-            extraindo: false,
-            modo: 'pdf',
-            paginas: r.paginas,
-            avisoExtracao: 'PDF sem camada de texto (escaneado): será enviado como PDF, com mais tokens. Se possível, use uma versão pesquisável.',
-          });
-        } else {
-          const novoPapel = papelPeloConteudo(papel, r.texto);
-          const alertas = detectarInjecao(r.texto, file.name);
-          onUpdateFile(id, {
-            ...(novoPapel !== papel ? { role: novoPapel, avisoClassificacao: 'Classificado como acórdão dos embargos: o texto decide embargos de declaração.' } : {}),
-            ...(alertas.length ? { alertasInjecao: alertas } : {}),
-            extraindo: false,
-            modo: 'texto',
-            paginas: r.paginas,
-            textPreview: r.texto,
-            caracteres: r.caracteres,
-            linhasRemovidas: r.linhasRemovidas,
-            protocolo: r.protocolo ?? undefined,
-          });
-        }
-      } catch {
+        const r = await lerPeca(file);
+        const novoPapel = papelPeloConteudo(papel, r.textPreview);
+        const alertas = r.textPreview ? detectarInjecao(r.textPreview, file.name) : [];
         onUpdateFile(id, {
+          ...r,
           extraindo: false,
-          modo: 'pdf',
-          avisoExtracao: 'Não foi possível ler o texto deste PDF: será enviado o arquivo original.',
+          ...(novoPapel !== papel ? { role: novoPapel, avisoClassificacao: 'Classificado como acórdão dos embargos: o texto decide embargos de declaração.' } : {}),
+          ...(alertas.length ? { alertasInjecao: alertas } : {}),
         });
+      } catch (e) {
+        onRemoveFile(id);
+        quantidade--;
+        onError(`"${file.name}" não foi anexado: ${(e as Error).message}`);
       }
     }
   };
@@ -249,7 +235,7 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
       Anexar
       <input
         type="file"
-        accept="application/pdf,.pdf"
+        accept={ACEITA_PECAS}
         multiple={multiplo}
         aria-label={`Anexar: ${titulo}`}
         className="sr-only"
@@ -266,7 +252,12 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_21rem]">
         <div className="min-w-0">
           <h1 className="font-serif text-[32px] font-semibold leading-[1.1] tracking-[-0.015em] text-tinta">Novo exame</h1>
-          <p className="mt-2 max-w-xl text-[15px] text-tinta-2">Anexe o acórdão recorrido, os recursos e, se houver, o acórdão dos embargos e as contrarrazões. O texto dos PDFs é lido aqui no navegador antes do envio.</p>
+          <p className="mt-2 max-w-xl text-[15px] text-tinta-2">Anexe o acórdão recorrido, os recursos e, se houver, o acórdão dos embargos e as contrarrazões. As peças podem ser PDF ou .md e são lidas aqui no navegador antes do envio.</p>
+          {onLote && (
+            <button type="button" onClick={onLote} className="mt-2 inline-flex items-center gap-1.5 text-[13px] font-medium text-toga underline-offset-2 hover:underline">
+              <FolderOpen className="size-3.5" /> Vários processos de uma vez: lote por pasta
+            </button>
+          )}
 
           <section aria-labelledby="autos-titulo" className="mt-8 overflow-hidden rounded-lg border border-linha bg-folha">
             <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-linha px-5 py-3.5">
@@ -280,7 +271,7 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
                     Trazendo {trazendo === 1 ? '1 documento' : `${trazendo} documentos`}…
                   </span>
                 ) : (
-                  'Arraste PDFs ou links de outro site para uma peça ou para qualquer ponto da tela.'
+                  'Arraste PDFs, arquivos .md ou links de outro site para uma peça ou para qualquer ponto da tela.'
                 )}
               </p>
             </header>

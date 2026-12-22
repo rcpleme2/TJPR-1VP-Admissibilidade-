@@ -254,7 +254,7 @@ const normalizarNome = (s: string) =>
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
-    .replace(/\.pdf$|\.txt$/g, '')
+    .replace(/\.(?:pdf|txt|md)$/g, '')
     .replace(/[^a-z0-9]+/g, '');
 
 /** Arquivos enviados que a IA não diz ter lido (compara pelo nome, sem acentos, caixa e extensão). */

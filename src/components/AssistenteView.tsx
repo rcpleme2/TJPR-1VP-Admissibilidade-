@@ -255,7 +255,7 @@ const GuardarCaso: React.FC<{ impedimento: string | null; semArquivos: boolean; 
         ref={entrada}
         type="file"
         multiple
-        accept=".pdf,.txt"
+        accept=".pdf,.md"
         hidden
         onChange={(e) => {
           const l = [...(e.target.files ?? [])];

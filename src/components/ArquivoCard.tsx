@@ -5,6 +5,7 @@ import { estimarTokensPdf, estimarTokensTexto } from '../../shared/textoPdf';
 import { movimentoCompativel } from '../../shared/protocolo';
 import type { UploadedFileItem } from '../types/admissibility';
 import { campoArea } from './ui';
+import { ehPdf } from '../lib/lerPeca';
 import { AlertasInjecaoLista } from './AlertasSeguranca';
 
 interface Props {
@@ -76,7 +77,7 @@ export const ArquivoCard: React.FC<Props> = ({ file, papeis, onUpdateRole, onRem
               </option>
             ))}
           </select>
-          {file.arquivo && (
+          {file.arquivo && ehPdf(file.arquivo) && (
             <button
               type="button"
               onClick={() => setVisualizar(true)}
@@ -92,8 +93,8 @@ export const ArquivoCard: React.FC<Props> = ({ file, papeis, onUpdateRole, onRem
               type="button"
               onClick={() => setAberto((v) => !v)}
               aria-expanded={aberto}
-              aria-label="Ver e editar o texto extraído"
-              title="Texto extraído"
+              aria-label="Ver e editar o texto"
+              title="Texto"
               className="rounded-md p-1.5 text-tinta-3 hover:bg-papel hover:text-tinta"
             >
               <ChevronDown className={`size-4 transition-transform ${aberto ? 'rotate-180' : ''}`} />
@@ -119,7 +120,7 @@ export const ArquivoCard: React.FC<Props> = ({ file, papeis, onUpdateRole, onRem
             onChange={(e) => onUpdate(file.id, { textPreview: e.target.value, caracteres: e.target.value.length })}
             className={`${campoArea} font-serif text-[13px]`}
           />
-          {file.arquivo && (
+          {file.arquivo && ehPdf(file.arquivo) && (
             <label className="flex cursor-pointer items-center gap-2 text-[13px] text-tinta-2">
               <input type="checkbox" checked={file.modo === 'pdf'} onChange={(e) => onUpdate(file.id, { modo: e.target.checked || !file.textPreview ? 'pdf' : 'texto' })} />
               Enviar o PDF original em vez do texto (use se a extração saiu truncada)

@@ -2,14 +2,11 @@ import { CasoAvaliacaoSchema, montarCasoAvaliacao, type ArquivoAvaliacao, type C
 import type { ResultadoAssistente } from '../../shared/assistente';
 import type { UploadedFileItem } from '../types/admissibility';
 import { montarPedido } from './api';
-import { extrairPdf } from './pdfText';
+import { lerPeca } from './lerPeca';
 
 /** Lê de novo uma peça escolhida pela pessoa, do mesmo modo que a tela de envio. */
-export async function lerPeca(f: File, role: UploadedFileItem['role']): Promise<UploadedFileItem> {
-  const base = { id: f.name, name: f.name, size: f.size, role, label: f.name, arquivo: f };
-  if (!/\.pdf$/i.test(f.name)) return { ...base, modo: 'texto', textPreview: await f.text() };
-  const r = await extrairPdf(f);
-  return r.escaneado || !r.caracteres ? { ...base, modo: 'pdf', paginas: r.paginas } : { ...base, modo: 'texto', textPreview: r.texto, paginas: r.paginas };
+export async function relerPeca(f: File, role: UploadedFileItem['role']): Promise<UploadedFileItem> {
+  return { id: f.name, name: f.name, size: f.size, role, label: f.name, arquivo: f, ...(await lerPeca(f)) };
 }
 
 export async function baixarCaso(r: ResultadoAssistente, pecas: UploadedFileItem[]) {

@@ -37,7 +37,7 @@ import { trechosNaoAchados } from '../shared/trechos';
 import { estimarCusto, formatarUsd, tokensDeTexto, TOKENS_POR_PAGINA_PDF } from '../shared/custos';
 import { LoginView } from './components/LoginView';
 import { AlertasSeguranca } from './components/AlertasSeguranca';
-import { nivelDoValor, ROTULO_NIVEL } from '../shared/modelos';
+import { type Nivel, nivelDoValor, ROTULO_NIVEL } from '../shared/modelos';
 import type { AlertaInjecao } from '../shared/injecao';
 import { CasoCabecalho, type EstadoSalvamento } from './components/CasoCabecalho';
 import { Abas, Botao } from './components/ui';
@@ -48,6 +48,7 @@ const DashboardOverview = lazy(() => import('./components/DashboardOverview').th
 const ChecklistView = lazy(() => import('./components/ChecklistView').then((m) => ({ default: m.ChecklistView })));
 const PrecedentsView = lazy(() => import('./components/PrecedentsView').then((m) => ({ default: m.PrecedentsView })));
 const SobrestamentoView = lazy(() => import('./components/SobrestamentoView').then((m) => ({ default: m.SobrestamentoView })));
+const LoteView = lazy(() => import('./components/LoteView').then((m) => ({ default: m.LoteView })));
 const PesquisaView = lazy(() => import('./components/PesquisaView').then((m) => ({ default: m.PesquisaView })));
 const TechnicalGuideModal = lazy(() => import('./components/TechnicalGuideModal').then((m) => ({ default: m.TechnicalGuideModal })));
 const PDFExportModal = lazy(() => import('./components/PDFExportModal').then((m) => ({ default: m.PDFExportModal })));
@@ -83,6 +84,8 @@ export default function App() {
   const [isGuideOpen, setIsGuideOpen] = useState(false);
   const [consultaAberta, setConsultaAberta] = useState(false);
   const [bancoAberto, setBancoAberto] = useState(false);
+  /** Lote por pasta: null até ser aberto; depois fica montado (escondido), para não perder a leitura da pasta. */
+  const [loteAberto, setLoteAberto] = useState<boolean | null>(null);
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -275,6 +278,7 @@ export default function App() {
 
   const adotarCaso = (c: Caso, trocarAba = true) => {
     setConsultaAberta(false);
+    setLoteAberto((v) => v && false);
     setBancoAberto(false);
     setAnalysisResult(c.dados);
     baselineRef.current = JSON.stringify(c.dados);
@@ -418,8 +422,8 @@ export default function App() {
       const porNome = new Map(escolhidos.map((f) => [f.name.slice(0, 300), f]));
       const faltam = assist.documentos.filter((d) => !porNome.has(d.nome));
       if (faltam.length) throw new Error(`Faltam peças deste exame (o nome do arquivo deve ser o mesmo): ${faltam.map((d) => d.nome).join('; ')}.`);
-      const { lerPeca } = await import('./lib/avaliacao');
-      pecas = await Promise.all(assist.documentos.map((d) => lerPeca(porNome.get(d.nome)!, d.tipo as UploadedFileItem['role'])));
+      const { relerPeca } = await import('./lib/avaliacao');
+      pecas = await Promise.all(assist.documentos.map((d) => relerPeca(porNome.get(d.nome)!, d.tipo as UploadedFileItem['role'])));
     } else if (!pecasDoExame(assist)) throw new Error('Os arquivos na tela não são as peças deste exame. Abra o registro de novo pela lista e escolha as peças.');
     const { baixarCaso } = await import('./lib/avaliacao');
     await baixarCaso(assist, pecas);
@@ -465,8 +469,8 @@ export default function App() {
   const faltando = pendencias[0] ?? '';
 
   // estimativa de custo do exame, com o modelo que o nível escolhido vai usar em cada papel feito pela API
-  const modeloDe = (p: Provedor) => {
-    const n = nivelDoValor(config.model[p]) ?? 'intermediario';
+  const modeloDe = (p: Provedor, nivel?: Nivel | '') => {
+    const n = nivel || (nivelDoValor(config.model[p]) ?? 'intermediario');
     return config.niveis?.[p]?.[n]?.id ?? servidor?.modelosReserva?.[p]?.[n];
   };
   const tokensPecas = files.reduce((t, f) => t + (f.modo === 'pdf' ? (f.paginas ?? 20) * TOKENS_POR_PAGINA_PDF : tokensDeTexto(f.caracteres ?? 0)), 0);
@@ -501,6 +505,7 @@ export default function App() {
 
   const abrirResultado = (data: RegistroDados) => {
     setConsultaAberta(false);
+    setLoteAberto((v) => v && false);
     setBancoAberto(false);
     setAnalysisResult(data);
     setRegistro(null);
@@ -1018,11 +1023,13 @@ export default function App() {
         onOpenConsulta={() => {
           setBancoAberto(false);
           setConsultaAberta(true);
+          setLoteAberto((v) => v && false);
         }}
         onOpenBanco={
           usuario
             ? () => {
                 setConsultaAberta(false);
+                setLoteAberto((v) => v && false);
                 setBancoAberto(true);
                 window.scrollTo({ top: 0 });
               }
@@ -1032,6 +1039,7 @@ export default function App() {
         usoChaveGeral={usoGeral}
         onHome={() => {
           setConsultaAberta(false);
+          setLoteAberto((v) => v && false);
           setBancoAberto(false);
         }}
         usuarioNome={usuario?.nome}
@@ -1049,10 +1057,18 @@ export default function App() {
           </div>
         )}
 
-        {!consultaAberta && !bancoAberto && analysisResult && <AlertasSeguranca doSistema={securityWarnings} daIA={v1?.alertasManipulacao} />}
+        {!consultaAberta && !bancoAberto && !loteAberto && analysisResult && <AlertasSeguranca doSistema={securityWarnings} daIA={v1?.alertasManipulacao} />}
 
         <Suspense fallback={<Carregando />}>
-        {bancoAberto ? (
+        {loteAberto !== null && (
+          <div hidden={!loteAberto}>
+            <LoteView
+              onClose={() => setLoteAberto(false)}
+              modelos={{ dados: modeloDe('claude', config.etapas?.dados), triagem: modeloDe('claude', config.etapas?.triagem), requisitos: modeloDe('claude', config.etapas?.requisitos) }}
+            />
+          </div>
+        )}
+        {loteAberto ? null : bancoAberto ? (
           <BancoDecisoesView usuario={usuario ? { id: usuario.id, papel: usuario.papel } : null} onAbrirCaso={abrirCasoDaLista} onClose={() => setBancoAberto(false)} />
         ) : consultaAberta ? (
           <PesquisaView baseCustom={baseCustom} onBaseChange={handleBaseChange} onClose={() => setConsultaAberta(false)} />
@@ -1102,6 +1118,11 @@ export default function App() {
             onConfigurar={() => setConfigAberta(true)}
             onPrompts={() => setPromptsAberto(true)}
             onRelatorio={() => setRelatorioAberto(true)}
+            onLote={() => {
+              setErrorMessage(null);
+              setLoteAberto(true);
+              window.scrollTo({ top: 0 });
+            }}
             promptsAlterados={Object.keys(prompts).length}
           />
           </>

@@ -121,4 +121,19 @@ export function estimarCusto(modelo: string, tokensDocumentos: number, pesquisa:
   return { minimo: cenario(4, 3, 0, 10_000), maximo: cenario(15, 10, 2, 24_000), tokensDocumentos };
 }
 
+/**
+ * Custo previsto de um processo no lote por pasta: os três pedidos (dados, triagem e requisitos), todos em lote, sem contar
+ * o cache nem a verificação. null se faltar o preço de algum modelo.
+ */
+export function custoPrevistoLote(tokensPecas: number, modelos: Record<'dados' | 'triagem' | 'requisitos', string | undefined>): number | null {
+  const entrada = tokensPecas + 8_000;
+  let total = 0;
+  for (const m of [modelos.dados, modelos.triagem, modelos.requisitos]) {
+    const c = m ? custoUsd(m, { ...USO_ZERO, entrada, saida: 5_000 }, entrada, true) : null;
+    if (c === null) return null;
+    total += c;
+  }
+  return total;
+}
+
 export const formatarUsd = (v: number) => `US$ ${v < 0.1 ? v.toFixed(3).replace('.', ',') : v.toFixed(2).replace('.', ',')}`;
