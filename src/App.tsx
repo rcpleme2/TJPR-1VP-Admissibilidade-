@@ -30,7 +30,7 @@ import { baixarMinutaWord, baixarTextoWord } from './lib/exportWord';
 import { apagarDadosLocais, comPreferencias, lerChaves, lerConfig, lerInstrucoes, lerPrompts, preferenciasDe, salvarPrompts, salvarChaves, salvarConfig, salvarInstrucoes, type ConfigMotor } from './lib/storage';
 import { chavesDaExtensao, guardarChavesNaExtensao } from './lib/extensao';
 import { ErroApi, nuvem, type SituacaoChaveGeral, type UsuarioNuvem } from './lib/nuvem';
-import { comNumero, ehAgente, ehAssistente, numeroDe, type Caso, type CasoResumo, type RegistroDados, type StatusCaso } from '../shared/registro';
+import { comNumero, ehAgente, ehAssistente, numeroDe, type AcessoCaso, type Caso, type CasoResumo, type RegistroDados, type StatusCaso } from '../shared/registro';
 import { semMarcadores, type ResultadoAgente } from '../shared/agente';
 import { consolidar } from '../shared/agenteChecagens';
 import { estimarCusto, formatarUsd, tokensDeTexto, TOKENS_POR_PAGINA_PDF } from '../shared/custos';
@@ -54,6 +54,8 @@ const ResultadoAgenteView = lazy(() => import('./components/ResultadoAgenteView'
 const PromptsModal = lazy(() => import('./components/PromptsModal').then((m) => ({ default: m.PromptsModal })));
 const RelatorioDivergenciasModal = lazy(() => import('./components/RelatorioDivergenciasModal').then((m) => ({ default: m.RelatorioDivergenciasModal })));
 const BancoDecisoesView = lazy(() => import('./components/BancoDecisoesView').then((m) => ({ default: m.BancoDecisoesView })));
+const DuplicadoModal = lazy(() => import('./components/DuplicadoModal').then((m) => ({ default: m.DuplicadoModal })));
+const AcessoModal = lazy(() => import('./components/AcessoModal').then((m) => ({ default: m.AcessoModal })));
 const HistoricoModal = lazy(() => import('./components/HistoricoModal').then((m) => ({ default: m.HistoricoModal })));
 
 /** Enquanto uma tela carregada sob demanda chega. */
@@ -131,8 +133,13 @@ export default function App() {
   const [contaAberta, setContaAberta] = useState(false);
   const [histAberto, setHistAberto] = useState(false);
   const [casos, setCasos] = useState<CasoResumo[]>([]);
+  const [limiteCasos, setLimiteCasos] = useState(200);
+  const [temMaisCasos, setTemMaisCasos] = useState(false);
+  /** Já há registro do processo: a pessoa escolhe o que fazer com a análise nova. */
+  const [duplicado, setDuplicado] = useState<{ dados: RegistroDados; existente?: CasoResumo; restritoDe?: string } | null>(null);
+  const [acessoAberto, setAcessoAberto] = useState(false);
   const [buscaCasos, setBuscaCasos] = useState('');
-  const [registro, setRegistro] = useState<{ id: string; versao: number; status: StatusCaso; atualizadoPor: string; atualizadoEm: string; incluirNoBanco?: boolean } | null>(null);
+  const [registro, setRegistro] = useState<{ id: string; versao: number; status: StatusCaso; atualizadoPor: string; atualizadoEm: string; incluirNoBanco?: boolean; criadoPorId: string; recurso?: number; acesso?: AcessoCaso } | null>(null);
   const [salvamento, setSalvamento] = useState<{ estado: EstadoSalvamento; mensagem?: string; conflito?: { versao: number; por: string; em: string } }>({ estado: 'novo' });
   const baselineRef = useRef('');
   const statusGravadoRef = useRef<StatusCaso>('em_analise');
@@ -187,10 +194,13 @@ export default function App() {
   const atualizarLista = useCallback(
     (busca = buscaCasos) =>
       nuvem.casos
-        .listar(busca)
-        .then(setCasos)
+        .listar(busca, limiteCasos)
+        .then((x) => {
+          setCasos(x.casos);
+          setTemMaisCasos(x.temMais);
+        })
         .catch(sessaoExpirada),
-    [buscaCasos],
+    [buscaCasos, limiteCasos],
   );
   useEffect(() => {
     if (!usuario) return;
@@ -261,7 +271,7 @@ export default function App() {
     setAnalysisResult(c.dados);
     baselineRef.current = JSON.stringify(c.dados);
     statusGravadoRef.current = c.status;
-    setRegistro({ id: c.id, versao: c.versao, status: c.status, atualizadoPor: c.atualizadoPor.nome, atualizadoEm: c.atualizadoEm });
+    setRegistro({ id: c.id, versao: c.versao, status: c.status, atualizadoPor: c.atualizadoPor.nome, atualizadoEm: c.atualizadoEm, criadoPorId: c.criadoPor.id, recurso: c.recurso, acesso: c.acesso });
     setSalvamento({ estado: 'salvo' });
     if (trocarAba) setActiveTab('dashboard');
   };
@@ -317,19 +327,30 @@ export default function App() {
       atualizarLista();
     } catch (e) {
       if (e instanceof ErroApi && e.codigo === 'numero_duplicado') {
-        const ex = e.extra?.existente as CasoResumo;
-        const substituir = window.confirm(
-          `Já existe um registro deste processo (v${ex.versao}, alterado por ${ex.atualizadoPor.nome} em ${new Date(ex.atualizadoEm).toLocaleString('pt-BR')}).\n\nOK = substituir os dados pela nova análise (a versão anterior fica no histórico).\nCancelar = abrir o registro existente.`,
-        );
-        try {
-          adotarCaso(substituir ? await nuvem.casos.atualizar(ex.id, ex.versao, dados) : await nuvem.casos.obter(ex.id), false);
-          atualizarLista();
-        } catch (e2) {
-          tratarErroGravacao(e2);
-        }
+        setRegistro(null);
+        setSalvamento({ estado: 'novo' });
+        setDuplicado({ dados, existente: e.extra?.existente as CasoResumo | undefined, restritoDe: e.extra?.restritoDe as string | undefined });
         return;
       }
       setRegistro(null);
+      tratarErroGravacao(e);
+    }
+  };
+
+  /** Escolha da pessoa quando já existe registro do processo. */
+  const resolverDuplicado = async (escolha: 'outro' | 'substituir' | 'abrir') => {
+    if (!duplicado) return;
+    const { existente } = duplicado;
+    // a tela pode ter mudado enquanto o aviso estava aberto (ex.: o pedido 3 chegou): vale o que está nela
+    const dados = resultRef.current ?? duplicado.dados;
+    setDuplicado(null);
+    setSalvamento({ estado: 'salvando' });
+    try {
+      if (escolha === 'outro') adotarCaso(await nuvem.casos.criar(dados, true), false);
+      else if (existente && escolha === 'substituir') adotarCaso(await nuvem.casos.atualizar(existente.id, existente.versao, dados), false);
+      else if (existente) adotarCaso(await nuvem.casos.obter(existente.id), false);
+      atualizarLista();
+    } catch (e) {
       tratarErroGravacao(e);
     }
   };
@@ -873,6 +894,8 @@ export default function App() {
     setErrorMessage(null);
     setSecurityWarnings([]);
     setRegistro(null);
+    setDuplicado(null);
+    setAcessoAberto(false);
     setSalvamento({ estado: 'novo' });
     baselineRef.current = '';
     atualizarLista();
@@ -1019,7 +1042,11 @@ export default function App() {
             pendencias={pendencias}
             casos={casos}
             buscaCasos={buscaCasos}
-            onBuscaCasos={setBuscaCasos}
+            onBuscaCasos={(b) => {
+              setBuscaCasos(b);
+              setLimiteCasos(200);
+            }}
+            onMaisCasos={temMaisCasos ? () => setLimiteCasos((n) => n + 300) : undefined}
             onOpenCaso={abrirCasoDaLista}
             onDeleteCaso={excluirCaso}
             podeExcluir={(c) => usuario?.papel === 'admin' || c.criadoPor.id === usuario?.id}
@@ -1043,8 +1070,11 @@ export default function App() {
               onStatus={(st, incluirNoBanco) => setRegistro((r) => (r ? { ...r, status: st, incluirNoBanco } : r))}
               casoId={registro?.id}
               mensagem={salvamento.mensagem}
-              onRetry={() => gravar()}
+              onRetry={() => (registro ? gravar() : criarRegistro(analysisResult))}
               onHistorico={() => setHistAberto(true)}
+              recurso={registro?.recurso}
+              restrito={registro?.acesso?.restrito}
+              onAcesso={registro && (usuario.papel === 'admin' || registro.criadoPorId === usuario.id) ? () => setAcessoAberto(true) : undefined}
               conflito={salvamento.conflito}
               onCarregarNuvem={carregarDaNuvem}
               onSobrescrever={() => gravar(salvamento.conflito?.versao)}
@@ -1198,6 +1228,19 @@ export default function App() {
         />
       )}
       {contaAberta && <ContaModal usuario={usuario} onClose={() => setContaAberta(false)} />}
+      {duplicado && <DuplicadoModal existente={duplicado.existente} restritoDe={duplicado.restritoDe} onEscolha={resolverDuplicado} onClose={() => setDuplicado(null)} />}
+      {acessoAberto && registro && (
+        <AcessoModal
+          casoId={registro.id}
+          autorId={registro.criadoPorId}
+          acesso={registro.acesso}
+          onSalvo={(acesso) => {
+            setRegistro((x) => (x ? { ...x, acesso } : x));
+            atualizarLista();
+          }}
+          onClose={() => setAcessoAberto(false)}
+        />
+      )}
       {histAberto && registro && <HistoricoModal casoId={registro.id} versaoAtual={registro.versao} onClose={() => setHistAberto(false)} onRestaurar={restaurarVersao} />}
       {isGuideOpen && <TechnicalGuideModal isOpen onClose={() => setIsGuideOpen(false)} />}
       {analysisResult && isPdfModalOpen && <PDFExportModal isOpen onClose={() => setIsPdfModalOpen(false)} data={analysisResult} responsavel={usuario?.nome} />}

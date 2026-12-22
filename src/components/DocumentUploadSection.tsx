@@ -1,9 +1,9 @@
 import { MAX_INSTRUCOES_ASSISTENTE } from '../../shared/assistente';
 import React, { useEffect, useRef, useState } from 'react';
-import { BarChart3, Check, Loader2, Plus, Search, Trash2 } from 'lucide-react';
+import { BarChart3, Check, Loader2, Lock, Plus, Search, Trash2 } from 'lucide-react';
 import { UploadedFileItem } from '../types/admissibility';
 import { LIMITES } from '../../shared/schema';
-import type { CasoResumo } from '../../shared/registro';
+import { rotuloRecurso, type CasoResumo } from '../../shared/registro';
 import { ArquivoCard } from './ArquivoCard';
 import { extrairPdf } from '../lib/pdfText';
 import { linksArrastados, temArquivos, temLinks, trazerLinks } from '../lib/extensao';
@@ -35,6 +35,7 @@ interface DocumentUploadSectionProps {
   buscaCasos: string;
   onBuscaCasos: (q: string) => void;
   onOpenCaso: (id: string) => void;
+  onMaisCasos?: () => void;
   onDeleteCaso: (c: CasoResumo) => void;
   podeExcluir: (c: CasoResumo) => boolean;
   onCancel: () => void;
@@ -72,6 +73,7 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
   pendencias,
   casos,
   buscaCasos,
+  onMaisCasos,
   onBuscaCasos,
   onOpenCaso,
   onDeleteCaso,
@@ -470,6 +472,12 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
                     <button type="button" onClick={() => onOpenCaso(c.id)} className="num text-left font-medium text-toga hover:underline underline-offset-2">
                       {c.numeroProcesso}
                     </button>
+                    {(c.recurso ?? 1) > 1 && <span className="ml-2 text-[13px] text-tinta-3">{rotuloRecurso(c)}</span>}
+                    {c.acesso?.restrito && (
+                      <span className="ml-2 inline-flex items-center gap-1 text-[13px] text-atencao" title="Só as pessoas autorizadas abrem este registro">
+                        <Lock className="size-3" /> Restrito
+                      </span>
+                    )}
                     <span className="mt-0.5 block text-[13px] text-tinta-3 sm:hidden">
                       {ROTULO_STATUS[c.status]}, {c.atualizadoPor.nome}, {dataHora(c.atualizadoEm)}
                     </span>
@@ -494,6 +502,13 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
               ))}
             </tbody>
           </table>
+        )}
+        {onMaisCasos && (
+          <div className="border-t border-linha pt-3">
+            <Botao tamanho="sm" variante="discreto" onClick={onMaisCasos}>
+              Mostrar registros mais antigos
+            </Botao>
+          </div>
         )}
       </section>
     </div>

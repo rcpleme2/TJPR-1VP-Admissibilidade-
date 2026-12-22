@@ -279,6 +279,63 @@ describe('API de registros (multiusuário)', () => {
     await api('ana', 'DELETE', `/api/casos/${id}`);
   });
 
+  it('mais de um recurso no mesmo processo, com registros separados', async () => {
+    const { exemploAssistente } = await import('../server/exemploAssistente');
+    const ex = exemploAssistente();
+    ex.dados.autos = '0004521-56.2022.8.16.0014';
+    const a = await json(await api('beto', 'POST', '/api/casos', { dados: ex }));
+    expect((await json(await api('beto', 'POST', '/api/casos', { dados: ex }))).codigo).toBe('numero_duplicado');
+    const b = await json(await api('beto', 'POST', '/api/casos', { dados: ex, outroRecurso: true }));
+    expect(b.status).toBe(201);
+    expect(b.caso.recurso).toBe(2);
+    expect((await json(await api('beto', 'POST', '/api/casos', { dados: ex, outroRecurso: true }))).caso.recurso).toBe(3);
+    // editar o 2º não esbarra no 1º
+    const d = structuredClone(ex);
+    d.dados.recorrente = 'Outro Recorrente';
+    expect((await api('beto', 'PUT', `/api/casos/${b.caso.id}`, { baseVersao: 1, dados: d })).status).toBe(200);
+    const lista = (await json(await api('ana', 'GET', '/api/casos?busca=0004521'))).casos;
+    expect(lista).toHaveLength(3);
+    for (const c of lista) await api('ana', 'DELETE', `/api/casos/${c.id}`);
+    expect(a.caso.recurso).toBeUndefined();
+  });
+
+  it('registro restrito: só autor, administrador e autorizados; consultas ficam registradas', async () => {
+    const { exemploAssistente } = await import('../server/exemploAssistente');
+    const ex = exemploAssistente();
+    ex.dados.autos = '0004521-56.2022.8.16.0014';
+    const id = (await json(await api('beto', 'POST', '/api/casos', { dados: ex, status: 'concluido', incluirNoBanco: true }))).caso.id;
+    expect((await json(await api('beto', 'GET', '/api/decisoes'))).total).toBe(1);
+    // outro assessor abre enquanto é da equipe, mas não muda o acesso nem vê as consultas
+    expect((await api('davi', 'GET', `/api/casos/${id}`)).status).toBe(200);
+    expect((await api('davi', 'PUT', `/api/casos/${id}/acesso`, { restrito: true, autorizados: [] })).status).toBe(403);
+    expect((await api('davi', 'GET', `/api/casos/${id}/acessos`)).status).toBe(403);
+    expect((await api('beto', 'PUT', `/api/casos/${id}/acesso`, { restrito: true, autorizados: [] })).status).toBe(200);
+    // sai da lista, da busca, do relatório e do banco de decisões
+    for (const url of ['', '/historico', '/historico/1']) expect((await api('davi', 'GET', `/api/casos/${id}${url}`)).status).toBe(403);
+    expect((await api('davi', 'PUT', `/api/casos/${id}`, { baseVersao: 1, dados: ex })).status).toBe(403);
+    expect((await json(await api('davi', 'GET', '/api/casos'))).casos.some((c: { id: string }) => c.id === id)).toBe(false);
+    expect((await json(await api('davi', 'GET', '/api/casos?busca=0004521'))).casos).toHaveLength(0);
+    expect((await json(await api('davi', 'GET', '/api/relatorios/divergencias'))).relatorio.registros).toBe(0);
+    expect((await json(await api('beto', 'GET', '/api/decisoes'))).total).toBe(0);
+    // o aviso de número repetido não mostra os dados do registro
+    const dup = await json(await api('davi', 'POST', '/api/casos', { dados: ex }));
+    expect(dup).toMatchObject({ status: 409, codigo: 'numero_duplicado', restritoDe: 'Beto' });
+    expect(dup.existente).toBeUndefined();
+    // administrador e pessoa autorizada
+    expect((await api('ana', 'GET', `/api/casos/${id}`)).status).toBe(200);
+    const davi = (await json(await api('beto', 'GET', '/api/equipe'))).equipe.find((u: { nome: string }) => /davi/i.test(u.nome)).id;
+    expect((await api('beto', 'PUT', `/api/casos/${id}/acesso`, { restrito: true, autorizados: [davi] })).status).toBe(200);
+    expect((await api('davi', 'GET', `/api/casos/${id}`)).status).toBe(200);
+    // gravar não perde a restrição
+    const d = structuredClone(ex);
+    d.dados.recorrente = 'Outro';
+    expect((await json(await api('beto', 'PUT', `/api/casos/${id}`, { baseVersao: 1, dados: d }))).caso.acesso.restrito).toBe(true);
+    const ac = (await json(await api('beto', 'GET', `/api/casos/${id}/acessos`))).acessos;
+    expect(ac.map((a: { acao: string }) => a.acao).filter((x: string) => x === 'restringiu')).toHaveLength(2);
+    expect(ac.filter((a: { acao: string; por: { id: string } }) => a.acao === 'abriu' && a.por.id === davi)).toHaveLength(1); // repetida em 30 min
+    await api('ana', 'DELETE', `/api/casos/${id}`);
+  });
+
   it('registros antigos concluídos não entram no banco', async () => {
     const c = await json(await api('ana', 'POST', '/api/casos', { dados: { ...dadosBase(), processo: { ...dadosBase().processo, numero: '0010045-96.2026.8.16.0045' } }, status: 'concluido', incluirNoBanco: true }));
     expect(c.status).toBe(201);

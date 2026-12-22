@@ -6,7 +6,10 @@ import { chaveBase } from '../shared/precedentes';
 import { verificarResultado } from '../shared/precedentes';
 import type { EntradaBase } from '../shared/precedentesBase';
 import {
+  AcessoCasoSchema,
   MAX_BYTES_REGISTRO,
+  podeVerCaso,
+  type CasoResumo,
   RegistroAtualizacaoSchema,
   RegistroNovoSchema,
   resumirAlteracoes,
@@ -53,6 +56,10 @@ export function canonizar(dados: RegistroDados, baseCompartilhada: EntradaBase[]
 const autorDe = (req: Request): Autor => ({ id: req.usuario!.id, nome: req.usuario!.nome });
 const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
+/** Teto de registros percorridos na busca e no relatório, e de exames lidos por inteiro no relatório. */
+const MAX_RESUMOS = 20_000;
+const MAX_RELATORIO = 2000;
+
 const ROTULO_STATUS: Record<string, string> = { em_analise: 'Em análise', revisado: 'Revisado', concluido: 'Concluído' };
 
 export function criarRotasCasos(store: Store) {
@@ -75,7 +82,7 @@ export function criarRotasCasos(store: Store) {
   };
   /** Ao concluir um registro do assistente, se a pessoa escolher, a decisão entra (ou é regerada) no banco, sem o nome das partes. */
   const incluirNoBanco = async (caso: Caso, autor: Autor) => {
-    if (caso.status !== 'concluido' || !ehAssistente(caso.dados) || !exameCompleto(caso.dados)) return;
+    if (caso.status !== 'concluido' || caso.acesso?.restrito || !ehAssistente(caso.dados) || !exameCompleto(caso.dados)) return;
     await store.decisoes.salvar(montarDecisao(caso.id, caso.numeroProcesso, caso.dados, autor, new Date().toISOString()));
     cacheDecisoes = null;
   };
@@ -101,16 +108,58 @@ export function criarRotasCasos(store: Store) {
     return p.data as z.infer<S>;
   };
 
+  // busca e relatório percorrem todos os registros (só os metadados), com cache curto invalidado a cada gravação
+  let cacheResumos: { itens: CasoResumo[]; ate: number } | null = null;
+  const todosResumos = async () => {
+    if (cacheResumos && cacheResumos.ate > Date.now()) return cacheResumos.itens;
+    const itens = await store.casos.listar(MAX_RESUMOS);
+    cacheResumos = { itens, ate: Date.now() + 60_000 };
+    return itens;
+  };
+
+  // consulta repetida pela mesma pessoa em pouco tempo conta uma vez só
+  const consultas = new Map<string, number>();
+  const registrarConsulta = (casoId: string, autor: Autor) => {
+    const k = `${casoId}|${autor.id}`;
+    const agora = Date.now();
+    if ((consultas.get(k) ?? 0) > agora) return;
+    if (consultas.size > 5000) consultas.clear();
+    consultas.set(k, agora + 30 * 60_000);
+    store.casos.registrarAcesso(casoId, { por: autor, em: new Date(agora).toISOString(), acao: 'abriu' }).catch((e) => {
+      consultas.delete(k);
+      console.log(JSON.stringify({ severity: 'WARNING', evento: 'consulta_nao_registrada', erro: (e as Error)?.name }));
+    });
+  };
+
+  /** O registro, se existe e a pessoa pode abri-lo; senão responde 404 ou 403 e devolve null. */
+  const casoPermitido = async (req: Request, res: Response): Promise<Caso | null> => {
+    const c = await store.casos.obter(req.params.id);
+    if (!c) {
+      res.status(404).json({ error: 'Registro não encontrado.' });
+      return null;
+    }
+    if (!podeVerCaso(c, req.usuario!)) {
+      res.status(403).json({ error: `Registro restrito. Peça acesso a ${c.criadoPor.nome} ou a um administrador.`, codigo: 'restrito' });
+      return null;
+    }
+    return c;
+  };
+  /** Resposta de número repetido: sem os dados do registro que a pessoa não pode ver. */
+  const duplicado = (req: Request, res: Response, existente: CasoResumo, error: string) =>
+    res.status(409).json({ error, codigo: 'numero_duplicado', ...(podeVerCaso(existente, req.usuario!) ? { existente } : { restritoDe: existente.criadoPor.nome }) });
+
   const casos = Router();
 
   casos.get('/', async (req, res) => {
     const busca = String(req.query.busca ?? '').trim().toLowerCase();
-    const todos = await store.casos.listar(500);
+    const limite = Math.min(MAX_RESUMOS, Math.max(1, Number(req.query.limite) || 200));
+    const lidos = busca ? await todosResumos() : await store.casos.listar(limite + 1);
+    const todos = lidos.filter((c) => podeVerCaso(c, req.usuario!));
     const dig = busca.replace(/\D/g, '');
     const lista = busca
       ? todos.filter((c) => (dig.length >= 4 && c.numeroProcesso.replace(/\D/g, '').includes(dig)) || c.materia.toLowerCase().includes(busca) || c.atualizadoPor.nome.toLowerCase().includes(busca))
       : todos;
-    res.json({ casos: lista.slice(0, 200) });
+    res.json({ casos: lista.slice(0, limite), temMais: busca ? lista.length > limite : lidos.length > limite });
   });
 
   casos.post('/', async (req, res) => {
@@ -132,18 +181,43 @@ export function criarRotasCasos(store: Store) {
       atualizadoEm: agora,
       dados,
     };
-    const r = await store.casos.criar(caso);
-    if (!r.ok) {
-      return res.status(409).json({ error: 'Já existe um registro para este número de processo.', codigo: 'numero_duplicado', existente: r.existente });
-    }
+    let r = await store.casos.criar(caso);
+    // outro recurso do mesmo processo: ocupa o próximo número livre
+    for (let n = 2; !r.ok && corpo.outroRecurso && n <= 20; n++) r = await store.casos.criar({ ...caso, recurso: n });
+    if (!r.ok) return duplicado(req, res, r.existente, 'Já existe um registro para este número de processo.');
+    cacheResumos = null;
     if (corpo.incluirNoBanco) await incluirNoBanco(r.caso, autor);
     res.status(201).json({ caso: r.caso });
   });
 
   casos.get('/:id', async (req, res) => {
-    const c = await store.casos.obter(req.params.id);
-    if (!c) return res.status(404).json({ error: 'Registro não encontrado.' });
+    const c = await casoPermitido(req, res);
+    if (!c) return;
+    registrarConsulta(c.id, autorDe(req));
     res.json({ caso: c });
+  });
+
+  /** Quem pode abrir o registro: muda o autor do registro ou um administrador. */
+  casos.put('/:id/acesso', async (req, res) => {
+    const p = AcessoCasoSchema.safeParse(req.body);
+    if (!p.success) return res.status(400).json({ error: 'Dados de acesso inválidos.' });
+    const c = await casoPermitido(req, res);
+    if (!c) return;
+    if (req.usuario!.papel !== 'admin' && c.criadoPor.id !== req.usuario!.id) return res.status(403).json({ error: 'Só o autor do registro ou um administrador muda quem pode abri-lo.' });
+    const acesso = { restrito: p.data.restrito, autorizados: p.data.restrito ? [...new Set(p.data.autorizados)] : [] };
+    // o banco de decisões é aberto a todos: a decisão de um registro restrito sai dele
+    if (acesso.restrito && (await store.decisoes.excluir(c.id))) cacheDecisoes = null;
+    await store.casos.definirAcesso(c.id, acesso);
+    cacheResumos = null;
+    await store.casos.registrarAcesso(c.id, { por: autorDe(req), em: new Date().toISOString(), acao: acesso.restrito ? 'restringiu' : 'liberou' });
+    res.json({ acesso });
+  });
+
+  casos.get('/:id/acessos', async (req, res) => {
+    const c = await casoPermitido(req, res);
+    if (!c) return;
+    if (req.usuario!.papel !== 'admin' && c.criadoPor.id !== req.usuario!.id) return res.status(403).json({ error: 'Só o autor do registro ou um administrador vê as consultas.' });
+    res.json({ acessos: await store.casos.acessos(c.id, 200) });
   });
 
   casos.put('/:id', async (req, res) => {
@@ -153,6 +227,7 @@ export function criarRotasCasos(store: Store) {
     const dados = canonizar(corpo.dados, base);
     if (JSON.stringify(dados).length > MAX_BYTES_REGISTRO) return res.status(413).json({ error: 'Registro grande demais.' });
     const autor = autorDe(req);
+    if (!(await casoPermitido(req, res))) return;
 
     let concluiu = false;
     const r = await store.casos.atualizar(req.params.id, corpo.baseVersao, (atual) => {
@@ -171,27 +246,33 @@ export function criarRotasCasos(store: Store) {
       };
     });
     if (r.ok) {
+      cacheResumos = null;
       if (concluiu && corpo.incluirNoBanco) await incluirNoBanco(r.caso, autor);
       return res.json({ caso: r.caso });
     }
     if (r.motivo === 'nao_encontrado') return res.status(404).json({ error: 'Registro não encontrado.' });
-    if (r.motivo === 'numero_duplicado') return res.status(409).json({ error: 'Já existe outro registro com este número de processo.', codigo: 'numero_duplicado', existente: r.existente });
+    if (r.motivo === 'numero_duplicado') return duplicado(req, res, r.existente, 'Já existe outro registro com este número de processo.');
     return res.status(409).json({ error: 'Outro usuário alterou este registro.', codigo: 'conflito', atual: r.atual });
   });
 
   casos.delete('/:id', async (req, res) => {
-    const c = await store.casos.obter(req.params.id);
-    if (!c) return res.status(404).json({ error: 'Registro não encontrado.' });
+    const c = await casoPermitido(req, res);
+    if (!c) return;
     if (req.usuario!.papel !== 'admin' && c.criadoPor.id !== req.usuario!.id) {
       return res.status(403).json({ error: 'Apenas o autor do registro ou um administrador pode excluí-lo.' });
     }
     await store.casos.excluir(req.params.id);
+    cacheResumos = null;
     res.json({ ok: true });
   });
 
-  casos.get('/:id/historico', async (req, res) => res.json({ historico: await store.casos.historico(req.params.id) }));
+  casos.get('/:id/historico', async (req, res) => {
+    if (!(await casoPermitido(req, res))) return;
+    res.json({ historico: await store.casos.historico(req.params.id) });
+  });
 
   casos.get('/:id/historico/:versao', async (req, res) => {
+    if (!(await casoPermitido(req, res))) return;
     const d = await store.casos.versao(req.params.id, Number(req.params.versao));
     if (!d) return res.status(404).json({ error: 'Versão não encontrada.' });
     res.json({ dados: d });
@@ -239,15 +320,16 @@ export function criarRotasCasos(store: Store) {
       .safeParse(req.query);
     if (!p.success) return res.status(400).json({ error: 'Parâmetros inválidos.' });
     const desde = p.data.dias ? Date.now() - p.data.dias * 86_400_000 : 0;
-    const resumos = (await store.casos.listar(500)).filter(
-      (c) => Date.parse(c.criadoEm) >= desde && (p.data.situacao === 'todas' || c.status !== 'em_analise'),
+    const noPeriodo = (await todosResumos()).filter(
+      (c) => podeVerCaso(c, req.usuario!) && Date.parse(c.criadoEm) >= desde && (p.data.situacao === 'todas' || c.status !== 'em_analise'),
     );
+    const resumos = noPeriodo.slice(0, MAX_RELATORIO);
     const registros: RegistroParaRelatorio[] = [];
     for (let i = 0; i < resumos.length; i += 10) {
       const lote = await Promise.all(resumos.slice(i, i + 10).map((c) => store.casos.obter(c.id)));
       for (const c of lote) if (c && ehAssistente(c.dados)) registros.push({ casoId: c.id, processo: c.numeroProcesso, dados: c.dados });
     }
-    res.json({ relatorio: relatorioDivergencias(registros), geradoEm: new Date().toISOString() });
+    res.json({ relatorio: relatorioDivergencias(registros), geradoEm: new Date().toISOString(), ...(noPeriodo.length > resumos.length ? { limitadoA: resumos.length, noPeriodo: noPeriodo.length } : {}) });
   });
 
   // --- banco de decisões aprovadas -----------------------------------------------------------------------

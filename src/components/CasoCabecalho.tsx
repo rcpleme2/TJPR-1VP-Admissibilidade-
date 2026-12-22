@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { History, Loader2 } from 'lucide-react';
-import { ehAgente, ehAssistente, numeroDe, STATUS_CASO, validarCNJ, type RegistroDados, type StatusCaso } from '../../shared/registro';
+import { History, Loader2, Lock } from 'lucide-react';
+import { ehAgente, ehAssistente, numeroDe, rotuloRecurso, STATUS_CASO, validarCNJ, type RegistroDados, type StatusCaso } from '../../shared/registro';
 import { ROTULO_TIPO_RECURSO } from '../../shared/agente';
 import { exameCompleto } from '../../shared/decisoes';
 import { nuvem } from '../lib/nuvem';
@@ -24,6 +24,11 @@ interface Props {
   mensagem?: string;
   onRetry: () => void;
   onHistorico: () => void;
+  /** Mais de um recurso no processo: 2, 3… */
+  recurso?: number;
+  restrito?: boolean;
+  /** Só para quem pode mudar o acesso (autor do registro ou administrador). */
+  onAcesso?: () => void;
   conflito?: { versao: number; por: string; em: string };
   onCarregarNuvem: () => void;
   onSobrescrever: () => void;
@@ -43,7 +48,7 @@ export const CasoCabecalho: React.FC<Props> = (p) => {
   const [incluir, setIncluir] = useState(true);
   const [noBanco, setNoBanco] = useState<boolean | null>(null);
   const ehAssist = Boolean(assist);
-  const completo = !assist || exameCompleto(assist);
+  const completo = !assist || (exameCompleto(assist) && !p.restrito);
   useEffect(() => {
     if (!ehAssist || !p.casoId) return setNoBanco(null);
     let vivo = true;
@@ -68,7 +73,14 @@ export const CasoCabecalho: React.FC<Props> = (p) => {
 
   const salvamento = {
     exemplo: <span>Caso de exemplo, não é gravado</span>,
-    novo: <span>Ainda não gravado</span>,
+    novo: (
+      <span>
+        Ainda não gravado{' '}
+        <button type="button" onClick={p.onRetry} className="font-medium text-toga underline underline-offset-2">
+          Gravar
+        </button>
+      </span>
+    ),
     salvando: (
       <span className="inline-flex items-center gap-1.5">
         <Loader2 className="size-3.5 animate-spin" /> Gravando
@@ -139,7 +151,7 @@ export const CasoCabecalho: React.FC<Props> = (p) => {
     <header className="space-y-6">
       <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0 max-w-3xl">
-          <p className="text-[13px] text-tinta-3">{classe}</p>
+          <p className="text-[13px] text-tinta-3">{classe}{p.recurso && p.recurso > 1 ? `, ${rotuloRecurso(p)} do processo` : ''}</p>
           <h1 className="mt-1.5 font-serif text-[30px] font-semibold leading-[1.15] tracking-[-0.015em] text-tinta sm:text-[34px]">
             {titulo}
           </h1>
@@ -185,7 +197,17 @@ export const CasoCabecalho: React.FC<Props> = (p) => {
             <Botao tamanho="sm" variante="discreto" onClick={p.onHistorico} disabled={exemplo || p.estado === 'novo'}>
               <History className="size-4" /> Histórico
             </Botao>
+            {p.onAcesso && !exemplo && (
+              <Botao tamanho="sm" variante="discreto" onClick={p.onAcesso}>
+                <Lock className="size-4" /> Acesso
+              </Botao>
+            )}
           </div>
+          {p.restrito && (
+            <p className="inline-flex items-center gap-1.5 text-[13px] text-atencao">
+              <Lock className="size-3.5" /> Registro restrito
+            </p>
+          )}
           <p role="status" aria-live="polite" className="text-[13px] text-tinta-3">
             {salvamento}
           </p>
@@ -206,7 +228,9 @@ export const CasoCabecalho: React.FC<Props> = (p) => {
               {noBanco ? 'Atualizar a decisão no banco de decisões' : 'Incluir a decisão no banco de decisões'}
               <span className="block text-[13px] text-tinta-3">
                 {!completo
-                  ? 'Há questão sem exame completo: a decisão não pode entrar no banco.'
+                  ? p.restrito
+                    ? 'Registro restrito: a decisão não entra no banco, que é aberto a toda a equipe.'
+                    : 'Há questão sem exame completo: a decisão não pode entrar no banco.'
                   : noBanco
                   ? incluir
                     ? 'A versão incluída antes é substituída por esta, inclusive as edições feitas no banco.'

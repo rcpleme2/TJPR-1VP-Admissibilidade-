@@ -52,6 +52,8 @@ export const RegistroNovoSchema = z.object({
   status: StatusCasoSchema.optional(),
   /** Ao concluir: a pessoa escolheu incluir (ou atualizar) a decisão no banco de decisões. */
   incluirNoBanco: z.boolean().optional(),
+  /** Já existe registro deste processo: grava como outro recurso do mesmo processo (2º, 3º…). */
+  outroRecurso: z.boolean().optional(),
 });
 export const RegistroAtualizacaoSchema = RegistroNovoSchema.extend({
   baseVersao: z.number().int().min(1),
@@ -61,6 +63,28 @@ export interface Autor {
   id: string;
   nome: string;
 }
+
+/** Quem pode abrir o registro. Sem este campo (ou com `restrito` falso), toda a equipe. */
+export interface AcessoCaso {
+  restrito: boolean;
+  /** Ids dos usuários autorizados, além do autor do registro e dos administradores. */
+  autorizados: string[];
+}
+export const AcessoCasoSchema = z.object({ restrito: z.boolean(), autorizados: z.array(z.string().max(80)).max(200) });
+
+/** Consulta a um registro (quem abriu e quando) ou mudança de quem pode abri-lo. */
+export interface AcessoRegistrado {
+  por: Autor;
+  em: string;
+  acao: 'abriu' | 'restringiu' | 'liberou';
+}
+
+export const podeVerCaso = (c: Pick<CasoResumo, 'acesso' | 'criadoPor'>, u: { id: string; papel: string }) =>
+  !c.acesso?.restrito || u.papel === 'admin' || c.criadoPor.id === u.id || c.acesso.autorizados.includes(u.id);
+
+/** Trava de unicidade: um registro por recurso. O 1º recurso usa só o número, como nos registros anteriores. */
+export const chaveUnica = (c: Pick<CasoResumo, 'numeroProcesso' | 'recurso'>) => `${soDigitos(c.numeroProcesso)}${c.recurso && c.recurso > 1 ? `-r${c.recurso}` : ''}`;
+export const rotuloRecurso = (c: Pick<CasoResumo, 'recurso'>) => (c.recurso && c.recurso > 1 ? `${c.recurso}º recurso` : '');
 
 export interface CasoResumo {
   id: string;
@@ -72,6 +96,9 @@ export interface CasoResumo {
   criadoEm: string;
   atualizadoPor: Autor;
   atualizadoEm: string;
+  /** 2, 3… quando há mais de um recurso no mesmo processo (ausente = 1º). */
+  recurso?: number;
+  acesso?: AcessoCaso;
 }
 
 export interface Caso extends CasoResumo {

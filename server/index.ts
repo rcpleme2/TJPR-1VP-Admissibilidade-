@@ -125,6 +125,8 @@ export function createApp(store: Store) {
 
   app.use('/api/auth', auth);
   app.use('/api/usuarios', usuarios);
+  // nomes da equipe, para escolher quem pode abrir um registro restrito
+  app.get('/api/equipe', autenticar, async (_req, res) => res.json({ equipe: (await store.usuarios.listar()).filter((u) => u.ativo).map((u) => ({ id: u.id, nome: u.nome, papel: u.papel })) }));
   app.use('/api/casos', autenticar, rotas.casos);
   app.use('/api/relatorios', autenticar, rotas.relatorios);
   app.use('/api/decisoes', autenticar, rotas.banco);

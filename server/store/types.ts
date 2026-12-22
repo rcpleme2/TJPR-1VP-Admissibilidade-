@@ -1,7 +1,7 @@
 import type { EntradaBase } from '../../shared/precedentesBase';
 import type { Decisao } from '../../shared/decisoes';
 import type { Alteracao } from '../../shared/trilha';
-import type { Autor, Caso, CasoResumo, EntradaHistorico, RegistroDados } from '../../shared/registro';
+import type { AcessoCaso, AcessoRegistrado, Autor, Caso, CasoResumo, EntradaHistorico, RegistroDados } from '../../shared/registro';
 
 export type Papel = 'admin' | 'assessor';
 
@@ -49,7 +49,7 @@ export interface Store {
   casos: {
     listar(limite: number): Promise<CasoResumo[]>;
     obter(id: string): Promise<Caso | null>;
-    /** Cria de forma atômica garantindo um único registro por número de processo. */
+    /** Cria de forma atômica garantindo um único registro por recurso (chaveUnica). */
     criar(caso: Caso): Promise<ResultadoCriar>;
     /**
      * Atualização com controle de concorrência otimista: só aplica se a versão gravada for `baseVersao`.
@@ -59,6 +59,11 @@ export interface Store {
     excluir(id: string): Promise<boolean>;
     historico(id: string): Promise<EntradaHistorico[]>;
     versao(id: string, versao: number): Promise<RegistroDados | null>;
+    /** Muda quem pode abrir o registro, sem criar versão. */
+    definirAcesso(id: string, acesso: AcessoCaso): Promise<boolean>;
+    registrarAcesso(id: string, a: AcessoRegistrado): Promise<void>;
+    /** Consultas ao registro, da mais recente para a mais antiga. */
+    acessos(id: string, limite: number): Promise<AcessoRegistrado[]>;
   };
   /** Arquivos grandes do sistema (ex.: cópia da base de temas do STJ), guardados entre reinícios. */
   arquivos: {

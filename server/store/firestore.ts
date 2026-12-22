@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { Firestore } from '@google-cloud/firestore';
 import { chaveBase } from '../../shared/precedentes';
-import type { Caso, CasoResumo, EntradaHistorico, RegistroDados } from '../../shared/registro';
+import { chaveUnica, type AcessoRegistrado, type Caso, type CasoResumo, type EntradaHistorico, type RegistroDados } from '../../shared/registro';
 import type { Decisao } from '../../shared/decisoes';
 import type { Alteracao } from '../../shared/trilha';
 import { MAX_HISTORICO, resumoDe, type EntradaBaseNuvem, type Store, type Usuario } from './types';
@@ -14,7 +14,8 @@ const pad = (n: number) => String(n).padStart(6, '0');
  * Persistência no Firestore (modo nativo). Cada registro é um documento com os metadados indexáveis
  * e os dados extraídos serializados em `dadosJson` (campo SEM índice: ver scripts/deploy-cloudrun.sh).
  *  usuarios/{id}            emails/{email}      (trava de unicidade)
- *  casos/{id}               numeros/{digitos}   (trava: um registro por processo)
+ *  casos/{id}               numeros/{digitos}   (trava: um registro por recurso; o 2º do processo usa {digitos}-r2)
+ *  casos/{id}/acessos/{auto}  (quem abriu o registro e quando)
  *  casos/{id}/historico/{versão com 6 dígitos}  base/{hash da chave}
  *  decisoes/{id do registro}  (banco de decisões aprovadas; conteúdo em `dadosJson`, sem índice)
  *  arquivos/{nome} e arquivos/{nome}/partes/{6 dígitos}  (cópia da base de temas do STJ)
@@ -25,6 +26,8 @@ const pad = (n: number) => String(n).padStart(6, '0');
  * vira "juris-stj__indice.json.gz". Nomes sem barra (ex.: "temas-stj.csv.gz") não mudam.
  */
 export const idArquivo = (nome: string) => nome.replace(/\//g, '__');
+
+const CAMPOS_RESUMO: Array<keyof CasoResumo> = ['id', 'numeroProcesso', 'materia', 'status', 'versao', 'criadoPor', 'criadoEm', 'atualizadoPor', 'atualizadoEm', 'recurso', 'acesso'];
 
 export async function criarStoreFirestore(projectId?: string): Promise<Store> {
   const { Firestore } = await import('@google-cloud/firestore');
@@ -81,7 +84,8 @@ export async function criarStoreFirestore(projectId?: string): Promise<Store> {
     },
     casos: {
       async listar(limite) {
-        const q = await db.collection('casos').orderBy('atualizadoEm', 'desc').limit(limite).get();
+        // só os metadados: sem isto, cada linha da lista traria o exame inteiro
+        const q = await db.collection('casos').orderBy('atualizadoEm', 'desc').select(...CAMPOS_RESUMO).limit(limite).get();
         return q.docs.map((d) => paraResumo(d.data()));
       },
       async obter(id) {
@@ -89,7 +93,7 @@ export async function criarStoreFirestore(projectId?: string): Promise<Store> {
         return d.exists ? paraCaso(d.data()!) : null;
       },
       async criar(caso) {
-        const num = soDigitos(caso.numeroProcesso);
+        const num = chaveUnica(caso);
         return db.runTransaction(async (tx) => {
           const trava = db.collection('numeros').doc(num);
           const t = await tx.get(trava);
@@ -112,8 +116,8 @@ export async function criarStoreFirestore(projectId?: string): Promise<Store> {
           if (atual.versao !== baseVersao) return { ok: false as const, motivo: 'conflito' as const, atual: resumoDe(atual) };
           const m = montar(atual);
           if (!m) return { ok: true as const, caso: atual };
-          const velho = soDigitos(atual.numeroProcesso);
-          const novo = soDigitos(m.caso.numeroProcesso);
+          const velho = chaveUnica(atual);
+          const novo = chaveUnica(m.caso);
           if (novo !== velho) {
             const trava = db.collection('numeros').doc(novo);
             const t = await tx.get(trava);
@@ -134,7 +138,7 @@ export async function criarStoreFirestore(projectId?: string): Promise<Store> {
         const ref = db.collection('casos').doc(id);
         const d = await ref.get();
         if (!d.exists) return false;
-        const num = soDigitos(d.data()!.numeroProcesso ?? '');
+        const num = d.data()!.numeroProcesso ? chaveUnica(d.data() as CasoResumo) : '';
         await db.recursiveDelete(ref);
         if (num) await db.collection('numeros').doc(num).delete();
         return true;
@@ -149,6 +153,21 @@ export async function criarStoreFirestore(projectId?: string): Promise<Store> {
       async versao(id, versao) {
         const d = await db.collection('casos').doc(id).collection('historico').doc(pad(versao)).get();
         return d.exists ? (JSON.parse(d.data()!.dadosJson) as RegistroDados) : null;
+      },
+      async definirAcesso(id, acesso) {
+        const ref = db.collection('casos').doc(id);
+        return db.runTransaction(async (tx) => {
+          if (!(await tx.get(ref)).exists) return false;
+          tx.update(ref, { acesso });
+          return true;
+        });
+      },
+      async registrarAcesso(id, a) {
+        await db.collection('casos').doc(id).collection('acessos').add(a);
+      },
+      async acessos(id, limite) {
+        const q = await db.collection('casos').doc(id).collection('acessos').orderBy('em', 'desc').limit(limite).get();
+        return q.docs.map((d) => d.data() as AcessoRegistrado);
       },
     },
     // arquivos/{nome} guarda os metadados; arquivos/{nome}/partes/{i} os bytes, em partes de até 900 KB

@@ -6,7 +6,13 @@ substitutions:
   _SERVICE: admissibilidade-1vp
   _AR_REPO: cloud-run-source-deploy
 
+# Tipos e testes antes de publicar: se algo falhar, o build para aqui e a versão no ar continua a mesma.
 steps:
+  - id: Testes
+    name: node:22-slim
+    entrypoint: bash
+    args: ['-c', 'npm ci --no-audit --no-fund && npm run lint && npm test']
+
   - id: Build
     name: gcr.io/cloud-builders/docker
     args: ['build', '-t', '${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_SERVICE}:$COMMIT_SHA', '.']
@@ -32,6 +38,8 @@ steps:
 
 images:
   - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_SERVICE}:$COMMIT_SHA
+
+timeout: 1800s
 
 options:
   logging: CLOUD_LOGGING_ONLY

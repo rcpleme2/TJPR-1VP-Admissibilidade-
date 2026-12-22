@@ -92,7 +92,7 @@ const Linha: React.FC<{ l: LinhaDivergencia; onAbrirCaso: (id: string) => void }
 export const RelatorioDivergenciasModal: React.FC<Props> = ({ onClose, onAbrirCaso }) => {
   const [dias, setDias] = useState(90);
   const [situacao, setSituacao] = useState<'todas' | 'revisados'>('todas');
-  const [dados, setDados] = useState<{ relatorio: RelatorioDivergencias; geradoEm: string } | null>(null);
+  const [dados, setDados] = useState<{ relatorio: RelatorioDivergencias; geradoEm: string; limitadoA?: number; noPeriodo?: number } | null>(null);
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(true);
   const [copiado, setCopiado] = useState(false);
@@ -155,6 +155,12 @@ export const RelatorioDivergenciasModal: React.FC<Props> = ({ onClose, onAbrirCa
 
         {r && r.registros === 0 && !carregando && (
           <p className="text-tinta-3">Nenhum exame do assistente no período. O relatório usa os registros gravados com o fluxo atual (dados, triagem e demais requisitos).</p>
+        )}
+
+        {dados?.limitadoA && (
+          <Nota tom="atencao">
+            O período tem {dados.noPeriodo} registros; o relatório considera os {dados.limitadoA} alterados mais recentemente.
+          </Nota>
         )}
 
         {r && r.registros > 0 && (

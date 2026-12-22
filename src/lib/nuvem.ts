@@ -4,7 +4,7 @@ import type { AcordaoEncontrado } from '../../shared/jurisprudenciaStj';
 import type { EntradaBase } from '../../shared/precedentesBase';
 import type { RelatorioDivergencias } from '../../shared/divergencias';
 import type { Decisao, EdicaoDecisao, FiltroDecisoes, IndiceDecisoes } from '../../shared/decisoes';
-import type { Caso, CasoResumo, EntradaHistorico, RegistroDados, StatusCaso } from '../../shared/registro';
+import type { AcessoCaso, AcessoRegistrado, Caso, CasoResumo, EntradaHistorico, RegistroDados, StatusCaso } from '../../shared/registro';
 
 export interface UsuarioNuvem {
   id: string;
@@ -117,9 +117,12 @@ export const nuvem = {
   },
 
   casos: {
-    listar: (busca = '') => req<{ casos: CasoResumo[] }>('GET', `/api/casos?busca=${encodeURIComponent(busca)}`).then((r) => r.casos),
+    listar: (busca = '', limite = 200) => req<{ casos: CasoResumo[]; temMais: boolean }>('GET', `/api/casos?busca=${encodeURIComponent(busca)}&limite=${limite}`),
     obter: (id: string) => req<{ caso: Caso }>('GET', `/api/casos/${id}`).then((r) => r.caso),
-    criar: (dados: RegistroDados, status?: StatusCaso) => req<{ caso: Caso }>('POST', '/api/casos', { dados, status }).then((r) => r.caso),
+    criar: (dados: RegistroDados, outroRecurso?: boolean) => req<{ caso: Caso }>('POST', '/api/casos', { dados, ...(outroRecurso ? { outroRecurso } : {}) }).then((r) => r.caso),
+    definirAcesso: (id: string, a: AcessoCaso) => req<{ acesso: AcessoCaso }>('PUT', `/api/casos/${id}/acesso`, a).then((r) => r.acesso),
+    acessos: (id: string) => req<{ acessos: AcessoRegistrado[] }>('GET', `/api/casos/${id}/acessos`).then((r) => r.acessos),
+    equipe: () => req<{ equipe: Array<{ id: string; nome: string; papel: 'admin' | 'assessor' }> }>('GET', '/api/equipe').then((r) => r.equipe),
     atualizar: (id: string, baseVersao: number, dados: RegistroDados, status?: StatusCaso, incluirNoBanco?: boolean) =>
       req<{ caso: Caso }>('PUT', `/api/casos/${id}`, { baseVersao, dados, status, ...(incluirNoBanco ? { incluirNoBanco } : {}) }).then((r) => r.caso),
     excluir: (id: string) => req<{ ok: true }>('DELETE', `/api/casos/${id}`),
@@ -162,7 +165,7 @@ export const nuvem = {
 
   relatorios: {
     divergencias: (p: { dias: number; situacao: 'todas' | 'revisados' }) =>
-      req<{ relatorio: RelatorioDivergencias; geradoEm: string }>('GET', `/api/relatorios/divergencias?dias=${p.dias}&situacao=${p.situacao}`),
+      req<{ relatorio: RelatorioDivergencias; geradoEm: string; limitadoA?: number; noPeriodo?: number }>('GET', `/api/relatorios/divergencias?dias=${p.dias}&situacao=${p.situacao}`),
   },
 
   base: {
