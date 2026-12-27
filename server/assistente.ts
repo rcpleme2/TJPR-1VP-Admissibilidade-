@@ -46,6 +46,7 @@ import { AnalyzeRequestSchema, PROVEDORES } from '../shared/schema';
 import { rotuloChave, type AcordaoEncontrado } from '../shared/jurisprudenciaStj';
 import { buscarJurisprudencia } from './jurisprudenciaStj';
 import type { AlertaInjecao } from '../shared/injecao';
+import { identificadores } from '../shared/anonimizacao';
 import { custoUsd, tokensDeTexto, TOKENS_POR_PAGINA_PDF, USO_ZERO } from '../shared/custos';
 import { LOTE_PADRAO } from './config';
 import { candidatosStj, validarArquivos } from './analyze';
@@ -74,12 +75,22 @@ export const PedidoAssistenteSchema = z.object({
   /** Claude: envio em lote (metade do preço dos tokens; a resposta pode demorar). Ausente = ligado. */
   lote: z.boolean().optional(),
   files: AnalyzeRequestSchema.shape.files,
+  /** Os textos vêm com marcas no lugar dos dados das pessoas (shared/anonimizacao). */
+  anonimizado: z.boolean().optional(),
   /** Só no pedido 3 e na verificação: as questões a examinar. */
   questoes: z.array(QuestaoEntradaSchema).max(60).optional(),
   /** Só na verificação: as respostas do analista no pedido 3. */
   requisitos: z.array(RequisitosSchema).max(60).optional(),
 });
 export type PedidoAssistente = z.infer<typeof PedidoAssistenteSchema>;
+
+/** Segunda barreira: pedido que se diz anonimizado e ainda traz identificadores. Devolve só tipo e quantidade. */
+export function identificadoresNoPedido(p: PedidoAssistente): Record<string, number> | null {
+  if (!p.anonimizado) return null;
+  const texto = [p.instrucoes, ...p.files.flatMap((f) => [f.name, f.textPreview ?? '']), JSON.stringify([p.questoes ?? '', p.requisitos ?? ''], null, 1)].join('\n');
+  const r = identificadores(texto) as Record<string, number>;
+  return Object.keys(r).length ? r : null;
+}
 
 /**
  * Marca do bloco da tarefa: igual em todos os pedidos do mesmo exame (o início da mensagem fica idêntico, para o cache)
@@ -308,7 +319,7 @@ export async function iniciarExame(p: PedidoAssistente, apiKey: string, etapa: (
   const avisos: AlertaInjecao[] = [];
   const partes = partesDosArquivos(p.files, avisos);
   const marca = marcaDoExame(p.files);
-  const sistema = montarSistemaComum(prompts, p.instrucoes, marca);
+  const sistema = montarSistemaComum(prompts, p.instrucoes, marca, p.anonimizado);
   const apoio = await temasPreCarregados(p.files);
   const comBase = Boolean(apoio.base);
   const log: LogEtapa[] = [];
@@ -383,7 +394,7 @@ export async function examinarRequisitos(
   const marca = marcaDoExame(p.files);
   const partes = [...partesDosArquivos(p.files, []), ...juris.partes, blocoTarefa(marca, montarTarefa('requisitos', prompts, questoes))];
   const log: LogEtapa[] = [];
-  const itens = await pedir('requisitos', motor, montarSistemaComum(prompts, p.instrucoes, marca), partes, RequisitosSchema, log, etapa, chamar);
+  const itens = await pedir('requisitos', motor, montarSistemaComum(prompts, p.instrucoes, marca, p.anonimizado), partes, RequisitosSchema, log, etapa, chamar);
   return {
     requisitos: porQuestao(itens, questoes, log),
     log,
@@ -414,7 +425,7 @@ export async function verificarRequisitos(
   const juris = await jurisprudenciaDasQuestoes(questoes);
   const partes = [...partesDosArquivos(p.files, []), ...juris.partes, blocoTarefa(marca, montarTarefa('verificacao', prompts, questoes, respostas))];
   const log: LogEtapa[] = [];
-  const brutos = await pedir('verificacao', motor, montarSistemaComum(prompts, p.instrucoes, marca), partes, ItemVerificacaoIaSchema, log, etapa, chamar);
+  const brutos = await pedir('verificacao', motor, montarSistemaComum(prompts, p.instrucoes, marca, p.anonimizado), partes, ItemVerificacaoIaSchema, log, etapa, chamar);
   const itens = normalizarVerificacao(brutos as Array<Record<string, string>>, questoes.map((q) => q.numero));
   return { itens, log, motor: { provedor: motor.provider, modelo: motor.model } };
 }
@@ -482,7 +493,7 @@ export async function loteInicio(p: PedidoAssistente, apiKey: string): Promise<L
   ]);
   const partes = partesDosArquivos(p.files, []);
   const marca = marcaDoExame(p.files);
-  const system = montarSistemaComum(prompts, p.instrucoes, marca);
+  const system = montarSistemaComum(prompts, p.instrucoes, marca, p.anonimizado);
   const apoio = await temasPreCarregados(p.files);
   const id = await criarLote(apiKey, [
     { id: 'dados', model: dados.model, system, partes: [...partes, blocoTarefa(marca, montarTarefa('dados', prompts))], esforco: PESQUISA.dados.esforco },
@@ -501,7 +512,7 @@ export async function loteRequisitos(p: PedidoAssistente, apiKey: string): Promi
   const prompts = completarPrompts(p.prompts);
   const marca = marcaDoExame(p.files);
   const partes = [...partesDosArquivos(p.files, []), ...juris.partes, blocoTarefa(marca, montarTarefa('requisitos', prompts, questoes))];
-  const id = await criarLote(apiKey, [{ id: 'pedido', model: motor.model, system: montarSistemaComum(prompts, p.instrucoes, marca), partes, esforco: PESQUISA.requisitos.esforco }]);
+  const id = await criarLote(apiKey, [{ id: 'pedido', model: motor.model, system: montarSistemaComum(prompts, p.instrucoes, marca, p.anonimizado), partes, esforco: PESQUISA.requisitos.esforco }]);
   return { id, modelos: { pedido: motor.model }, previstoUsd: preverCusto(p.files, [motor.model]), ...(juris.em ? { acordaosStj: juris.acordaosStj, baseJurisEm: juris.em } : {}) };
 }
 

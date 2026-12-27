@@ -241,6 +241,7 @@ export const LoteView: React.FC<Props> = ({ onClose, modelos, fila, onAbrir, sem
         <p className="mt-2 max-w-2xl text-[15px] text-tinta-2">
           Escolha uma pasta com as peças de vários processos, em PDF ou .md. Use uma subpasta por recurso, com o número dele no nome: é esse número que vale no registro, e não o que aparece nas peças. Arquivos soltos são reunidos pelo número no nome ou no texto. A leitura é feita neste computador; só os processos que você marcar e enviar vão para o Claude.
         </p>
+        <p className="mt-2 max-w-2xl text-[13px] text-atencao">O lote ainda não é anonimizado: as peças vão com os nomes e documentos das partes.</p>
       </div>
 
       <FilaLoteView fila={fila} estado={fila.estado()} onAbrir={onAbrir} />

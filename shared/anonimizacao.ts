@@ -28,6 +28,14 @@ export interface EntradaMapa {
   tipo: TipoMarca;
   valor: string;
   vezes: number;
+  /** Nomes: as formas que valem na troca, normalizadas; com "^", só quando escritas com inicial maiúscula. */
+  formas?: string[];
+  /** Veio de "Recorrente:", "Apelado:"… */
+  rotulo?: boolean;
+  /** Outras grafias já trocadas nos textos gravados: "[RECORRENTE 1.2]" volta como a 2ª delas. */
+  variantes?: string[];
+  /** Nome digitado pela pessoa no campo Recorrente ou Recorrido: refeito a cada gravação. */
+  digitado?: boolean;
 }
 export interface Suspeita {
   termo: string;
@@ -44,7 +52,18 @@ export interface Anonimizacao {
   pecas: Array<{ id: string; texto: string; trocas: Troca[] }>;
   mapa: EntradaMapa[];
   suspeitas: Suspeita[];
+  /** Nomes que ficam como estão (ministros lidos nas peças e escolhas da pessoa), para as trocas seguintes. */
+  fixos: string[];
+  /** Resumo da sequência das marcas nas peças: se bater, as mesmas marcas são dos mesmos dados. Não contém dado algum. */
+  resumo: string;
 }
+/** O necessário para trocar e destrocar os textos de um exame. */
+export interface MapaTroca {
+  entradas: EntradaMapa[];
+  fixos: string[];
+}
+/** Id do texto que não é peça (instruções da pessoa): entra por último e fora do resumo. */
+export const ID_INSTRUCOES = '~instrucoes';
 
 const lista = (s: string) => new Set(s.trim().split(/\s+/));
 const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -232,28 +251,110 @@ class Indice<T> {
 }
 const palavras = (s: string) => tokens(s).map((t) => t.n);
 
+const livre = (l: Array<{ ini: number; fim: number }>, ini: number, fim: number) => !l.some((x) => ini < x.fim && fim > x.ini);
+
+/** Palavra comum da língua ou do processo; `minusculas`: as que aparecem em minúsculas nas peças. */
+const criarComum = (minusculas: Set<string>) => (n: string) => {
+  if (VOCABULARIO.has(n)) return true;
+  if (PRENOMES.has(n) || SOBRENOMES.has(n)) return false;
+  // feminino e plural de palavra comum também são comuns
+  const s = n.replace(/s$/, '');
+  return minusculas.has(n) || VOCABULARIO.has(s) || VOCABULARIO.has(s.replace(/a$/, 'o')) || VOCABULARIO.has(s.replace(/o$/, 'a'));
+};
+
+/** Expressões que ficam. 1: nome conhecido (cede a um nome maior ou a uma parte); 2: escolha da pessoa ou ente (vale sempre). */
+function indiceFixos(daPessoa: string[], conhecidos: string[] = []): Indice<1 | 2> {
+  const manter = new Indice<1 | 2>();
+  for (const x of daPessoa) {
+    manter.por(palavras(x), 2);
+    manter.por(palavras(x.replace(/[\s,]+(?:ltda|s[./]?\s?a|eireli|epp|me)\.?$/i, '')), 2);
+  }
+  ENTES.split(';').forEach((x) => manter.por(palavras(x), 2));
+  FIXAS.split(';').forEach((x) => manter.por(palavras(x), 1));
+  conhecidos.forEach((x) => manter.por(palavras(x), 1));
+  return manter;
+}
+
+/** Para cada palavra: 0 livre, 1 nome conhecido, 2 intocável. */
+function travas(t: Token[], texto: string, manter: Indice<1 | 2>, cobertos: Trecho[], comum: (n: string) => boolean): Uint8Array {
+  const f = new Uint8Array(t.length);
+  // "Marco Aurélio Pires" não é o ministro: vizinho com cara de nome desfaz a proteção
+  const vizinho = (k: number, esq: number) =>
+    k >= 0 && k < t.length && /[tc]/.test(t[k].f) && t[k].n.length > 1 && !NUNCA.has(t[k].n) && !comum(t[k].n) && /^[ \n]$/.test(texto.slice(t[esq].fim, t[esq + 1].ini));
+  for (let i = 0; i < t.length; ) {
+    const a = t[i].f === 'm' ? null : manter.achar(t, i, texto);
+    if (a && (a.v === 2 || !(vizinho(i - 1, i - 1) || vizinho(i + a.n, i + a.n - 1)))) f.fill(a.v, i, i + a.n);
+    i += a?.n ?? 1;
+  }
+  t.forEach((x, i) => {
+    if (!livre(cobertos, x.ini, x.fim)) f[i] = 2;
+  });
+  return f;
+}
+
+/** Nomes completos primeiro: uma palavra que dois nomes têm em comum fica com o primeiro deles. */
+function indiceNomes(formas: string[][]): Indice<number> {
+  const nomes = new Indice<number>();
+  for (const curta of [false, true]) formas.forEach((l, i) => l.forEach((f) => f.startsWith('^') === curta && nomes.por(f.replace('^', '').split(' '), i, curta)));
+  return nomes;
+}
+
+/** Acha as formas dos nomes no texto. Marcas vizinhas do mesmo nome ("Genivaldo" K. de "Souza") viram uma só. */
+function acharNomes(t: Token[], texto: string, fixo: Uint8Array, nomes: Indice<number>, rotulo: (i: number) => boolean): Array<{ ini: number; fim: number; v: number }> {
+  const out: Array<{ ini: number; fim: number; v: number }> = [];
+  for (let i = 0; i < t.length; i++) {
+    const a = nomes.achar(t, i, texto);
+    if (!a) continue;
+    // nome completo de parte vence a lista de nomes conhecidos; uma palavra só, não
+    const trava = rotulo(a.v) && a.n > 1 ? 2 : 1;
+    if (fixo.subarray(i, i + a.n).some((x) => x >= trava)) continue;
+    if (a.n === 1 && i > 1 && (ANTES_DE_LUGAR.has(t[i - 1].n) || (LIGACAO.has(t[i - 1].n) && ANTES_DE_LUGAR.has(t[i - 2].n)))) continue;
+    let fim = t[i + a.n - 1].fim;
+    // o sufixo societário vai junto
+    const suf = texto.slice(fim, fim + 30).match(/^[\s,.-]{1,3}(?:LTDA|S[./]\s?A|S\/A|SA|EIRELI|EPP|ME|Ltda|Eireli)\b\.?(?:\s*[-–]?\s*(?:ME|EPP)\b)?/);
+    if (suf) fim += suf[0].length;
+    const u = out[out.length - 1];
+    if (u && u.v === a.v && /^\s(?:\p{Lu}\.\s)?(?:(?:d[aeo]s?|D[AEO]S?)\s)?$/u.test(texto.slice(u.fim, t[i].ini))) u.fim = fim;
+    else out.push({ ini: t[i].ini, fim, v: a.v });
+    i += a.n - 1;
+  }
+  return out;
+}
+
+const TIPOS_DADO = new Set<string>(['TERMO', 'PROCESSO', 'CPF', 'CNPJ', 'RG', 'OAB', 'E-MAIL', 'TELEFONE', 'ENDEREÇO', 'CEP', 'PLACA', 'CONTA', 'REGISTRO', 'NASCIMENTO', 'CÓDIGO']);
+const EH_NOME = new Set<TipoMarca>(['RECORRENTE', 'RECORRIDO', 'PARTE', 'ADVOGADO', 'JULGADOR', 'EMPRESA', 'PESSOA']);
+export const ehNome = (t: TipoMarca) => EH_NOME.has(t);
+const numeroDaMarca = (m: string) => Number(m.match(/(\d+)\]$/)?.[1] ?? 0);
+const compacto = (s: string) => norm(s).replace(/[^a-z\d@]/g, '');
+
+/** Resumo curto (cyrb53) de um texto. */
+function resumir(s: string): string {
+  let a = 0xdeadbeef;
+  let b = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761);
+    b = Math.imul(b ^ c, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+}
+
 const ORDEM: Record<string, number> = { RECORRENTE: 0, RECORRIDO: 1, PARTE: 2, ADVOGADO: 3, JULGADOR: 4, EMPRESA: 5, PESSOA: 6 };
 
-export function anonimizarPecas(entrada: PecaTexto[], escolhas: Escolhas = { retirar: [], manter: [] }): Anonimizacao {
+export function anonimizarPecas(entrada: PecaTexto[], escolhas: Escolhas = { retirar: [], manter: [] }, previo: EntradaMapa[] = []): Anonimizacao {
   // ordem própria: a numeração das marcas não depende da ordem em que a pessoa anexou os arquivos
   const pecas = [...entrada]
-    .sort((a, b) => (a.papel + '\0' + a.nome < b.papel + '\0' + b.nome ? -1 : 1))
+    .sort((a, b) => Number(a.id === ID_INSTRUCOES) - Number(b.id === ID_INSTRUCOES) || (a.papel + '\0' + a.nome < b.papel + '\0' + b.nome ? -1 : 1))
     .map((p) => ({ ...p, t: tokens(p.texto), cobertos: [] as Trecho[], fixos: [] as Array<[number, number]> }));
 
   // palavra que aparece em minúsculas em alguma peça é palavra comum, não nome
   const minusculas = new Set<string>();
   for (const p of pecas) for (const t of p.t) if (t.f === 'm') minusculas.add(t.n);
-  const comum = (n: string) => {
-    if (VOCABULARIO.has(n)) return true;
-    if (PRENOMES.has(n) || SOBRENOMES.has(n)) return false;
-    // feminino e plural de palavra comum também são comuns
-    const s = n.replace(/s$/, '');
-    return minusculas.has(n) || VOCABULARIO.has(s) || VOCABULARIO.has(s.replace(/a$/, 'o')) || VOCABULARIO.has(s.replace(/o$/, 'a'));
-  };
+  const comum = criarComum(minusculas);
   const prenome = (n: string) => PRENOMES.has(n);
   const forte = (n: string) => PRENOMES.has(n) && !VOCABULARIO.has(n);
-
-  const livre = (l: Array<{ ini: number; fim: number }>, ini: number, fim: number) => !l.some((x) => ini < x.fim && fim > x.ini);
 
   // --- 1. Números e identificadores -----------------------------------------------------------------------
   const proprios = new Set<string>();
@@ -282,40 +383,20 @@ export function anonimizarPecas(entrada: PecaTexto[], escolhas: Escolhas = { ret
   }
 
   // --- 2. O que fica sempre como está ---------------------------------------------------------------------
-  // 1: nome conhecido (cede a um nome maior ou a uma parte); 2: escolha da pessoa (vale sempre)
-  const manter = new Indice<1 | 2>();
-  for (const x of escolhas.manter) {
-    manter.por(palavras(x), 2);
-    manter.por(palavras(x.replace(/[\s,]+(?:ltda|s[./]?\s?a|eireli|epp|me)\.?$/i, '')), 2);
-  }
-  ENTES.split(';').forEach((x) => manter.por(palavras(x), 2));
-  FIXAS.split(';').forEach((x) => manter.por(palavras(x), 1));
   const retirarManual = new Indice<string>();
   escolhas.retirar.forEach((x) => retirarManual.por(palavras(x), x));
   // nomes de ministro lidos nas próprias peças
+  const ministros = new Set<string>();
   for (const p of pecas) {
     for (const m of p.texto.matchAll(/(?:\bMin\.|\bMIN\.|\bMinistr[oa]|\bMINISTR[OA])\s+(?:Relatora?\s+|RELATORA?\s+)?((?:\p{Lu}[\p{L}]+\s+(?:d[aeo]s?\s+|D[AEO]S?\s+)?){1,4}\p{Lu}[\p{L}]+)/gu)) {
       const w = palavras(m[1]);
       const corte = w.findIndex((x) => NUNCA.has(x));
       const nome = corte < 0 ? w : w.slice(0, corte);
-      if (nome.length >= 2 && nome.length <= 5) manter.por(nome, 1);
+      if (nome.length >= 2 && nome.length <= 5) ministros.add(nome.join(' '));
     }
   }
-  const fixo = pecas.map((p) => {
-    const f = new Uint8Array(p.t.length);
-    for (let i = 0; i < p.t.length; ) {
-      const a = p.t[i].f === 'm' ? null : manter.achar(p.t, i, p.texto);
-      // "Marco Aurélio Pires" não é o ministro: vizinho com cara de nome desfaz a proteção
-      const vizinho = (k: number, esq: number) =>
-        k >= 0 && k < p.t.length && /[tc]/.test(p.t[k].f) && p.t[k].n.length > 1 && !NUNCA.has(p.t[k].n) && !comum(p.t[k].n) && /^[ \n]$/.test(p.texto.slice(p.t[esq].fim, p.t[esq + 1].ini));
-      if (a && (a.v === 2 || !(vizinho(i - 1, i - 1) || vizinho(i + a.n, i + a.n - 1)))) f.fill(a.v, i, i + a.n);
-      i += a?.n ?? 1;
-    }
-    p.t.forEach((t, i) => {
-      if (!livre(p.cobertos, t.ini, t.fim)) f[i] = 2;
-    });
-    return f;
-  });
+  const manter = indiceFixos(escolhas.manter, [...ministros]);
+  const fixo = pecas.map((p) => travas(p.t, p.texto, manter, p.cobertos, comum));
 
   // --- 3. Nomes -------------------------------------------------------------------------------------------
   const entidades: Entidade[] = [];
@@ -471,29 +552,38 @@ export function anonimizarPecas(entrada: PecaTexto[], escolhas: Escolhas = { ret
 
   // --- 4. Reúne as formas do mesmo nome -------------------------------------------------------------------
   const grupos: Array<{ tipo: TipoMarca; valor: string; formas: string[][]; nucleo: string[]; rotulo: boolean }> = [];
+  // "Genivaldo K. de Souza" é "Genivaldo Krzyzanowski de Souza": a inicial tem de bater com alguma palavra do nome
+  const mesmoNome = (n: string[], x: string[]) => {
+    const inteiras = n.filter((w) => w.length > 1);
+    return inteiras.length > 1 && contido(inteiras, x) && n.every((w) => w.length > 1 || x.some((y) => y.startsWith(w)));
+  };
   for (const e of [...entidades].sort((a, b) => b.p.length - a.p.length)) {
     const nucleo = semLigacao(e.p);
     if (!nucleo.length) continue;
-    const g = grupos.find((x) => (nucleo.length > 1 ? contido(nucleo, x.nucleo) : x.nucleo.includes(nucleo[0]) && !SOBRENOMES.has(nucleo[0])));
+    const g = grupos.find((x) => (nucleo.length > 1 ? mesmoNome(nucleo, x.nucleo) : x.nucleo.includes(nucleo[0]) && !SOBRENOMES.has(nucleo[0])));
     if (!g) grupos.push({ tipo: e.tipo, valor: e.valor, formas: [e.p], nucleo, rotulo: e.rotulo });
     else {
       if ((ORDEM[e.tipo] ?? 9) < (ORDEM[g.tipo] ?? 9)) g.tipo = e.tipo;
       g.formas.push(e.p);
+      // mesmo nome em caixa alta e em caixa mista: fica a grafia comum, que serve ao texto da minuta
+      if (e.p.length === g.formas[0].length && g.valor === g.valor.toUpperCase() && e.valor !== e.valor.toUpperCase()) g.valor = e.valor;
       g.rotulo ||= e.rotulo;
     }
   }
 
-  const nomes = new Indice<number>();
-  grupos.forEach((g, i) => g.formas.forEach((f) => nomes.por(f, i, f.length === 1)));
-  grupos.forEach((g, i) => {
+  // formas de cada nome; "^": só com inicial maiúscula
+  const formas = grupos.map((g) => {
+    const out = new Set(g.formas.map((f) => (f.length === 1 ? '^' : '') + f.join(' ')));
     const n = g.nucleo;
-    if (n.length < 2) return;
+    if (n.length < 2) return [...out];
     const proprio = n.filter((w) => !INICIO_EMPRESA.has(w) && !RAMO.has(w));
-    if (!INICIO_EMPRESA.has(n[0]) && g.tipo !== 'EMPRESA') nomes.por([n[0], n[n.length - 1]], i);
-    if (proprio.length > 1 && proprio.length < n.length) nomes.por(proprio, i, true);
-    // uma palavra só do nome: vale se não for palavra comum, e só com inicial maiúscula
-    for (const w of n) if (w.length > 3 && !comum(w) && !NUNCA.has(w) && !INICIO_EMPRESA.has(w) && !['filho', 'neto', 'junior', 'sobrinho', 'segundo'].includes(w)) nomes.por([w], i, true);
+    if (!INICIO_EMPRESA.has(n[0]) && g.tipo !== 'EMPRESA') out.add(`${n[0]} ${n[n.length - 1]}`);
+    if (proprio.length > 1 && proprio.length < n.length) out.add('^' + proprio.join(' '));
+    // uma palavra só do nome: vale se não for palavra comum
+    for (const w of n) if (w.length > 3 && !comum(w) && !NUNCA.has(w) && !INICIO_EMPRESA.has(w) && !['filho', 'neto', 'junior', 'sobrinho', 'segundo'].includes(w)) out.add('^' + w);
+    return [...out];
   });
+  const nomes = indiceNomes(formas);
 
   // --- 5. Troca em todas as peças -------------------------------------------------------------------------
   const resolvidos = new Set<string>();
@@ -507,28 +597,14 @@ export function anonimizarPecas(entrada: PecaTexto[], escolhas: Escolhas = { ret
         i += manual.n - 1;
         continue;
       }
-      const a = nomes.achar(t, i, texto);
-      if (!a) continue;
-      // nome completo de parte vence a lista de nomes conhecidos; uma palavra só, não
-      const trava = grupos[a.v].rotulo && a.n > 1 ? 2 : 1;
-      if (fixo[ip].subarray(i, i + a.n).some((x) => x >= trava)) continue;
-      if (a.n === 1 && i > 1 && (ANTES_DE_LUGAR.has(t[i - 1].n) || (LIGACAO.has(t[i - 1].n) && ANTES_DE_LUGAR.has(t[i - 2].n)))) continue;
-      const g = grupos[a.v];
-      let fim = t[i + a.n - 1].fim;
-      // o sufixo societário vai junto
-      const suf = texto.slice(fim).match(/^[\s,.-]{1,3}(?:LTDA|S[./]\s?A|S\/A|SA|EIRELI|EPP|ME|Ltda|Eireli)\b\.?(?:\s*[-–]?\s*(?:ME|EPP)\b)?/);
-      if (suf) fim += suf[0].length;
-      p.cobertos.push({ ini: t[i].ini, fim, tipo: g.tipo, chave: `nome:${a.v}` });
-      i += a.n - 1;
     }
+    // a escolha da pessoa vem antes dos nomes achados
+    const f = fixo[ip];
+    t.forEach((x, i) => {
+      if (!livre(p.cobertos, x.ini, x.fim)) f[i] = 2;
+    });
+    for (const a of acharNomes(t, texto, f, nomes, (i) => grupos[i].rotulo)) p.cobertos.push({ ini: a.ini, fim: a.fim, tipo: grupos[a.v].tipo, chave: `nome:${a.v}` });
     p.cobertos.sort((a, b) => a.ini - b.ini);
-    // marcas vizinhas do mesmo nome viram uma só
-    p.cobertos = p.cobertos.reduce<Trecho[]>((l, x) => {
-      const u = l[l.length - 1];
-      if (u && u.chave === x.chave && /^\s(?:\p{Lu}\.\s)?(?:(?:d[aeo]s?|D[AEO]S?)\s)?$/u.test(texto.slice(u.fim, x.ini))) u.fim = x.fim;
-      else l.push({ ...x });
-      return l;
-    }, []);
     // dúvida que a troca (ou a escolha da pessoa) já resolveu
     const trocados = p.cobertos.map((c) => norm(texto.slice(c.ini, c.fim)).replace(/\s+/g, ' '));
     for (const s of suspeitos.keys()) if (trocados.some((x) => x.includes(s))) resolvidos.add(s);
@@ -537,6 +613,11 @@ export function anonimizarPecas(entrada: PecaTexto[], escolhas: Escolhas = { ret
   // --- 6. Numera e monta ----------------------------------------------------------------------------------
   const marcas = new Map<string, EntradaMapa>();
   const contagem = new Map<TipoMarca, number>();
+  for (const e of previo) contagem.set(e.tipo, Math.max(contagem.get(e.tipo) ?? 0, numeroDaMarca(e.marca)));
+  /** Dado já conhecido do exame mantém a marca que tinha. */
+  const conhecido = (tipo: TipoMarca, valor: string, fs?: string[]) =>
+    previo.find((e) => !usadas.has(e.marca) && (fs ? EH_NOME.has(e.tipo) && (compacto(e.valor) === compacto(valor) || fs.some((x) => !x.startsWith('^') && e.formas?.includes(x))) : e.tipo === tipo && compacto(e.valor) === compacto(valor)));
+  const usadas = new Set<string>();
   const saida = pecas.map((p) => {
     let texto = '';
     let fim = 0;
@@ -544,10 +625,17 @@ export function anonimizarPecas(entrada: PecaTexto[], escolhas: Escolhas = { ret
     for (const c of p.cobertos) {
       let m = marcas.get(c.tipo + c.chave);
       if (!m) {
-        const n = (contagem.get(c.tipo) ?? 0) + 1;
-        contagem.set(c.tipo, n);
-        const g = c.chave.startsWith('nome:') ? grupos[Number(c.chave.slice(5))] : null;
-        m = { marca: `[${c.tipo} ${n}]`, tipo: c.tipo, valor: (g?.valor ?? p.texto.slice(c.ini, c.fim)).replace(/\s+/g, ' ').trim(), vezes: 0 };
+        const g = c.chave.startsWith('nome:') ? Number(c.chave.slice(5)) : -1;
+        const valor = (grupos[g]?.valor ?? p.texto.slice(c.ini, c.fim)).replace(/\s+/g, ' ').trim();
+        const antes = conhecido(c.tipo, valor, formas[g]);
+        if (antes) {
+          usadas.add(antes.marca);
+          m = { ...antes, digitado: undefined, vezes: 0, ...(g >= 0 ? { formas: [...new Set([...(antes.formas ?? []), ...formas[g]])], rotulo: antes.rotulo || grupos[g].rotulo } : {}) };
+        } else {
+          const n = (contagem.get(c.tipo) ?? 0) + 1;
+          contagem.set(c.tipo, n);
+          m = { marca: `[${c.tipo} ${n}]`, tipo: c.tipo, valor, vezes: 0, ...(g >= 0 ? { formas: formas[g], rotulo: grupos[g].rotulo } : {}) };
+        }
         marcas.set(c.tipo + c.chave, m);
       }
       m.vezes++;
@@ -561,7 +649,153 @@ export function anonimizarPecas(entrada: PecaTexto[], escolhas: Escolhas = { ret
   const porId = new Map(saida.map((s) => [s.id, s]));
   return {
     pecas: entrada.map((e) => porId.get(e.id)!),
-    mapa: [...marcas.values()],
+    // o que só estava no mapa anterior continua valendo para os textos já gravados
+    mapa: [...marcas.values(), ...previo.filter((e) => !usadas.has(e.marca)).map((e) => ({ ...e, vezes: 0 }))],
+    fixos: [...new Set([...escolhas.manter, ...ministros])],
+    // termo retirado à mão fica fora: quem refaz as marcas em outro computador não conhece essa escolha
+    resumo: resumir(saida.filter((x) => x.id !== ID_INSTRUCOES).map((x) => x.trocas.map((c) => c.marca).filter((c) => !c.startsWith('[TERMO')).join('')).join('|')),
     suspeitas: [...suspeitos].filter(([k]) => !resolvidos.has(k)).map(([, s]) => s),
   };
+}
+
+// --- Troca e volta nos demais textos do exame (instruções, questões, respostas, registro) ------------------
+
+const MARCA = /\[\s*([\p{Lu}-]+)\s+(\d+)(?:\.(\d+))?\s*\]/giu;
+const chaveMarca = (tipo: string, n: string | number) => `${norm(tipo)} ${Number(n)}`;
+
+/**
+ * Troca pelas marcas os dados conhecidos do exame. Com `gravar`, a grafia diferente da principal ganha um número próprio
+ * ("[RECORRENTE 1.1]"), guardado no mapa, para o texto da pessoa voltar exatamente como ela escreveu.
+ */
+export function criarMascara({ entradas, fixos }: MapaTroca, gravar = false): (texto: string) => string {
+  const nomes = entradas.filter((e) => e.formas?.length);
+  const indice = indiceNomes(nomes.map((e) => e.formas!));
+  const manter = indiceFixos([], fixos);
+  const comum = criarComum(new Set());
+  const outros = entradas
+    .filter((e) => !e.formas?.length && e.valor.length > 2)
+    .sort((a, b) => b.valor.length - a.valor.length)
+    .map((e) => ({ e, re: new RegExp(`(?<![\\p{L}\\d])${e.valor.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&').replace(/\s+/g, '\\s+')}(?![\\p{L}\\d])`, 'giu') }));
+  const marcaDe = (e: EntradaMapa, original: string) => {
+    if (!gravar || original === e.valor) return e.marca;
+    e.variantes ??= [];
+    let k = e.variantes.indexOf(original);
+    if (k < 0) k = e.variantes.push(original) - 1;
+    return e.marca.replace(']', `.${k + 1}]`);
+  };
+  return (texto) => {
+    if (!texto || !/\p{L}|\d/u.test(texto)) return texto;
+    const trechos: Array<Trecho & { e: EntradaMapa }> = [];
+    const cobertos: Trecho[] = [...texto.matchAll(MARCA)].map((m) => ({ ini: m.index, fim: m.index + m[0].length, chave: '', tipo: 'TERMO' }));
+    for (const { e, re } of outros) {
+      for (const m of texto.matchAll(re)) {
+        const x = { ini: m.index, fim: m.index + m[0].length, chave: '', tipo: e.tipo, e };
+        if (!livre(cobertos, x.ini, x.fim)) continue;
+        cobertos.push(x);
+        trechos.push(x);
+      }
+    }
+    const t = tokens(texto);
+    for (const a of acharNomes(t, texto, travas(t, texto, manter, cobertos, comum), indice, (i) => Boolean(nomes[i].rotulo))) trechos.push({ ...a, chave: '', tipo: nomes[a.v].tipo, e: nomes[a.v] });
+    if (!trechos.length) return texto;
+    trechos.sort((a, b) => a.ini - b.ini);
+    let out = '';
+    let fim = 0;
+    for (const x of trechos) {
+      out += texto.slice(fim, x.ini) + marcaDe(x.e, texto.slice(x.ini, x.fim));
+      fim = x.fim;
+    }
+    return out + texto.slice(fim);
+  };
+}
+
+/** Devolve os dados reais no lugar das marcas. Marca desconhecida fica como está. */
+export function criarVolta(entradas: EntradaMapa[]): (texto: string) => string {
+  const por = new Map(entradas.map((e) => [chaveMarca(e.tipo, numeroDaMarca(e.marca)), e]));
+  return (texto) =>
+    texto.replace(MARCA, (m, tipo: string, n: string, k?: string) => {
+      const e = por.get(chaveMarca(tipo, n));
+      return e ? ((k && e.variantes?.[Number(k) - 1]) || e.valor) : m;
+    });
+}
+
+/**
+ * Marcas de um registro sem nome neste mapa (exame feito em outro computador). Entram no mapa valendo por si mesmas, para
+ * que um novo envio não dê o mesmo número a outra pessoa.
+ */
+export function comMarcasDoRegistro(registro: unknown, entradas: EntradaMapa[]): EntradaMapa[] {
+  const conhecidas = new Set(entradas.map((e) => e.marca));
+  const novas = new Map<string, EntradaMapa>();
+  for (const [, tipo, n] of JSON.stringify(registro).matchAll(/\[([\p{Lu}-]+) (\d+)(?:\.\d+)?\]/gu)) {
+    const marca = `[${tipo} ${n}]`;
+    if (!conhecidas.has(marca) && (EH_NOME.has(tipo as TipoMarca) || TIPOS_DADO.has(tipo))) novas.set(marca, { marca, tipo: tipo as TipoMarca, valor: marca, vezes: 0 });
+  }
+  return [...entradas, ...novas.values()];
+}
+
+export const temMarca = (texto: string) => texto.search(MARCA) >= 0;
+
+/** Aplica `fn` a todos os textos de um valor JSON, menos nas chaves de `fora`. */
+export function nosTextos<T>(v: T, fn: (s: string) => string, fora: ReadonlySet<string> = new Set()): T {
+  if (typeof v === 'string') return fn(v) as T;
+  if (Array.isArray(v)) return v.map((x) => nosTextos(x, fn, fora)) as T;
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fora.has(k) ? x : nosTextos(x, fn, fora)])) as T;
+  return v;
+}
+
+/** Junta ao mapa os nomes que só aparecem na resposta da IA (peça enviada como imagem, sem texto para trocar). */
+export function ampliarMapa(m: MapaTroca, resposta: { recorrente?: string; recorrido?: string; textos: string[] }, manter: string[]): MapaTroca {
+  const texto = [resposta.recorrente ? `RECORRENTE: ${resposta.recorrente}` : '', resposta.recorrido ? `RECORRIDO: ${resposta.recorrido}` : '', '', ...resposta.textos].join('\n');
+  const r = anonimizarPecas([{ id: 'resposta', nome: '', papel: '', texto }], { retirar: [], manter }, m.entradas);
+  return { entradas: r.mapa, fixos: [...new Set([...m.fixos, ...r.fixos])] };
+}
+
+/** Registro do exame: o que não passa pela troca. O número do processo identifica o registro; as bases do STJ são públicas. */
+const FORA_DA_TROCA = new Set(['autos', 'meta', 'log', 'aguardando', 'aprovacao', 'conferidos', 'motor', 'temasBase', 'acordaosStj', 'trechosNaoAchados', 'anonimizacao', 'numero', 'tipo']);
+
+type ComPartes = { dados: { recorrente: string; recorrido: string } };
+
+/** O registro com marcas, para o servidor, e o mapa com os nomes digitados nos campos Recorrente e Recorrido. */
+export function mascararRegistro<T extends ComPartes>(r: T, mapa: MapaTroca): { registro: T; entradas: EntradaMapa[] } {
+  const entradas = mapa.entradas.filter((e) => !e.digitado).map((e) => ({ ...e, variantes: e.variantes && [...e.variantes] }));
+  const semNovos = criarMascara({ entradas, fixos: mapa.fixos });
+  for (const [campo, tipo] of [['recorrente', 'RECORRENTE'], ['recorrido', 'RECORRIDO']] as const) {
+    for (const parte of semNovos(r.dados[campo]).split(/[;\n]/)) {
+      if (temMarca(parte) || !/\p{L}{2}/u.test(parte)) continue;
+      // quem diz se é nome ou ente público é o próprio motor
+      for (const e of anonimizarPecas([{ id: 'x', nome: '', papel: '', texto: `${tipo}: ${parte.trim()}` }]).mapa) {
+        if (!EH_NOME.has(e.tipo)) continue;
+        let n = 1;
+        // marca ainda sem nome neste navegador (valor igual à marca) é a que a pessoa está preenchendo
+        while (entradas.some((x) => x.marca === `[${tipo} ${n}]` && x.valor !== x.marca)) n++;
+        const vazia = entradas.findIndex((x) => x.marca === `[${tipo} ${n}]`);
+        entradas.splice(vazia < 0 ? entradas.length : vazia, vazia < 0 ? 0 : 1, { ...e, tipo, marca: `[${tipo} ${n}]`, vezes: 0, digitado: true, variantes: mapa.entradas.find((x) => x.digitado && x.marca === `[${tipo} ${n}]`)?.variantes?.slice() });
+      }
+    }
+  }
+  return { registro: nosTextos(r, criarMascara({ entradas, fixos: mapa.fixos }, true), FORA_DA_TROCA), entradas };
+}
+
+/** O registro com os dados reais, para a tela. */
+export const restaurarRegistro = <T>(r: T, entradas: EntradaMapa[]): T => nosTextos(r, criarVolta(entradas), FORA_DA_TROCA);
+
+// --- Travas ------------------------------------------------------------------------------------------------
+
+/** Identificadores que não podem sair num envio anonimizado, por tipo. */
+const PROIBIDOS = new Set<TipoMarca>(['CPF', 'CNPJ', 'OAB', 'E-MAIL']);
+export function identificadores(texto: string): Partial<Record<TipoMarca, number>> {
+  const out: Partial<Record<TipoMarca, number>> = {};
+  for (const { tipo, re, se } of PADROES) {
+    if (!PROIBIDOS.has(tipo) || se) continue;
+    const n = [...texto.matchAll(re)].length;
+    if (n) out[tipo] = (out[tipo] ?? 0) + n;
+  }
+  return out;
+}
+
+/** O que ainda restou de dado conhecido num texto pronto para envio: nome completo (3 palavras ou mais) e identificadores. */
+export function restos(texto: string, mapa: MapaTroca): string[] {
+  const corrido = ` ${tokens(texto).map((t) => t.n).join(' ')} `;
+  const nomes = mapa.entradas.filter((e) => e.formas && semLigacao(palavras(e.valor)).length >= 3 && corrido.includes(` ${palavras(e.valor).join(' ')} `)).map((e) => e.valor);
+  return [...nomes, ...Object.keys(identificadores(texto))];
 }

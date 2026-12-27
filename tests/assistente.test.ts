@@ -29,7 +29,7 @@ import {
   type Requisitos,
 } from '../shared/assistente';
 import { exameCompleto } from '../shared/decisoes';
-import { porQuestao } from '../server/assistente';
+import { identificadoresNoPedido, PedidoAssistenteSchema, porQuestao } from '../server/assistente';
 import { exemploAssistente } from '../server/exemploAssistente';
 
 const vazio = <C extends readonly string[]>(c: C) => Object.fromEntries(c.map((k) => [k, ''])) as Record<C[number], string>;
@@ -317,5 +317,19 @@ describe('citação de dispositivos', () => {
     );
     expect(comPreposicao('art. 186 do Código Civil; art. 945 do Código Civil')).toBe('dos arts. 186 e 945 do CC');
     expect(comPreposicao('art. 398 do CC; Súmula 54/STJ')).toBe('do art. 398 do CC e da Súmula nº 54 do STJ');
+  });
+});
+
+describe('pedido anonimizado', () => {
+  it('a regra das marcas só entra com o pedido anonimizado, inclusive com prompts da pessoa', () => {
+    expect(montarSistemaComum(PROMPTS_PADRAO, '', 'ABC')).not.toContain('SUBSTITUÍDOS POR MARCAS');
+    expect(montarSistemaComum(PROMPTS_PADRAO, '', 'ABC', true)).toContain('SUBSTITUÍDOS POR MARCAS');
+  });
+  it('segunda barreira: identificador no pedido anonimizado; os demais pedidos seguem aceitos', () => {
+    const pedido = (anonimizado: boolean | undefined, texto: string) =>
+      PedidoAssistenteSchema.parse({ provider: 'claude', anonimizado, files: [{ id: 'a', name: 'Acórdão recorrido 1', size: '1 KB', type: 'text', role: 'acordao', textPreview: texto }] });
+    expect(identificadoresNoPedido(pedido(true, 'inscrito no CPF 012.345.678-90'))).toEqual({ CPF: 1 });
+    expect(identificadoresNoPedido(pedido(true, '[RECORRENTE 1], CPF [CPF 1]'))).toBeNull();
+    expect(identificadoresNoPedido(pedido(undefined, 'CPF 012.345.678-90'))).toBeNull();
   });
 });

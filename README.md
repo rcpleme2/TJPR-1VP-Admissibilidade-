@@ -286,16 +286,21 @@ O texto pode ser revisado/editado antes do envio (corrigir extração, tarjar da
 de PDFs não se aplica. PDFs escaneados (sem camada de texto) são enviados como PDF original, com aviso; o usuário também pode forçar o envio do PDF por arquivo.
 No modo texto a varredura de prompt injection alcança o conteúdo dos autos.
 
-## Anonimização das peças (em teste, só prévia)
+## Anonimização das peças
 
-Em Novo exame, **Prévia da anonimização** mostra o texto das peças com os dados pessoais trocados por marcas (`[RECORRENTE 1]`, `[ADVOGADO 2]`, `[CPF 1]`…).
-O cálculo é feito no navegador, sem IA (`shared/anonimizacao.ts`). **Nesta etapa o envio não muda: a IA ainda recebe o texto original.**
+No exame individual, a IA e o servidor recebem o texto com os dados pessoais trocados por marcas (`[RECORRENTE 1]`, `[ADVOGADO 2]`, `[CPF 1]`…).
+A troca é feita no navegador, sem IA (`shared/anonimizacao.ts`). **O lote por pasta, a avaliação da IA e o Copilot ainda usam o texto original.**
 
 - **Troca:** partes, empresas e bancos, advogados, testemunhas, julgadores do caso, CPF, CNPJ, RG, OAB, telefone, e-mail, endereço, CEP, placa, conta, contrato, matrícula, data de nascimento e o número do próprio processo.
 - **Mantém:** entes públicos, Caixa Econômica Federal, Banco do Brasil e Banco Central, ministros, autores citados, cidades, órgãos julgadores, datas processuais, valores e números de outros julgados.
 - **Como acha os nomes:** rótulos ("Apelante:", "Advogado:"), qualificação, OAB, assinatura, lista de prenomes e sufixos societários; depois troca as outras formas do mesmo nome em todas as peças. Palavra que aparece em minúsculas nas peças ou no vocabulário jurídico (`shared/nomesDados.ts`) não conta como nome.
-- **Dúvidas:** o que parece nome e não foi trocado aparece na lista "Pode ser nome". A pessoa pode retirar outros termos ou manter algum; na prévia, as escolhas valem só enquanto a janela está aberta.
-- **Limite:** nenhuma regra acha todos os nomes. PDF escaneado não tem texto e não entra na prévia.
+- **Dúvidas:** o que parece nome e não foi trocado aparece na lista "Pode ser nome". Se houver alguma no envio, a janela de conferência abre e só libera com todas resolvidas. Em **Prévia da anonimização** o texto pode ser visto antes, mas as escolhas feitas ali não passam para o envio.
+- **Limite:** nenhuma regra acha todos os nomes. PDF escaneado não tem texto: vai como imagem, com os nomes, e só depois de confirmado peça por peça.
+- **Travas:** o envio para se restar no texto um nome completo do mapa, CPF, CNPJ, OAB ou e-mail; o servidor confere de novo os identificadores e recusa o pedido (o log guarda só tipo e quantidade).
+- **Nomes de arquivo:** vão como "Acórdão recorrido 1", "Recurso especial 1".
+- **Registro:** o servidor guarda as marcas; só o número do processo fica real, porque identifica o registro. Os nomes ficam no IndexedDB do navegador que fez o exame (`src/lib/mapaNomes.ts`) e voltam na tela, na minuta e no Word. São apagados com o registro.
+- **Outro computador:** aparecem as marcas. Escolher as mesmas peças em "Ver peças" refaz os nomes, se a sequência das marcas conferir; senão, é preciso preencher Recorrente e Recorrido.
+- **Registros antigos e do lote:** ficam como estão, até um novo pedido à IA feito neles pela tela do exame.
 
 ## Extensão do Chrome (painel lateral)
 

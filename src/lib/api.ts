@@ -1,3 +1,4 @@
+import { conferirCorpo, mascararValor, restaurarResposta, type EnvioAnonimo, type MapaExame } from './envioAnonimo';
 import type { Nivel } from '../../shared/modelos';
 import type { AlertaInjecao } from '../../shared/injecao';
 import type { EntradasPrazo, Provedor, UploadedFileItem } from '../types/admissibility';
@@ -193,6 +194,8 @@ export interface ParametrosAssistente {
   requisitos?: Requisitos[];
   /** Claude: envio em lote (metade do preço; a resposta pode demorar). */
   lote?: boolean;
+  /** Envio anonimizado: usa estas peças e instruções (com marcas) no lugar de `files` e `instrucoes`. */
+  anonimo?: EnvioAnonimo;
   signal?: AbortSignal;
   onStage: (m: string) => void;
   /** Claude em lote: número do lote, assim que criado (para retomar se a página fechar). */
@@ -215,14 +218,20 @@ export type ResultadoLote =
   | { pronto: true; etapa: 'verificacao'; itens: ItemVerificacao[]; log: LogEtapa[]; motor: { provedor: string; modelo: string } };
 
 async function corpoAssistente(p: ParametrosAssistente) {
-  const base = await montarPedido({ provider: p.provider, model: p.model, files: p.files, appealType: 'resp', notes: '', prazo: undefined as never });
-  return { provider: base.provider, model: base.model, ...(p.modelos && Object.keys(p.modelos).length ? { modelos: p.modelos } : {}), files: base.files, instrucoes: p.instrucoes, prompts: p.prompts, ...(p.questoes ? { questoes: p.questoes } : {}), ...(p.requisitos ? { requisitos: p.requisitos } : {}), ...(p.lote !== undefined ? { lote: p.lote } : {}) };
+  const an = p.anonimo;
+  const base = await montarPedido({ provider: p.provider, model: p.model, files: an?.files ?? p.files, appealType: 'resp', notes: '', prazo: undefined as never });
+  const corpo = { provider: base.provider, model: base.model, ...(p.modelos && Object.keys(p.modelos).length ? { modelos: p.modelos } : {}), files: base.files, instrucoes: an ? an.instrucoes : p.instrucoes, prompts: p.prompts, ...(p.questoes ? { questoes: an ? mascararValor(p.questoes, an.mapa) : p.questoes } : {}), ...(p.requisitos ? { requisitos: an ? mascararValor(p.requisitos, an.mapa) : p.requisitos } : {}), ...(p.lote !== undefined ? { lote: p.lote } : {}), ...(an ? { anonimizado: true } : {}) };
+  if (an) conferirCorpo(corpo, an.mapa);
+  return corpo;
 }
+
+/** Resposta da IA na tela: com os dados reais, se o envio foi anonimizado. */
+const voltar = <T>(resp: T, p: ParametrosAssistente): T => (p.anonimo ? restaurarResposta(resp, p.anonimo) : resp);
 
 export const assistente = {
   /** Pedidos 1 (dados) e 2 (triagem), ao mesmo tempo. */
   inicio: async (p: ParametrosAssistente) =>
-    (await fluxo('/api/assistente/inicio', await corpoAssistente(p), { 'x-llm-api-key': p.apiKey }, p.signal, p.onStage)) as {
+    voltar(await fluxo('/api/assistente/inicio', await corpoAssistente(p), { 'x-llm-api-key': p.apiKey }, p.signal, p.onStage), p) as {
       dados: Dados;
       questoes: Questao[];
       arquivosNaoLidos: string[];
@@ -234,7 +243,7 @@ export const assistente = {
     },
   /** Pedido 3, só para as questões indicadas. */
   requisitos: async (p: ParametrosAssistente) =>
-    (await fluxo('/api/assistente/requisitos', await corpoAssistente(p), { 'x-llm-api-key': p.apiKey }, p.signal, p.onStage, p.onLote)) as {
+    voltar(await fluxo('/api/assistente/requisitos', await corpoAssistente(p), { 'x-llm-api-key': p.apiKey }, p.signal, p.onStage, p.onLote), p) as {
       requisitos: Requisitos[];
       log: LogEtapa[];
       motor: { provedor: string; modelo: string };
@@ -243,15 +252,15 @@ export const assistente = {
     },
   /** Verificação do pedido 3 pelo motor do verificador. */
   verificacao: async (p: ParametrosAssistente) =>
-    (await fluxo('/api/assistente/verificacao', await corpoAssistente(p), { 'x-llm-api-key': p.apiKey }, p.signal, p.onStage, p.onLote)) as {
+    voltar(await fluxo('/api/assistente/verificacao', await corpoAssistente(p), { 'x-llm-api-key': p.apiKey }, p.signal, p.onStage, p.onLote), p) as {
       itens: ItemVerificacao[];
       log: LogEtapa[];
       motor: { provedor: string; modelo: string };
     },
   /** Consulta um lote do pedido 3 ou da verificação (mesmo depois de a página ter sido fechada). */
-  lote: async (lote: string, numeros: string[], apiKey?: string): Promise<ResultadoLote> => {
+  lote: async (lote: string, numeros: string[], apiKey?: string, mapa?: MapaExame): Promise<ResultadoLote> => {
     const res = await fetch('/api/assistente/lote', { method: 'POST', headers: cabecalhos({ 'x-llm-api-key': apiKey }), body: JSON.stringify({ lote, numeros }) });
-    if (res.ok) return res.json();
+    if (res.ok) return mapa ? restaurarResposta(await res.json(), { mapa }) : res.json();
     let definitivo = res.status === 404;
     let msg = '';
     try {

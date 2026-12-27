@@ -50,7 +50,7 @@ import { sumulasStj } from '../shared/sumulasStj';
 import { buscarTemas, temaPorNumero } from '../shared/temasStj';
 import { especificacao } from './agente/especificacao';
 import { redigirSegredos } from './sanitize';
-import { examinarRequisitos, iniciarExame, inicioDoLote, loteInicio, loteRequisitos, type LoteCriado, PedidoAssistenteSchema, resultadoRetomado, verificarRequisitos } from './assistente';
+import { examinarRequisitos, iniciarExame, inicioDoLote, loteInicio, loteRequisitos, identificadoresNoPedido, type LoteCriado, type PedidoAssistente, PedidoAssistenteSchema, resultadoRetomado, verificarRequisitos } from './assistente';
 import { cancelarLote, ID_LOTE, resultadoDoLote, resultadosDoLote } from './providers/claudeAgente';
 import { PROMPTS_PADRAO } from '../shared/assistente';
 import { exemploAssistente } from './exemploAssistente';
@@ -467,10 +467,19 @@ export function createApp(store: Store) {
     res.json({ ok: false, erro: r.erro, correcao: p.data.pedidoOriginal ? pedidoCorrecao(p.data.etapa, p.data.id, p.data.tentativa, p.data.texto, r.erro, p.data.pedidoOriginal) : undefined });
   });
 
+  const comIdentificadores = (res: Response, p: PedidoAssistente) => {
+    const tipos = identificadoresNoPedido(p);
+    if (!tipos) return false;
+    auditar({ evento: 'envio_nao_anonimizado', ok: false, tipos });
+    res.status(400).json({ error: `O pedido foi recusado: o texto ainda traz ${Object.keys(tipos).join(', ')}. Confira a prévia da anonimização e tente de novo.` });
+    return true;
+  };
+
   // --- Assistente (fluxo atual): pedidos 1 e 2 ao mesmo tempo; pedido 3 depois da prejudicial ---------------
   app.post('/api/assistente/inicio', autenticar, limiter, async (req: Request, res: Response) => {
     const p = PedidoAssistenteSchema.safeParse(req.body);
     if (!p.success) return invalido(res, p.error);
+    if (comIdentificadores(res, p.data)) return;
     const k = await chaveDe(req, 'x-llm-api-key', p.data.provider);
     if ('erro' in k) return res.status(400).json({ error: k.erro });
     const cota = await abrirCota(req, res, [k]);
@@ -484,6 +493,7 @@ export function createApp(store: Store) {
   app.post('/api/assistente/requisitos', autenticar, limiter, async (req: Request, res: Response) => {
     const p = PedidoAssistenteSchema.safeParse(req.body);
     if (!p.success) return invalido(res, p.error);
+    if (comIdentificadores(res, p.data)) return;
     const k = await chaveDe(req, 'x-llm-api-key', p.data.provider);
     if ('erro' in k) return res.status(400).json({ error: k.erro });
     const cota = await abrirCota(req, res, [k]);
@@ -498,6 +508,7 @@ export function createApp(store: Store) {
   app.post('/api/assistente/verificacao', autenticar, limiter, async (req: Request, res: Response) => {
     const p = PedidoAssistenteSchema.safeParse(req.body);
     if (!p.success) return invalido(res, p.error);
+    if (comIdentificadores(res, p.data)) return;
     const k = await chaveDe(req, 'x-llm-api-key', p.data.provider);
     if ('erro' in k) return res.status(400).json({ error: k.erro });
     const cota = await abrirCota(req, res, [k]);

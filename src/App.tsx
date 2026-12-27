@@ -39,6 +39,10 @@ import { detectarInjecao } from '../shared/injecao';
 import { useFilaLote } from './lib/useFilaLote';
 import type { ProcessoNaFila } from './lib/filaLote';
 import { trechosNaoAchados } from '../shared/trechos';
+import { mesmoArquivo, mapaVazio, montarEnvio, enviadaComoImagem, restaurarResposta, SEM_ESCOLHAS, textosCanonicos, type EnvioAnonimo, type MapaExame } from './lib/envioAnonimo';
+import { apagarMapasDoCaso, definirUsuarioDosMapas, juntarMapa, lerMapa, mapaCarregado, mapasNaoGuardados, salvarMapa } from './lib/mapaNomes';
+import { comMarcasDoRegistro, temMarca } from '../shared/anonimizacao';
+import { PreviaAnonimizacao } from './components/PreviaAnonimizacao';
 import { apagarPecas, guardarPecas, lerPecasGuardadas, limparPecasAntigas } from './lib/pecasLocais';
 import { estimarCusto, formatarUsd, tokensDeTexto, TOKENS_POR_PAGINA_PDF } from '../shared/custos';
 import { LoginView } from './components/LoginView';
@@ -46,7 +50,7 @@ import { AlertasSeguranca } from './components/AlertasSeguranca';
 import { type Nivel, nivelDoValor, ROTULO_NIVEL } from '../shared/modelos';
 import type { AlertaInjecao } from '../shared/injecao';
 import { CasoCabecalho, type EstadoSalvamento } from './components/CasoCabecalho';
-import { Abas, Botao } from './components/ui';
+import { Abas, Botao, Nota } from './components/ui';
 import { ContaModal } from './components/ContaModal';
 
 // Telas e janelas usadas de vez em quando (ou só em registros antigos) carregam sob demanda: a página abre mais leve.
@@ -422,6 +426,8 @@ export default function App() {
   const v1 = analysisResult && !ehAgente(analysisResult) && !ehAssistente(analysisResult) ? analysisResult : null;
   const assist = analysisResult && ehAssistente(analysisResult) ? analysisResult : null;
   const agente = analysisResult && ehAgente(analysisResult) ? analysisResult : null;
+  /** Registro com marcas aberto onde os nomes não estão guardados. */
+  const nomesAusentes = Boolean(assist?.anonimizacao && temMarca(`${assist.dados.recorrente} ${assist.dados.recorrido}`));
 
   // Reverificação automática dos precedentes quando a minuta/checklist/base mudam (formato anterior).
   const texto = v1 ? JSON.stringify([v1.minutaDecisao1VP, v1.checklistSecoes.map((s) => s.itens.map((i) => [i.analiseTecnica, i.fundamentoLegal]))]) : '';
@@ -438,6 +444,26 @@ export default function App() {
     return () => clearTimeout(t);
   }, [texto, reverificar]);
 
+  // --- anonimização do envio (exame individual) ---
+  definirUsuarioDosMapas(usuario?.id);
+  const [conferencia, setConferencia] = useState<{ files: UploadedFileItem[]; notes: string; antes: MapaExame | null; concluir: (e: EnvioAnonimo | null) => void } | null>(null);
+  /** Peças sem os dados das pessoas. Com dúvida ou peça sem texto, abre a conferência e espera; null = a pessoa desistiu. */
+  const prepararEnvio = async (exame?: string): Promise<EnvioAnonimo | null> => {
+    // deixa a tela mostrar o andamento antes do cálculo
+    await new Promise((ok) => setTimeout(ok, 30));
+    const r = resultRef.current;
+    let antes: MapaExame | null = null;
+    if (exame && doExame(r, exame)) {
+      const m = (await lerMapa(exame)) ?? mapaVazio();
+      antes = { ...m, entradas: comMarcasDoRegistro(r, m.entradas) };
+    }
+    const { envio, suspeitas } = montarEnvio(files, notes, antes?.escolhas ?? SEM_ESCOLHAS, antes);
+    const novas = files.filter((f) => enviadaComoImagem(f) && !antes?.escaneados.includes(f.name));
+    if (!suspeitas.length && !novas.length) return envio;
+    return new Promise((concluir) => setConferencia({ files, notes, antes, concluir: (e) => (setConferencia(null), concluir(e)) }));
+  };
+  const CONFERENCIA_CANCELADA = 'Nada foi enviado: a conferência da anonimização foi fechada sem concluir.';
+
   /** Os arquivos na tela são as peças deste exame? */
   const [pecasNaoGuardadas, setPecasNaoGuardadas] = useState(false);
   /** Registro cujas peças já estão guardadas neste navegador. */
@@ -449,17 +475,26 @@ export default function App() {
 
   /** Lê de novo as peças do exame, escolhidas pela pessoa no computador. */
   const relerPecas = async (r: ResultadoAssistente, escolhidos: File[]) => {
-    const porNome = new Map(escolhidos.map((f) => [f.name.slice(0, 300), f]));
-    const faltam = r.documentos.filter((d) => !porNome.has(d.nome));
+    const achar = (nome: string) => escolhidos.find((f) => f.name.slice(0, 300) === nome) ?? escolhidos.find((f) => mesmoArquivo(nome, f.name.slice(0, 300)));
+    const faltam = r.documentos.filter((d) => !achar(d.nome));
     if (faltam.length) throw new Error(`Faltam peças deste exame (o nome do arquivo deve ser o mesmo): ${faltam.map((d) => d.nome).join('; ')}.`);
     const { relerPeca } = await import('./lib/avaliacao');
-    return Promise.all(r.documentos.map((d) => relerPeca(porNome.get(d.nome)!, d.tipo as UploadedFileItem['role'])));
+    return Promise.all(r.documentos.map((d) => relerPeca(achar(d.nome)!, d.tipo as UploadedFileItem['role'])));
   };
   const escolherPecas = async (escolhidos: File[]) => {
     if (!assist) return;
     const pecas = await relerPecas(assist, escolhidos);
-    if (!naTela(assist.meta.geradoEm)) return;
+    const exame = assist.meta.geradoEm;
+    if (!naTela(exame)) return;
     pecasGuardadasRef.current = '';
+    if (assist.anonimizacao && nomesAusentes) {
+      // outro computador: as mesmas peças geram as mesmas marcas, e os nomes voltam
+      const { envio } = montarEnvio(pecas, '', SEM_ESCOLHAS);
+      if (envio.mapa.resumo === assist.anonimizacao.resumo) {
+        await salvarMapa(exame, envio.mapa, registro?.id);
+        setAnalysisResult((prev) => (doExame(prev, exame) ? { ...restaurarResposta(prev, { mapa: { ...envio.mapa, escaneados: [] } }), documentos: prev.documentos.map((d, i) => ({ ...d, nome: pecas[i].name.slice(0, 300) })) } : prev));
+      } else setErrorMessage('As peças foram abertas, mas os nomes não puderam ser refeitos com segurança (houve escolhas na conferência ou o texto das peças mudou). Preencha os campos Recorrente e Recorrido.');
+    }
     setFiles(pecas);
   };
   const apagarPecasDaqui = async () => {
@@ -489,7 +524,7 @@ export default function App() {
   // Trechos citados pela IA: confere no navegador se aparecem no texto das peças (só quando todas têm texto e são deste exame).
   useEffect(() => {
     if (!assist || !pecasDoExame(assist) || files.some((f) => f.extraindo || !f.textPreview?.trim())) return;
-    const faltam = trechosNaoAchados(assist, files.map((f) => f.textPreview!));
+    const faltam = trechosNaoAchados(assist, assist.anonimizacao ? textosCanonicos(files, mapaCarregado(assist.meta.geradoEm) ?? mapaVazio()) : files.map((f) => f.textPreview!));
     if (JSON.stringify(faltam) === JSON.stringify(assist.trechosNaoAchados)) return;
     setAnalysisResult((prev) => (prev && ehAssistente(prev) && prev.ia === assist.ia ? { ...prev, trechosNaoAchados: faltam } : prev));
   }, [assist?.ia, assist?.verificacao, assist?.documentos, files]);
@@ -619,6 +654,27 @@ export default function App() {
         : prev,
     );
 
+  /**
+   * Envio anonimizado de um exame já aberto. Exame feito sem anonimização (lote, registro antigo) passa a ser gravado
+   * com marcas a partir daqui.
+   */
+  const anonimizarExame = async (exame: string, avisar: (e: { erro: string }) => void): Promise<EnvioAnonimo | null> => {
+    try {
+      const e = await prepararEnvio(exame);
+      if (!naTela(exame)) return null;
+      if (!e) {
+        avisar({ erro: CONFERENCIA_CANCELADA });
+        return null;
+      }
+      await salvarMapa(exame, e.mapa, registroRef.current?.id);
+      setAnalysisResult((prev) => (doExame(prev, exame) && !prev.anonimizacao ? { ...prev, anonimizacao: { resumo: e.mapa.resumo } } : prev));
+      return e;
+    } catch (err) {
+      if (naTela(exame)) avisar({ erro: 'Falha na anonimização, nada foi enviado: ' + (err as Error).message });
+      return null;
+    }
+  };
+
   /** Verificação independente do pedido 3: o verificador confere as respostas do analista (não as correções da pessoa). */
   const rodarVerificacao = async (r: Pick<ResultadoAssistente, 'questoes' | 'meta' | 'documentos'>, reqs: Requisitos[]) => {
     const exame = r.meta.geradoEm;
@@ -630,8 +686,13 @@ export default function App() {
     const controller = new AbortController();
     verAbortRef.current = controller;
     setVerEstado({ andamento: 'Verificação do pedido 3: enviando…' });
-    marcarAguardando(exame, 'verificacao', emLote(verificadorApi));
     setPedidoAtivo('verificacao');
+    const anonimo = await anonimizarExame(exame, setVerEstado);
+    if (!anonimo || controller.signal.aborted) {
+      verAbortRef.current = null;
+      return setPedidoAtivo(null);
+    }
+    marcarAguardando(exame, 'verificacao', emLote(verificadorApi));
     let lote: string | null = null;
     try {
       const resp = await apiAssistente.verificacao({
@@ -644,6 +705,7 @@ export default function App() {
         prompts,
         questoes: qs,
         requisitos: reqs,
+        anonimo,
         lote: config.loteClaude,
         signal: controller.signal,
         onStage: (m) => naTela(exame) && setVerEstado({ andamento: m }),
@@ -652,6 +714,7 @@ export default function App() {
           registrarLote(exame, 'verificacao', id, qs.map((q) => q.numero));
         },
       });
+      await juntarMapa(exame, anonimo.mapa);
       aplicarVerificacao(exame, resp);
       if (naTela(exame)) setVerEstado({});
     } catch (err) {
@@ -679,8 +742,13 @@ export default function App() {
     reqAbortRef.current = controller;
     setReqEstado({ andamento: 'Pedido 3: examinando os demais requisitos…' });
     setVerEstado({});
-    marcarAguardando(exame, 'requisitos', emLote(provider));
     setPedidoAtivo('requisitos');
+    const anonimo = await anonimizarExame(exame, setReqEstado);
+    if (!anonimo || controller.signal.aborted) {
+      reqAbortRef.current = null;
+      return setPedidoAtivo(null);
+    }
+    marcarAguardando(exame, 'requisitos', emLote(provider));
     let concluido: Requisitos[] | null = null;
     let lote: string | null = null;
     try {
@@ -693,6 +761,7 @@ export default function App() {
         instrucoes: notes,
         prompts,
         questoes: qs,
+        anonimo,
         lote: config.loteClaude,
         signal: controller.signal,
         onStage: (m) => naTela(exame) && setReqEstado({ andamento: m }),
@@ -701,6 +770,7 @@ export default function App() {
           registrarLote(exame, 'requisitos', id, qs.map((q) => q.numero));
         },
       });
+      await juntarMapa(exame, anonimo.mapa);
       aplicarRequisitos(exame, resp);
       if (naTela(exame)) setReqEstado({});
       concluido = resp.requisitos;
@@ -746,7 +816,9 @@ export default function App() {
     };
     const consultar = async () => {
       try {
-        const r = await apiAssistente.lote(ag.loteId!, ag.numeros ?? [], chaveDe('claude'));
+        const mapa = assist.anonimizacao ? await lerMapa(exame) : undefined;
+        const r = await apiAssistente.lote(ag.loteId!, ag.numeros ?? [], chaveDe('claude'), mapa);
+        if (mapa) await salvarMapa(exame, mapa);
         if (parar) return;
         if (r.pronto) return aplicar(r);
         definir({ andamento: `${nome}: aguardando o envio em lote (última consulta às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}; nova consulta a cada minuto).` });
@@ -830,6 +902,21 @@ export default function App() {
 
   const handleAnalyze = async () => {
     if (faltando) return setErrorMessage(faltando);
+    setErrorMessage(null);
+    setIsAnalyzing(true);
+    setStage('Retirando nomes e documentos das peças…');
+    setEtapasInicio([]);
+    let anonimo: EnvioAnonimo | null = null;
+    try {
+      anonimo = await prepararEnvio();
+      if (!anonimo) setErrorMessage(CONFERENCIA_CANCELADA);
+    } catch (err) {
+      setErrorMessage('Falha na anonimização, nada foi enviado: ' + (err as Error).message);
+    }
+    if (!anonimo) {
+      setIsAnalyzing(false);
+      return setStage('');
+    }
     const controller = new AbortController();
     abortRef.current = controller;
     const timeoutId = setTimeout(() => controller.abort(new DOMException('timeout', 'TimeoutError')), TIMEOUT_CLIENTE_MS);
@@ -849,6 +936,7 @@ export default function App() {
         files,
         instrucoes: notes,
         prompts,
+        anonimo,
         signal: controller.signal,
         onStage: (m) => {
           setStage(m);
@@ -857,11 +945,15 @@ export default function App() {
           if (k) setEtapasInicio((l) => (l.some((x) => x.startsWith(k)) ? l.map((x) => (x.startsWith(k) ? m : x)) : [...l, m].sort()));
         },
       });
-      const data = resultadoInicial(
-        r,
-        files.map((f) => ({ nome: f.name.slice(0, 300), tipo: f.role, ...(f.paginas ? { paginas: f.paginas } : {}) })),
-        notes,
-      );
+      const data = {
+        ...resultadoInicial(
+          r,
+          files.map((f) => ({ nome: f.name.slice(0, 300), tipo: f.role, ...(f.paginas ? { paginas: f.paginas } : {}) })),
+          notes,
+        ),
+        anonimizacao: { resumo: anonimo.mapa.resumo },
+      };
+      await salvarMapa(data.meta.geradoEm, anonimo.mapa);
       setSecurityWarnings(r.avisosSeguranca ?? []);
       abrirResultado(data);
       criarRegistro(data);
@@ -1101,6 +1193,7 @@ export default function App() {
     try {
       await nuvem.casos.excluir(c.id);
       if (usuario) void apagarPecas(usuario.id, c.id).catch(() => {});
+      void apagarMapasDoCaso(c.id);
       if (registro?.id === c.id) handleReset();
       atualizarLista();
     } catch (e) {
@@ -1294,6 +1387,16 @@ export default function App() {
               onSobrescrever={() => gravar(salvamento.conflito?.versao)}
             />
 
+            {assist && nomesAusentes && (
+              <Nota tom="atencao" className="my-4">
+                <strong className="font-semibold text-tinta">Os nomes das partes não estão neste navegador.</strong> Eles ficam guardados só onde o exame foi feito. Use “Ver peças” para escolher as mesmas peças e refazê-los, ou preencha os campos Recorrente e Recorrido.
+              </Nota>
+            )}
+            {assist?.anonimizacao && !nomesAusentes && mapasNaoGuardados() && (
+              <Nota tom="atencao" className="my-4">
+                Este navegador não conseguiu guardar os nomes retirados do envio. Se a página for fechada, o registro mostrará as marcas: exporte a minuta antes de sair.
+              </Nota>
+            )}
             {assist ? (
               <AssistenteView
                 dados={assist}
@@ -1467,6 +1570,15 @@ export default function App() {
         />
       )}
       {contaAberta && <ContaModal usuario={usuario} onClose={() => setContaAberta(false)} />}
+      {conferencia && (
+        <PreviaAnonimizacao
+          files={conferencia.files}
+          notes={conferencia.notes}
+          onClose={() => conferencia.concluir(null)}
+          onEnviar={(escolhas) => conferencia.concluir(montarEnvio(conferencia.files, conferencia.notes, escolhas, conferencia.antes).envio)}
+          escolhasIniciais={conferencia.antes?.escolhas}
+        />
+      )}
       {duplicado && <DuplicadoModal existente={duplicado.existente} restritoDe={duplicado.restritoDe} onEscolha={resolverDuplicado} onClose={() => setDuplicado(null)} />}
       {acessoAberto && registro && (
         <AcessoModal

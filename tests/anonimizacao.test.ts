@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { anonimizarPecas, type PecaTexto } from '../shared/anonimizacao';
+import { anonimizarPecas, comMarcasDoRegistro, criarMascara, criarVolta, identificadores, mascararRegistro, restaurarRegistro, restos, type PecaTexto } from '../shared/anonimizacao';
+import { conferirCorpo, mesmoArquivo, montarEnvio, restaurarResposta, SEM_ESCOLHAS, mapaVazio } from '../src/lib/envioAnonimo';
+import type { UploadedFileItem } from '../src/types/admissibility';
 
 // partes, números e endereços fictícios
 const p = (texto: string, papel = 'acordao', id = papel): PecaTexto => ({ id, nome: `${id}.pdf`, papel, texto });
@@ -98,5 +100,81 @@ describe('anonimização das peças', () => {
     const ini = Date.now();
     expect(anonimizarPecas([longa, RESP]).pecas[0].texto).not.toContain('Genivaldo');
     expect(Date.now() - ini).toBeLessThan(5000);
+  });
+});
+
+describe('envio e gravação com marcas', () => {
+  const REAIS = /Genivaldo|Krzyzanowski|Meridional|Gobbo|Pruzak|Zuleica|012\.345\.678|7\.123\.456|99912|genivaldo\.k|Araucárias/i;
+  const arq = (x: PecaTexto, extra: Partial<UploadedFileItem> = {}) => ({ id: x.id, name: `${x.papel} Genivaldo Krzyzanowski.pdf`, role: x.papel, textPreview: x.texto, modo: 'texto', ...extra }) as unknown as UploadedFileItem;
+  const files = [arq(ACORDAO), arq(RESP)];
+  const { envio } = montarEnvio(files, 'Atenção ao pedido de Genivaldo Krzyzanowski de Souza.', SEM_ESCOLHAS);
+
+  it('o corpo do envio não leva nome, documento nem nome de arquivo real', () => {
+    const corpo = JSON.stringify([envio.files.map((f) => [f.name, f.textPreview]), envio.instrucoes]);
+    expect(corpo).not.toMatch(REAIS);
+    expect(corpo).not.toContain('0004521-56');
+    expect(envio.files.map((f) => f.name)).toEqual(['Acórdão recorrido 1', 'Recurso especial 1']);
+    expect(envio.instrucoes).toContain('[RECORRENTE 1]');
+    expect(() => conferirCorpo({ files: envio.files, instrucoes: envio.instrucoes }, envio.mapa)).not.toThrow();
+  });
+  it('as travas acusam nome completo e identificador que restaram', () => {
+    expect(() => conferirCorpo({ files: [], instrucoes: 'GENIVALDO KRZYZANOWSKI DE SOUZA' }, envio.mapa)).toThrow(/interrompido/);
+    expect(restos('CPF 987.654.321-00', mapaVazio())).toEqual(['CPF']);
+    expect(identificadores('x@exemplo.com.br e OAB/PR 12.345')).toEqual({ 'E-MAIL': 1, OAB: 1 });
+  });
+  it('a resposta volta com nomes e arquivos reais, mesmo com a marca em outra caixa', () => {
+    const r = restaurarResposta({ dados: { autos: '[PROCESSO 1]', recorrente: '[Recorrente 1]' }, documentosLidos: 'Acórdão recorrido 1; Recurso especial 1.pdf', log: [{ x: '[RECORRENTE 1]' }] }, envio);
+    expect(r.dados).toEqual({ autos: '0004521-56.2022.8.16.0014', recorrente: 'Genivaldo Krzyzanowski de Souza' });
+    expect(r.documentosLidos).toBe(`${files[0].name}; ${files[1].name}`);
+    expect(r.log[0].x).toBe('[RECORRENTE 1]');
+  });
+  it('peça enviada como imagem: os nomes da resposta entram no mapa', () => {
+    const e = montarEnvio([arq(ACORDAO), arq({ ...RESP, id: 'img' }, { modo: 'pdf', arquivo: {} as File, textPreview: undefined })], '', SEM_ESCOLHAS).envio;
+    restaurarResposta({ dados: { recorrente: 'Zuleica Krzyzanowski', recorrido: '' } }, e);
+    expect(e.mapa.entradas.some((x) => x.valor === 'Zuleica Krzyzanowski')).toBe(true);
+  });
+  it('mapa anterior mantém as marcas; dado novo recebe o próximo número', () => {
+    const nova = p('Compareceu a testemunha Osvaldina Tchukovski da Rocha, CPF 987.654.321-00.', 'contrarrazoes');
+    const b = anonimizarPecas([nova, ACORDAO, RESP], undefined, envio.mapa.entradas);
+    for (const x of envio.mapa.entradas) expect(b.mapa.find((y) => y.marca === x.marca)?.valor).toBe(x.valor);
+    expect(new Set(b.mapa.map((x) => x.marca)).size).toBe(b.mapa.length);
+    expect(b.mapa.find((x) => x.valor === '987.654.321-00')?.marca).toBe('[CPF 2]');
+  });
+  it('registro: vai com marcas e volta idêntico, com a grafia que a pessoa usou', () => {
+    const reg = { dados: { autos: '0004521-56.2022.8.16.0014', recorrente: 'Genivaldo Krzyzanowski de Souza', recorrido: 'Banco Meridional do Sul S.A.' }, minutaEditada: 'GENIVALDO KRZYZANOWSKI DE SOUZA interpôs recurso contra o Meridional. O Sr. Genivaldo alega violação.', documentos: [{ nome: 'REsp Genivaldo.pdf' }] };
+    const { registro, entradas } = mascararRegistro(reg, envio.mapa);
+    expect(JSON.stringify(registro)).not.toMatch(REAIS);
+    expect(registro.dados.autos).toBe(reg.dados.autos);
+    expect(restaurarRegistro(registro, entradas)).toEqual(reg);
+    // gravar de novo não muda nada
+    expect(mascararRegistro(reg, { ...envio.mapa, entradas }).registro).toEqual(registro);
+  });
+  it('parte digitada pela pessoa também vai com marca; ente público não', () => {
+    const reg = { dados: { recorrente: 'Adalgisa Wronski Pinto', recorrido: 'Município de Londrina' }, texto: 'Adalgisa Wronski Pinto recorre.' };
+    const { registro, entradas } = mascararRegistro(reg, mapaVazio());
+    expect(registro).toEqual({ dados: { recorrente: '[RECORRENTE 1]', recorrido: 'Município de Londrina' }, texto: '[RECORRENTE 1] recorre.' });
+    expect(restaurarRegistro(registro, entradas)).toEqual(reg);
+    // nome corrigido depois não deixa o anterior no mapa
+    expect(mascararRegistro({ dados: { recorrente: 'Outra Wronski Pessoa', recorrido: '' } }, { entradas, fixos: [] }).entradas).toHaveLength(1);
+  });
+  it('mesmas peças em outro computador dão o mesmo resumo; peça diferente, não', () => {
+    expect(montarEnvio(files, '', SEM_ESCOLHAS).envio.mapa.resumo).toBe(envio.mapa.resumo);
+    expect(montarEnvio([files[0]], '', SEM_ESCOLHAS).envio.mapa.resumo).not.toBe(envio.mapa.resumo);
+  });
+  it('sem os nomes neste navegador, um novo envio não reaproveita os números do registro', () => {
+    const entradas = comMarcasDoRegistro({ a: '[PESSOA 3] e [ADVOGADO 1]', b: '[fls 2]' }, []);
+    expect(entradas.map((x) => x.marca)).toEqual(['[PESSOA 3]', '[ADVOGADO 1]']);
+    const r = anonimizarPecas([ACORDAO, RESP], undefined, entradas);
+    expect(r.mapa.filter((x) => x.tipo === 'PESSOA' && x.valor !== x.marca).every((x) => Number(x.marca.match(/\d+/)![0]) > 3)).toBe(true);
+    expect(criarVolta(r.mapa)('[PESSOA 3]')).toBe('[PESSOA 3]');
+  });
+  it('nome com inicial abreviada é a mesma pessoa', () => {
+    expect(anonimizarPecas([ACORDAO]).mapa.filter((x) => /Genivaldo/.test(x.valor))).toHaveLength(1);
+  });
+  it('mantém no registro o que a pessoa mandou manter e reconhece arquivo com marca', () => {
+    const e = montarEnvio(files, '', { retirar: [], manter: ['Zuleica Krzyzanowski'] }).envio;
+    expect(criarMascara(e.mapa)('Zuleica Krzyzanowski')).toBe('Zuleica Krzyzanowski');
+    expect(mesmoArquivo('REsp [RECORRENTE 1.2].pdf', 'REsp Genivaldo.pdf')).toBe(true);
+    expect(mesmoArquivo('REsp [RECORRENTE 1.2].pdf', 'Acórdão.pdf')).toBe(false);
   });
 });

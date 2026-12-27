@@ -4,6 +4,7 @@ import type { AcordaoEncontrado } from '../../shared/jurisprudenciaStj';
 import type { EntradaBase } from '../../shared/precedentesBase';
 import type { RelatorioDivergencias } from '../../shared/divergencias';
 import type { Decisao, EdicaoDecisao, FiltroDecisoes, IndiceDecisoes } from '../../shared/decisoes';
+import { casoDaNuvem, daNuvem, historicoDaNuvem, paraServidor } from './mapaNomes';
 import type { AcessoCaso, AcessoRegistrado, Caso, CasoResumo, EntradaHistorico, RegistroDados, StatusCaso } from '../../shared/registro';
 
 export interface UsuarioNuvem {
@@ -122,16 +123,18 @@ export const nuvem = {
 
   casos: {
     listar: (busca = '', limite = 200) => req<{ casos: CasoResumo[]; temMais: boolean }>('GET', `/api/casos?busca=${encodeURIComponent(busca)}&limite=${limite}`),
-    obter: (id: string) => req<{ caso: Caso }>('GET', `/api/casos/${id}`).then((r) => r.caso),
-    criar: (dados: RegistroDados, outroRecurso?: boolean, restrito?: boolean) => req<{ caso: Caso }>('POST', '/api/casos', { dados, ...(outroRecurso ? { outroRecurso } : {}), ...(restrito ? { restrito } : {}) }).then((r) => r.caso),
+    obter: (id: string) => req<{ caso: Caso }>('GET', `/api/casos/${id}`).then((r) => casoDaNuvem(r.caso)),
+    // exame anonimizado: o servidor recebe e guarda as marcas; os nomes voltam só neste navegador
+    criar: async (dados: RegistroDados, outroRecurso?: boolean, restrito?: boolean) =>
+      req<{ caso: Caso }>('POST', '/api/casos', { dados: await paraServidor(dados), ...(outroRecurso ? { outroRecurso } : {}), ...(restrito ? { restrito } : {}) }).then((r) => casoDaNuvem(r.caso)),
     definirAcesso: (id: string, a: AcessoCaso) => req<{ acesso: AcessoCaso }>('PUT', `/api/casos/${id}/acesso`, a).then((r) => r.acesso),
     acessos: (id: string) => req<{ acessos: AcessoRegistrado[] }>('GET', `/api/casos/${id}/acessos`).then((r) => r.acessos),
     equipe: () => req<{ equipe: Array<{ id: string; nome: string; papel: 'admin' | 'assessor' }> }>('GET', '/api/equipe').then((r) => r.equipe),
-    atualizar: (id: string, baseVersao: number, dados: RegistroDados, status?: StatusCaso, incluirNoBanco?: boolean) =>
-      req<{ caso: Caso }>('PUT', `/api/casos/${id}`, { baseVersao, dados, status, ...(incluirNoBanco ? { incluirNoBanco } : {}) }).then((r) => r.caso),
+    atualizar: async (id: string, baseVersao: number, dados: RegistroDados, status?: StatusCaso, incluirNoBanco?: boolean) =>
+      req<{ caso: Caso }>('PUT', `/api/casos/${id}`, { baseVersao, dados: await paraServidor(dados, id), status, ...(incluirNoBanco ? { incluirNoBanco } : {}) }).then((r) => casoDaNuvem(r.caso)),
     excluir: (id: string) => req<{ ok: true }>('DELETE', `/api/casos/${id}`),
-    historico: (id: string) => req<{ historico: EntradaHistorico[] }>('GET', `/api/casos/${id}/historico`).then((r) => r.historico),
-    versao: (id: string, v: number) => req<{ dados: RegistroDados }>('GET', `/api/casos/${id}/historico/${v}`).then((r) => r.dados),
+    historico: (id: string) => req<{ historico: EntradaHistorico[] }>('GET', `/api/casos/${id}/historico`).then((r) => historicoDaNuvem(id, r.historico)),
+    versao: (id: string, v: number) => req<{ dados: RegistroDados }>('GET', `/api/casos/${id}/historico/${v}`).then((r) => daNuvem(r.dados)),
   },
 
   decisoes: {

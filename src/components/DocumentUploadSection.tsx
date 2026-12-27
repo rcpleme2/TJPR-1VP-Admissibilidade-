@@ -329,10 +329,10 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
               <button type="button" onClick={() => setPrevia(true)} className="inline-flex items-center gap-1.5 font-medium text-toga underline-offset-2 hover:underline">
                 <EyeOff className="size-3.5" /> Prévia da anonimização
               </button>{' '}
-              (em teste: o envio ainda usa o texto original)
+              A IA recebe o texto sem nomes nem documentos das pessoas.
             </p>
           )}
-          {previa && <PreviaAnonimizacao files={files} onClose={() => setPrevia(false)} />}
+          {previa && <PreviaAnonimizacao files={files} notes={notes} onClose={() => setPrevia(false)} />}
 
           <div className="mt-10 space-y-8">
             <div>
