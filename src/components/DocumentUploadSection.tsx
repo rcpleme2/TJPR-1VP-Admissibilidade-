@@ -1,10 +1,11 @@
 import { MAX_INSTRUCOES_ASSISTENTE } from '../../shared/assistente';
 import React, { useEffect, useRef, useState } from 'react';
-import { BarChart3, Check, FolderOpen, Loader2, Lock, Plus, Search, Trash2 } from 'lucide-react';
+import { BarChart3, Check, EyeOff, FolderOpen, Loader2, Lock, Plus, Search, Trash2 } from 'lucide-react';
 import { UploadedFileItem } from '../types/admissibility';
 import { LIMITES } from '../../shared/schema';
 import { rotuloRecurso, type CasoResumo } from '../../shared/registro';
 import { ArquivoCard } from './ArquivoCard';
+import { PreviaAnonimizacao } from './PreviaAnonimizacao';
 import { ACEITA_PECAS, ehMd, ehPdf, lerPeca, MAX_BYTES_PECA } from '../lib/lerPeca';
 import { linksArrastados, temArquivos, temLinks, trazerLinks } from '../lib/extensao';
 import { ROTULO_STATUS } from './CasoCabecalho';
@@ -90,6 +91,7 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
   promptsAlterados = 0,
 }) => {
   const [dragActive, setDragActive] = useState(false);
+  const [previa, setPrevia] = useState(false);
 
   const handleFileSelection = async (fileList: FileList | File[], roleOverride?: UploadedFileItem['role']) => {
     let quantidade = files.length;
@@ -321,6 +323,16 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
               </p>
             </div>
           )}
+
+          {files.some((f) => f.textPreview) && (
+            <p className="mt-3 text-[13px] text-tinta-3">
+              <button type="button" onClick={() => setPrevia(true)} className="inline-flex items-center gap-1.5 font-medium text-toga underline-offset-2 hover:underline">
+                <EyeOff className="size-3.5" /> Prévia da anonimização
+              </button>{' '}
+              (em teste: o envio ainda usa o texto original)
+            </p>
+          )}
+          {previa && <PreviaAnonimizacao files={files} onClose={() => setPrevia(false)} />}
 
           <div className="mt-10 space-y-8">
             <div>
