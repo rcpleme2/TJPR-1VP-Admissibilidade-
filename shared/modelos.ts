@@ -35,11 +35,12 @@ export const MODELOS_RESERVA: Record<Provedor, Record<Nivel, string>> = {
 };
 
 /** Etapas do assistente que podem usar níveis diferentes (ex.: Haiku na triagem, Sonnet nos requisitos). */
-export const ETAPAS_ASSISTENTE = ['triagem', 'requisitos'] as const;
+export const ETAPAS_ASSISTENTE = ['triagem', 'requisitos', 'revisao'] as const;
 export type EtapaAssistente = (typeof ETAPAS_ASSISTENTE)[number];
 export const ROTULO_ETAPA: Record<EtapaAssistente, { titulo: string; dica: string }> = {
   triagem: { titulo: 'Triagem das questões', dica: 'Separa as questões e identifica temas repetitivos. Define a questão prejudicial.' },
   requisitos: { titulo: 'Demais requisitos', dica: 'Prequestionamento, Súmulas 7, 83, 283, 284 e demais óbices. É a etapa que mais exige do modelo.' },
+  revisao: { titulo: 'Revisão contrária', dica: 'Procura o óbice mais forte antes de sugerir a admissão, testa os óbices apontados e confere a coerência. Convém um nível igual ou superior ao dos requisitos.' },
 };
 
 /** Valor gravado/enviado para um nível ("nivel:complexo"). */

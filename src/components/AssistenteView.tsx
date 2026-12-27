@@ -40,6 +40,11 @@ import {
   MAX_INSTRUCOES_ASSISTENTE,
   ordemConferencia,
   relevancia,
+  contradicoesConfirmadas,
+  faltaRevisao,
+  semProva,
+  tarefaDaRevisao,
+  type ItemRevisao,
   type ItemVerificacao,
   type Questao,
   type Requisitos,
@@ -68,6 +73,10 @@ interface Props {
   onRepetirRequisitos: () => void;
   /** Falha da verificação do pedido 3. */
   verificacao: { erro?: string };
+  revisao: { erro?: string };
+  /** Nome do motor que faz a revisão contrária. */
+  revisor: string;
+  onRevisar: () => void;
   /** Nome do motor verificador (null se não há verificador pela API). */
   verificador: string | null;
   onVerificar: () => void;
@@ -262,6 +271,36 @@ const PrecedentesCitados: React.FC<{ citados?: Citados; questoes: Questao[] }> =
         </ul>
       )}
     </Folha>
+  );
+};
+
+/** O que a revisão contrária achou deste requisito. `semProva`: afirmação sem trecho ou fonte, que não pesa no resultado. */
+const NotaRevisao: React.FC<{ item?: ItemRevisao; semProva: string; naoAchado?: boolean; rotulos: Record<string, string>; valor: string; onUsar: (v: string) => void }> = ({ item, semProva: falta, naoAchado, rotulos, valor, onUsar }) => {
+  if (!item) return null;
+  const obice = item.tarefa === 'obice';
+  if (!item.plausivel || falta)
+    return (
+      <p className="mt-2 max-w-[75ch] text-[13px] text-tinta-3">
+        <span className="font-medium">Revisão contrária:</span>{' '}
+        {!item.plausivel ? (obice ? 'examinou este óbice e entendeu que não incide.' : 'entendeu que o óbice se mantém.') : `${obice ? 'apontou óbice' : 'apontou razão para afastar o óbice'}, mas ${falta}; por isso, não pesa no resultado.`}
+        {item.justificativa ? ` ${item.justificativa}` : ''}
+      </p>
+    );
+  return (
+    <div className="mt-2 border-l-2 border-atencao-barra bg-atencao-fundo px-3.5 py-2.5 text-[13px] text-tinta">
+      <p className="font-medium text-atencao">
+        {obice ? 'A revisão contrária aponta óbice plausível' : 'A revisão contrária aponta razão para afastar o óbice'}
+        {item.valorSugerido ? `: “${rotulos[item.valorSugerido] ?? item.valorSugerido}”` : ''}.
+      </p>
+      {item.justificativa && <p className="mt-1 text-tinta-2">{item.justificativa}</p>}
+      {item.precedente && <p className="mt-1 text-tinta-2">Precedente: {item.precedente}.</p>}
+      <Trecho texto={item.trecho} chave={`r${item.numero}.${item.conclusao}`} naoAchado={naoAchado} />
+      {item.valorSugerido && item.valorSugerido !== valor && (
+        <Botao className="mt-2" tamanho="sm" onClick={() => onUsar(item.valorSugerido)}>
+          Usar a sugestão da revisão
+        </Botao>
+      )}
+    </div>
   );
 };
 
@@ -689,6 +728,9 @@ export const AssistenteView: React.FC<Props> = ({
   requisitos,
   onRepetirRequisitos,
   verificacao,
+  revisao,
+  revisor,
+  onRevisar,
   verificador,
   onVerificar,
   semArquivos,
@@ -729,7 +771,16 @@ export const AssistenteView: React.FC<Props> = ({
   const ver = new Map((r.verificacao?.itens ?? []).map((x) => [`${x.numero}.${x.conclusao}`, x]));
   const contagem = (a: ItemVerificacao['avaliacao']) => (r.verificacao?.itens ?? []).filter((x) => x.avaliacao === a).length;
   // etapa gravada como "aguardando", mas nada em andamento nesta tela: a página foi fechada antes do retorno
-  const interrompido = (etapa: 'requisitos' | 'verificacao') => r.aguardando?.etapa === etapa && !(etapa === 'requisitos' ? requisitos : verificacao).erro;
+  const revisoes = new Map((r.aprovacao ? [] : (r.revisao?.itens ?? [])).map((x) => [`${x.numero}.${x.conclusao}`, x]));
+  const semRevisao = r.questoes.filter((q) => faltaRevisao({ ...r, conferidos: {} }, q)).map((q) => q.numero);
+  const objecoes = [...revisoes.values()].filter((x) => x.plausivel && !semProva(r, x));
+  const contar = (n: number, um: string, varios: string, zero: string) => (n ? `${n} ${n === 1 ? um : varios}` : zero);
+  const resumoRevisao = [
+    contar(objecoes.filter((x) => x.tarefa === 'obice').length, 'óbice plausível apontado', 'óbices plausíveis apontados', 'nenhum óbice plausível apontado'),
+    contar(objecoes.filter((x) => x.tarefa === 'controle').length, 'óbice posto em dúvida', 'óbices postos em dúvida', 'nenhum óbice posto em dúvida'),
+    contar(r.questoes.reduce((t, q) => t + contradicoesConfirmadas(r, q).length, 0), 'contradição', 'contradições', 'nenhuma contradição'),
+  ].join('; ') + '.';
+  const interrompido = (etapa: 'requisitos' | 'verificacao' | 'revisao') => r.aguardando?.etapa === etapa && !{ requisitos, verificacao, revisao }[etapa].erro;
 
   const conferir = (k: string, v: boolean) => {
     const c = { ...r.conferidos };
@@ -1006,6 +1057,34 @@ export const AssistenteView: React.FC<Props> = ({
             </Folha>
           )}
 
+          {passo === 'conferencia' && r.requisitos && !r.aprovacao && (r.revisao || r.questoes.some((q) => tarefaDaRevisao(r, q))) && (
+            <Folha className="p-5" aria-live="polite" aria-labelledby="rev-titulo">
+              <h3 id="rev-titulo" className="flex items-center gap-2 text-[15px] font-semibold text-tinta">
+                <ShieldAlert aria-hidden className="size-4 text-toga" /> Revisão contrária do resultado
+              </h3>
+              <p className="mt-1 max-w-[75ch] text-[13px] text-tinta-3">
+                Chamada separada, que tenta derrubar o resultado: procura o óbice mais forte onde se propõe admitir e a razão para afastar cada óbice onde se propõe barrar. Só pesa o que tiver trecho da peça ou fonte.
+              </p>
+              {revisao.erro && <p className="mt-2 text-sm text-obice">{revisao.erro}</p>}
+              {interrompido('revisao') && <p className="mt-2 text-sm text-atencao">A revisão foi enviada em {dataHora(r.aguardando!.desde)}, mas o retorno não chegou.</p>}
+              {r.revisao && (
+                <p className="mt-2 max-w-[75ch] text-sm text-tinta-2">
+                  {r.revisao.motor.modelo}, em {dataHora(r.revisao.em)}: {resumoRevisao}
+                </p>
+              )}
+              {semRevisao.length > 0 && (
+                <p className="mt-2 max-w-[75ch] text-sm text-atencao">
+                  Falta rever {semRevisao.length === 1 ? 'a questão' : 'as questões'} {semRevisao.join(', ')} antes de sugerir a admissão{r.revisao ? ' (o resultado mudou ou a revisão não respondeu)' : ''}.
+                </p>
+              )}
+              {(semRevisao.length > 0 || revisao.erro || !r.revisao) && (
+                <Botao className="mt-3" tamanho="sm" onClick={onRevisar} disabled={semArquivos} title={semArquivos ? 'Os arquivos não estão neste navegador: escolha-os em “Ver peças”' : undefined}>
+                  <RotateCcw className="size-3.5" /> Fazer a revisão ({revisor})
+                </Botao>
+              )}
+            </Folha>
+          )}
+
           <Folha className="p-6" aria-labelledby="dados-titulo">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <h3 id="dados-titulo" className="text-[17px] font-semibold text-tinta">
@@ -1212,6 +1291,14 @@ export const AssistenteView: React.FC<Props> = ({
                             naoAchado={semTrecho.has(`v${q.numero}.${c}`)}
                           />
                         )}
+                        <NotaRevisao
+                          item={revisoes.get(`${q.numero}.${c}`)}
+                          semProva={revisoes.has(`${q.numero}.${c}`) ? semProva(r, revisoes.get(`${q.numero}.${c}`)!) : ''}
+                          naoAchado={semTrecho.has(`r${q.numero}.${c}`)}
+                          rotulos={def.valores as Record<string, string>}
+                          valor={valor}
+                          onUsar={(v) => muda({ [c]: v })}
+                        />
                         {c === 'divergencia' && req && cotejoIncompleto(req) && (
                           <p className="mt-2 text-[13px] font-medium text-atencao">
                             Marcada com cotejo analítico, mas falta indicar o paradigma, a semelhança de fatos ou as soluções opostas. Se o recurso não fez essa comparação, use “Sem cotejo analítico”.
@@ -1256,6 +1343,26 @@ export const AssistenteView: React.FC<Props> = ({
                       className={`${campoArea} mt-2 text-[14px]`}
                     />
                     {!req.motivoAdmissao.trim() && <p className="mt-1.5 text-[13px] text-atencao">Sem o motivo específico do caso, a questão não está pronta para ser admitida.</p>}
+                  </div>
+                )}
+                {contradicoesConfirmadas(r, q).length > 0 && (
+                  <div className="border-t border-linha bg-atencao-fundo px-6 py-4 text-[13px] text-tinta-2">
+                    <p className="text-[14px] font-semibold text-atencao">Contradições entre as respostas</p>
+                    <ul className="mt-1 max-w-[80ch] space-y-1.5">
+                      {contradicoesConfirmadas(r, q).map((c, i) => (
+                        <li key={i}>
+                          <span className="font-medium text-tinta">{CONCLUSOES[c.conclusao].rotulo}:</span> “{c.frase}”{c.outraFrase ? <> × <span className="font-medium text-tinta">{c.outra === 'motivo' ? 'Por que admitir' : c.outra === 'resultado' ? 'Resultado' : CONCLUSOES[c.outra].rotulo}:</span> “{c.outraFrase}”</> : c.outra === 'resultado' ? ' × o resultado proposto' : ' × o valor escolhido'}. {c.justificativa}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {faltaRevisao({ ...r, conferidos: {} }, q) && passo === 'conferencia' && (
+                  <div className="flex flex-wrap items-start justify-between gap-3 border-t border-linha bg-atencao-fundo px-6 py-4">
+                    <p className="max-w-[65ch] text-[14px] text-tinta">
+                      <span className="font-semibold text-atencao">Falta a revisão contrária.</span> Faça a revisão, no alto da conferência, ou marque que você mesmo procurou o óbice mais forte e ele não incide.
+                    </p>
+                    <Conferido marcado={Boolean(r.conferidos[`q${q.numero}.revisao`])} quem={r.conferidos[`q${q.numero}.revisao`]} onMarcar={(v) => conferir(`q${q.numero}.revisao`, v)} />
                   </div>
                 )}
                 {sustenta === q.numero && (

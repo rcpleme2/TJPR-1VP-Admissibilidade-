@@ -11,7 +11,7 @@ import { problemasDosBasicos } from './components/DadosBasicosForm';
 import { dadosDasPecas, extrairDadosBasicos } from '../shared/dadosBasicos';
 import { ListaAnalises } from './components/ListaAnalises';
 import { ProcessandoExame } from './components/ProcessandoExame';
-import { camposBasicosDe, comRequisitos, faltamRequisitos, passoAtual, questoesParaRequisitos, resultadoInicial, type CampoBasico, type DadosBasicos, type ItemVerificacao, type LogEtapa, type Requisitos, type ResultadoAssistente } from '../shared/assistente';
+import { camposBasicosDe, comRequisitos, faltamRequisitos, normalizarRevisao, passoAtual, tarefasDaRevisao, type ItemRevisaoIa, questoesParaRequisitos, resultadoInicial, type CampoBasico, type DadosBasicos, type ItemVerificacao, type LogEtapa, type Requisitos, type ResultadoAssistente } from '../shared/assistente';
 import {
   AdmissibilityAnalysisResult,
   ChecklistStatus,
@@ -87,6 +87,8 @@ type Aba = 'dashboard' | 'checklist' | 'precedentes';
 /** O agente faz duas chamadas, com pesquisa nas fontes oficiais: pode levar vários minutos. */
 const TIMEOUT_CLIENTE_MS = 45 * 60_000;
 
+type EtapaPedido = 'requisitos' | 'verificacao' | 'revisao';
+
 export default function App() {
   const [files, setFiles] = useState<UploadedFileItem[]>([]);
   const [notes, setNotes] = useState('');
@@ -125,8 +127,11 @@ export default function App() {
   /** Verificação do pedido 3 (motor do verificador). */
   const [verEstado, setVerEstado] = useState<{ andamento?: string; erro?: string }>({});
   const verAbortRef = useRef<AbortController | null>(null);
+  /** Revisão contrária do resultado proposto. */
+  const [revEstado, setRevEstado] = useState<{ andamento?: string; erro?: string }>({});
+  const revAbortRef = useRef<AbortController | null>(null);
   /** Pedido do assistente em curso nesta tela (enquanto houver, não se consulta o lote gravado). */
-  const [pedidoAtivo, setPedidoAtivo] = useState<'requisitos' | 'verificacao' | null>(null);
+  const [pedidoAtivo, setPedidoAtivo] = useState<EtapaPedido | null>(null);
   /** Exame iniciado e ainda sem resultado: a tela já é a de processamento. */
   const [iniciando, setIniciando] = useState<'preparo' | 'inicio' | null>(null);
   const [instrucoesPadrao, setInstrucoesPadrao] = useState<string>();
@@ -315,10 +320,12 @@ export default function App() {
   const largarPedidos = () => {
     reqAbortRef.current?.abort();
     verAbortRef.current?.abort();
+    revAbortRef.current?.abort();
     abortRef.current?.abort();
     setReproc(null);
     setReqEstado({});
     setVerEstado({});
+    setRevEstado({});
   };
 
   const adotarCaso = (c: Caso, trocarAba = true, enviado?: RegistroDados) => {
@@ -707,13 +714,13 @@ export default function App() {
   const verificadorApi: Provedor | null = papeis.verificador !== 'copilot' && papeis.verificador !== 'nenhum' ? papeis.verificador : null;
   const doExame = (r: RegistroDados | null, exame: string): r is ResultadoAssistente => Boolean(r && ehAssistente(r) && r.meta.geradoEm === exame);
   const emLote = (p: Provedor) => p === 'claude' && config.loteClaude;
-  const marcarAguardando = (exame: string, etapa: 'requisitos' | 'verificacao' | null, lote = false) =>
+  const marcarAguardando = (exame: string, etapa: EtapaPedido | null, lote = false) =>
     setAnalysisResult((prev) =>
       doExame(prev, exame) ? (etapa ? { ...prev, aguardando: { etapa, desde: new Date().toISOString(), ...(lote ? { lote } : {}) } } : { ...prev, aguardando: undefined }) : prev,
     );
 
   /** Grava no exame o número do lote (Claude), para buscar o resultado mesmo que a página feche. */
-  const registrarLote = (exame: string, etapa: 'requisitos' | 'verificacao', id: string, numeros: string[]) =>
+  const registrarLote = (exame: string, etapa: EtapaPedido, id: string, numeros: string[]) =>
     setAnalysisResult((prev) =>
       doExame(prev, exame) && prev.aguardando?.etapa === etapa ? { ...prev, aguardando: { ...prev.aguardando, lote: true, loteId: id, numeros } } : prev,
     );
@@ -726,6 +733,13 @@ export default function App() {
     setAnalysisResult((prev) =>
       doExame(prev, exame)
         ? { ...prev, verificacao: { motor: resp.motor, em: new Date().toISOString(), itens: resp.itens }, aguardando: undefined, log: [...prev.log, ...resp.log].slice(-40) }
+        : prev,
+    );
+
+  const aplicarRevisao = (exame: string, resp: { itens: ItemRevisaoIa[]; log: LogEtapa[]; motor: { provedor: string; modelo: string } }) =>
+    setAnalysisResult((prev) =>
+      doExame(prev, exame)
+        ? { ...prev, revisao: { motor: resp.motor, em: new Date().toISOString(), ...normalizarRevisao(resp.itens, tarefasDaRevisao(prev)) }, aguardando: undefined, log: [...prev.log, ...resp.log].slice(-40) }
         : prev,
     );
 
@@ -750,61 +764,107 @@ export default function App() {
     }
   };
 
-  /** Verificação independente do pedido 3: o verificador confere as respostas do analista (não as correções da pessoa). */
-  const rodarVerificacao = async (r: Pick<ResultadoAssistente, 'questoes' | 'meta' | 'documentos' | 'instrucoes'>, reqs: Requisitos[]) => {
+  /** Pedido de conferência (verificação ou revisão contrária) sobre as respostas do exame. Devolve se foi até o fim ou se a pessoa o dispensou. */
+  const pedirConferencia = async <T extends { log: LogEtapa[] }>(
+    etapa: 'verificacao' | 'revisao',
+    motor: Provedor,
+    r: Pick<ResultadoAssistente, 'meta' | 'instrucoes'>,
+    corpo: Required<Pick<ParametrosAssistente, 'questoes' | 'requisitos'>> & Pick<ParametrosAssistente, 'tarefas'>,
+    chamar: (p: ParametrosAssistente) => Promise<T>,
+    aplicar: (resp: T) => void,
+  ): Promise<'feita' | 'dispensada' | 'falhou'> => {
     const exame = r.meta.geradoEm;
-    if (!verificadorApi || !reqs.length) return;
-    if (!pecasProntas(r)) return setVerEstado({});
-    if (!usaServidor(verificadorApi) && !chaves[verificadorApi]) return setVerEstado({ erro: `Configure a chave do ${nomeMotor(verificadorApi).nome} para o verificador conferir os demais requisitos.` });
-    const nums = new Set(reqs.map((x) => x.numero));
-    const qs = r.questoes.filter((q) => nums.has(q.numero));
-    const controller = new AbortController();
-    verAbortRef.current = controller;
-    setVerEstado({ andamento: 'Verificação: enviando…' });
-    setPedidoAtivo('verificacao');
-    const anonimo = await anonimizarExame(exame, r.instrucoes ?? '', setVerEstado);
-    if (!anonimo || controller.signal.aborted) {
-      verAbortRef.current = null;
-      return setPedidoAtivo(null);
+    const [nome, definir, ref] = etapa === 'verificacao' ? (['Verificação', setVerEstado, verAbortRef] as const) : (['Revisão contrária', setRevEstado, revAbortRef] as const);
+    if (!usaServidor(motor) && !chaves[motor]) {
+      definir({ erro: `${nome}: configure a chave do ${nomeMotor(motor).nome} para conferir os demais requisitos.` });
+      return 'falhou';
     }
-    marcarAguardando(exame, 'verificacao', emLote(verificadorApi));
+    const controller = new AbortController();
+    ref.current = controller;
+    definir({ andamento: `${nome}: enviando…` });
+    setPedidoAtivo(etapa);
+    const anonimo = await anonimizarExame(exame, r.instrucoes ?? '', definir);
+    if (!anonimo || controller.signal.aborted) {
+      ref.current = null;
+      setPedidoAtivo(null);
+      return 'dispensada';
+    }
+    marcarAguardando(exame, etapa, emLote(motor));
     let lote: string | null = null;
     try {
-      const resp = await apiAssistente.verificacao({
-        provider: verificadorApi,
-        model: nivelDe(verificadorApi),
+      const resp = await chamar({
+        provider: motor,
+        model: nivelDe(motor),
         modelos: modelosEtapas(),
-        apiKey: chaveDe(verificadorApi),
+        apiKey: chaveDe(motor),
         files,
         instrucoes: r.instrucoes ?? '',
         prompts,
-        questoes: qs,
-        requisitos: reqs,
+        ...corpo,
         anonimo,
         lote: config.loteClaude,
         signal: controller.signal,
-        onStage: (m) => naTela(exame) && setVerEstado({ andamento: m }),
+        onStage: (m) => naTela(exame) && definir({ andamento: m }),
         onLote: (id) => {
           lote = id;
-          registrarLote(exame, 'verificacao', id, qs.map((q) => q.numero));
+          registrarLote(exame, etapa, id, corpo.questoes.map((q) => q.numero));
         },
       });
       await juntarMapa(exame, anonimo.mapa);
-      aplicarVerificacao(exame, resp);
-      if (naTela(exame)) setVerEstado({});
+      aplicar(resp);
+      if (naTela(exame)) definir({});
+      return 'feita';
     } catch (err) {
       const e = err as Error;
-      if (!naTela(exame)) return;
-      if (continuaNoLote(e, lote)) setVerEstado({});
-      else {
-        marcarAguardando(exame, null);
-        setVerEstado({ erro: e.name === 'AbortError' ? 'Verificação cancelada.' : e.message });
+      if (!naTela(exame)) return 'falhou';
+      if (continuaNoLote(e, lote)) {
+        definir({});
+        return 'dispensada';
       }
+      marcarAguardando(exame, null);
+      definir({ erro: e.name === 'AbortError' ? `${nome} cancelada.` : e.message });
+      return e.name === 'AbortError' ? 'dispensada' : 'falhou';
     } finally {
-      verAbortRef.current = null;
+      ref.current = null;
       setPedidoAtivo(null);
       setUsoVersao((v) => v + 1);
     }
+  };
+
+  /** Verificação independente do pedido 3: o verificador confere as respostas do analista (não as correções da pessoa). */
+  const rodarVerificacao = async (r: Pick<ResultadoAssistente, 'questoes' | 'meta' | 'documentos' | 'instrucoes'>, reqs: Requisitos[]) => {
+    if (!verificadorApi || !reqs.length) return 'feita';
+    if (!pecasProntas(r)) {
+      setVerEstado({});
+      setRevEstado({});
+      return 'falhou';
+    }
+    const nums = new Set(reqs.map((x) => x.numero));
+    return pedirConferencia('verificacao', verificadorApi, r, { questoes: r.questoes.filter((q) => nums.has(q.numero)), requisitos: reqs }, apiAssistente.verificacao, (resp) => aplicarVerificacao(r.meta.geradoEm, resp));
+  };
+
+  /**
+   * Revisão contrária do resultado atual, com as correções da pessoa. É obrigatória antes de sugerir a admissão: sem
+   * verificador configurado, quem a faz é o motor do analista, em chamada separada.
+   */
+  const revisor: Provedor = verificadorApi ?? provider;
+  const rodarRevisao = async (r: ResultadoAssistente) => {
+    const tarefas = tarefasDaRevisao(r);
+    if (!tarefas.length) return;
+    if (!pecasProntas(r)) return setRevEstado({});
+    const nums = new Set(tarefas.map((t) => t.numero));
+    await pedirConferencia(
+      'revisao',
+      revisor,
+      r,
+      { questoes: r.questoes.filter((q) => nums.has(q.numero)), requisitos: (r.requisitos ?? []).filter((x) => nums.has(x.numero.trim())), tarefas },
+      apiAssistente.revisao,
+      (resp) => aplicarRevisao(r.meta.geradoEm, resp),
+    );
+  };
+  /** Depois do pedido 3: verificação e, em seguida, a revisão contrária. Se a pessoa dispensar a primeira, quer ver o resultado. */
+  const conferirRespostas = async (r: ResultadoAssistente, reqs: Requisitos[]) => {
+    if ((await rodarVerificacao(r, reqs)) !== 'dispensada' && naTela(r.meta.geradoEm)) await rodarRevisao({ ...r, requisitos: reqs });
   };
 
   /** Pedido 3 (demais requisitos), para as questões sem tema "conforme" (ou todas, se a pessoa discordou da prejudicial). */
@@ -817,6 +877,7 @@ export default function App() {
     reqAbortRef.current = controller;
     setReqEstado({ andamento: 'Examinando os demais requisitos…' });
     setVerEstado({});
+    setRevEstado({});
     setPedidoAtivo('requisitos');
     const anonimo = await anonimizarExame(exame, r.instrucoes ?? '', setReqEstado);
     if (!anonimo || controller.signal.aborted) {
@@ -865,18 +926,19 @@ export default function App() {
       setUsoVersao((v) => v + 1);
     }
     // a tela segue em espera até o fim da verificação
-    if (concluido && naTela(exame)) await rodarVerificacao(r, concluido);
+    if (concluido && naTela(exame)) await conferirRespostas(r, concluido);
   };
 
   // Lote gravado no exame e nada em curso nesta tela (a página foi fechada, recarregada ou a conexão caiu): consulta o
   // lote no fornecedor agora e a cada minuto, até o resultado chegar ou o lote falhar de vez.
+  const estadoDe = { requisitos: [reqEstado, setReqEstado], verificacao: [verEstado, setVerEstado], revisao: [revEstado, setRevEstado] } as const;
   const loteGravado = assist?.aguardando?.loteId ?? null;
   useEffect(() => {
     const ag = assist?.aguardando;
     if (!assist || !ag?.loteId || pedidoAtivo) return;
     const exame = assist.meta.geradoEm;
-    const definir = ag.etapa === 'requisitos' ? setReqEstado : setVerEstado;
-    const nome = ag.etapa === 'requisitos' ? 'Demais requisitos' : 'Verificação';
+    const definir = estadoDe[ag.etapa][1];
+    const nome = { requisitos: 'Demais requisitos', verificacao: 'Verificação', revisao: 'Revisão contrária' }[ag.etapa];
     let parar = false;
     let t: ReturnType<typeof setTimeout> | undefined;
     const aplicar = (r: Extract<ResultadoLote, { pronto: true }>) => {
@@ -884,10 +946,14 @@ export default function App() {
         aplicarRequisitos(exame, r);
         setReqEstado({});
         // com os arquivos ainda na tela, a verificação segue; sem eles, fica o botão "Verificar agora" desabilitado
-        if (pecasProntas(assist)) void rodarVerificacao(assist, r.requisitos);
+        if (pecasProntas(assist)) void conferirRespostas(assist, r.requisitos);
+      } else if (r.etapa === 'revisao') {
+        aplicarRevisao(exame, r);
+        setRevEstado({});
       } else {
         aplicarVerificacao(exame, r);
         setVerEstado({});
+        if (pecasProntas(assist)) void rodarRevisao(assist);
       }
       setUsoVersao((v) => v + 1);
     };
@@ -939,20 +1005,20 @@ export default function App() {
   };
 
   /** Etapa em curso (nesta tela ou no lote gravado): enquanto houver, a tela fica em espera e não mostra resultado parcial. */
-  const emProcesso: 'requisitos' | 'verificacao' | null = !assist
+  const emProcesso: EtapaPedido | null = !assist
     ? null
-    : (pedidoAtivo ?? (assist.aguardando?.loteId ? assist.aguardando.etapa : reqEstado.andamento ? 'requisitos' : verEstado.andamento ? 'verificacao' : null));
+    : (pedidoAtivo ?? (assist.aguardando?.loteId ? assist.aguardando.etapa : reqEstado.andamento ? 'requisitos' : verEstado.andamento ? 'verificacao' : revEstado.andamento ? 'revisao' : null));
 
   /** Cancelar na tela: cancela também o lote no fornecedor (antes de fechar a conexão, para o servidor não o manter). */
-  const cancelarEtapa = async (etapa: 'requisitos' | 'verificacao') => {
+  const cancelarEtapa = async (etapa: EtapaPedido) => {
     const ag = assist?.aguardando;
     if (ag?.etapa === etapa && ag.loteId) await apiAssistente.cancelarLote(ag.loteId, chaveDe('claude'));
-    const ref = etapa === 'requisitos' ? reqAbortRef : verAbortRef;
+    const ref = { requisitos: reqAbortRef, verificacao: verAbortRef, revisao: revAbortRef }[etapa];
     if (ref.current) ref.current.abort();
     else {
       // só a consulta do lote estava em curso
       if (assist) marcarAguardando(assist.meta.geradoEm, null);
-      (etapa === 'requisitos' ? setReqEstado : setVerEstado)({ erro: etapa === 'requisitos' ? 'Exame cancelado.' : 'Verificação cancelada.' });
+      estadoDe[etapa][1]({ erro: { requisitos: 'Exame cancelado.', verificacao: 'Verificação cancelada.', revisao: 'Revisão contrária cancelada.' }[etapa] });
     }
   };
 
@@ -996,6 +1062,7 @@ export default function App() {
     const timeoutId = setTimeout(() => controller.abort(new DOMException('timeout', 'TimeoutError')), TIMEOUT_CLIENTE_MS);
     setReqEstado({});
     setVerEstado({});
+    setRevEstado({});
     setReproc({ exame, andamento: 'Retirando nomes e documentos das peças…' });
     try {
       const anonimo = await prepararEnvio(instrucoes, exame);
@@ -1074,6 +1141,7 @@ export default function App() {
       setReqEstado({});
       setStage('Enviando os documentos…');
       setVerEstado({});
+      setRevEstado({});
       const r = await apiAssistente.inicio({
         provider,
         model: nivelDe(provider),
@@ -1433,7 +1501,7 @@ export default function App() {
               onAbrir={(p) => void abrirDoLote(p)}
               semChave={!usaServidor('claude') && !chaves.claude}
               onConfigurar={() => setConfigAberta(true)}
-              modelos={{ triagem: modeloDe('claude', config.etapas?.triagem), requisitos: modeloDe('claude', config.etapas?.requisitos) }}
+              modelos={{ triagem: modeloDe('claude', config.etapas?.triagem), requisitos: modeloDe('claude', config.etapas?.requisitos), revisao: modeloDe('claude', config.etapas?.revisao) }}
             />
           </div>
         )}
@@ -1540,7 +1608,7 @@ export default function App() {
           <ProcessandoExame
             dados={assist}
             etapa={emProcesso}
-            andamento={(emProcesso === 'requisitos' ? reqEstado : verEstado).andamento}
+            andamento={estadoDe[emProcesso][0].andamento}
             verificador={verificadorApi ? nomeMotor(verificadorApi).nome : null}
             onCancelar={() => void cancelarEtapa(emProcesso)}
             onNovoExame={handleReset}
@@ -1590,6 +1658,9 @@ export default function App() {
                 onRepetirRequisitos={() => rodarRequisitos(assist)}
                 verificacao={verEstado}
                 verificador={verificadorApi ? nomeMotor(verificadorApi).nome : null}
+                revisao={revEstado}
+                revisor={nomeMotor(revisor).nome}
+                onRevisar={() => void rodarRevisao(assist)}
                 onVerificar={() => rodarVerificacao(assist, assist.ia.requisitos ?? assist.requisitos ?? [])}
                 semArquivos={!pecasProntas(assist)}
                 pecas={assist.meta?.provedor === 'exemplo' ? undefined : { files: pecasDoExame(assist) ? files : null, naoGuardadas: pecasNaoGuardadas, doServidor: pecasDoServidor || undefined, semNomes: nomesAusentes, onEscolher: escolherPecas, onApagar: apagarPecasDaqui }}

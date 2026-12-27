@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { FolderOpen, Loader2, Play, Square } from 'lucide-react';
 import { compararCaso, custoDoLog, fontesMedidas, porcento, questoesDoPedido3, resumirAvaliacao, type CasoAvaliacao, type Comparacao, type ResumoAvaliacao } from '../../shared/avaliacao';
+import { normalizarRevisao, tarefasDaRevisao } from '../../shared/assistente';
 import { dadosDasPecas, extrairDadosBasicos } from '../../shared/dadosBasicos';
 import { custoUsd, formatarUsd, tokensDeTexto, TOKENS_POR_PAGINA_PDF, USO_ZERO } from '../../shared/custos';
 import { assistente, type ParametrosAssistente } from '../lib/api';
@@ -79,9 +80,9 @@ export const AvaliacaoModal: React.FC<Props> = ({ onClose, impedimento, descrica
     setFeitos([]);
   };
 
-  // dois envios das peças por caso (triagem e requisitos), sem contar o desconto de cache e de lote
+  // três envios das peças por caso (triagem, requisitos e revisão contrária), sem contar o desconto de cache e de lote
   const tokens = casos.reduce((t, c) => t + c.arquivos.reduce((s, a) => s + (a.mimeType === 'text/plain' ? tokensDeTexto((a.textPreview ?? '').length) : (a.paginas ?? 20) * TOKENS_POR_PAGINA_PDF), 0), 0);
-  const estimativa = modeloEstimativa ? custoUsd(modeloEstimativa, { ...USO_ZERO, entrada: 2 * tokens + casos.length * 20_000, saida: casos.length * 12_000 }) : null;
+  const estimativa = modeloEstimativa ? custoUsd(modeloEstimativa, { ...USO_ZERO, entrada: 3 * tokens + casos.length * 30_000, saida: casos.length * 15_000 }) : null;
 
   const rodar = async () => {
     const custo = estimativa === null ? 'O modelo não tem preço cadastrado.' : `Custo estimado: até cerca de ${formatarUsd(estimativa)}.`;
@@ -113,8 +114,13 @@ export const AvaliacaoModal: React.FC<Props> = ({ onClose, impedimento, descrica
         const ini = await insistir(() => assistente.inicio(comum));
         const qs = questoesDoPedido3(c);
         const req = qs.length ? await insistir(() => assistente.requisitos({ ...comum, questoes: qs })) : null;
-        modelo = [...new Set([ini.motor.modelo, ...(req ? [req.motor.modelo] : [])])].join(' + ');
-        prontos.push({ processo: c.processo, comparacoes: compararCaso(c, { dados: dadosLidos(c), questoes: ini.questoes, requisitos: req?.requisitos ?? [] }, fontesMedidas(c, ini, req)), usd: custoDoLog([...ini.log, ...(req?.log ?? [])]) });
+        // a revisão contrária faz parte do resultado que a tela mostraria
+        const dados = dadosLidos(c);
+        const tarefas = req ? tarefasDaRevisao({ dados, questoes: qs, requisitos: req.requisitos }) : [];
+        const rev = req && tarefas.length ? await insistir(() => assistente.revisao({ ...comum, questoes: qs, requisitos: req.requisitos, tarefas })) : null;
+        const revisao = rev ? { motor: rev.motor, em: '', ...normalizarRevisao(rev.itens, tarefas) } : undefined;
+        modelo = [...new Set([ini.motor.modelo, ...(req ? [req.motor.modelo] : []), ...(rev ? [rev.motor.modelo] : [])])].join(' + ');
+        prontos.push({ processo: c.processo, comparacoes: compararCaso(c, { dados, questoes: ini.questoes, requisitos: req?.requisitos ?? [] }, fontesMedidas(c, ini, req, revisao)), usd: custoDoLog([...ini.log, ...(req?.log ?? []), ...(rev?.log ?? [])]) });
         setFeitos([...prontos]);
       } catch (e) {
         if (ctl.signal.aborted) break;

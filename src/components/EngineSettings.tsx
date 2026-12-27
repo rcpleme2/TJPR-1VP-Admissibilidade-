@@ -229,7 +229,7 @@ export const EngineSettings: React.FC<Props> = ({ config, onConfig, chaves, onCh
           </p>
         )}
         {ETAPAS_ASSISTENTE.some((e) => config.etapas?.[e]) && (
-          <button type="button" onClick={() => onConfig({ ...config, etapas: { triagem: '', requisitos: '' } })} className="mt-2 text-[12px] text-tinta-3 underline-offset-2 hover:text-tinta hover:underline">
+          <button type="button" onClick={() => onConfig({ ...config, etapas: { triagem: '', requisitos: '', revisao: '' } })} className="mt-2 text-[12px] text-tinta-3 underline-offset-2 hover:text-tinta hover:underline">
             Usar o nível geral em todas as etapas
           </button>
         )}

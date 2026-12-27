@@ -26,6 +26,7 @@ import {
   type Questao,
   type Requisitos,
   type ResultadoAssistente,
+  type Revisao,
 } from './assistente';
 import { FILE_ROLES } from './schema';
 
@@ -109,13 +110,14 @@ export const questoesDoPedido3 = (c: CasoAvaliacao): Questao[] => {
 };
 
 /** Fontes do exame medido: com elas, o resultado segue a regra da tela (requisito não demonstrado exige verificação humana). */
-export type FontesMedicao = Pick<ExameParaSituacao, 'trechosNaoAchados' | 'temasBase' | 'baseTemasEm' | 'acordaosStj' | 'baseJurisEm' | 'citados'>;
+export type FontesMedicao = Pick<ExameParaSituacao, 'trechosNaoAchados' | 'temasBase' | 'baseTemasEm' | 'acordaosStj' | 'baseJurisEm' | 'citados' | 'revisao'>;
 
 /** Fontes de uma medição; os trechos só são conferidos se todas as peças do caso tiverem texto. */
 export function fontesMedidas(
   c: CasoAvaliacao,
   ini: Pick<FontesMedicao, 'temasBase' | 'baseTemasEm' | 'citados'> & { questoes: Questao[] },
   req: (Pick<FontesMedicao, 'acordaosStj' | 'baseJurisEm'> & { requisitos: Requisitos[] }) | null,
+  revisao?: Revisao,
 ): FontesMedicao {
   const textos = c.arquivos.map((a) => a.textPreview ?? '');
   const ia = { dados: c.gabarito.dados, questoes: c.gabarito.questoes, requisitos: req?.requisitos ?? [] };
@@ -125,7 +127,8 @@ export function fontesMedidas(
     citados: ini.citados,
     acordaosStj: req?.acordaosStj,
     baseJurisEm: req?.baseJurisEm,
-    ...(textos.every((t) => t.trim()) ? { trechosNaoAchados: trechosNaoAchados({ ia }, textos) } : {}),
+    ...(revisao ? { revisao } : {}),
+    ...(textos.every((t) => t.trim()) ? { trechosNaoAchados: trechosNaoAchados({ ia, revisao }, textos) } : {}),
   };
 }
 

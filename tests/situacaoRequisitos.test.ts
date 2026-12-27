@@ -54,6 +54,8 @@ const exame = (questoes: Questao[], requisitos: Requisitos[], x: Partial<Resulta
     versao: 3, documentos: [], arquivosNaoLidos: [], log: [], conferidos: {}, prejudicial: null, meta: { provedor: 'x', modelo: 'x', geradoEm: '' },
     dados: { ...vazio(CAMPOS_DADOS), decisao: 'acordao', alineas: '"a"' },
     questoes, requisitos, ia: { dados: {}, questoes, requisitos },
+    // revisão contrária feita nos dois sentidos, sem objeção (tests/revisaoContraria trata dela)
+    revisao: { motor: { provedor: 'x', modelo: 'x' }, em: '', questoes: questoes.flatMap((q) => [{ numero: q.numero, tarefa: 'obice' }, { numero: q.numero, tarefa: 'controle' }]), itens: [], contradicoes: [] },
     trechosNaoAchados: [], baseTemasEm: '2026-12-01', citados: { itens: [], semTexto: 0 },
     acordaosStj: Object.fromEntries(questoes.map((q) => [q.numero, [acordao('REsp 1.234.567/SP')]])),
     ...x,

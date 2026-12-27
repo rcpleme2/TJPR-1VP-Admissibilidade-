@@ -42,7 +42,7 @@ export const CONFIG_PADRAO: ConfigMotor = {
   provider: 'claude',
   papeis: { analista: 'claude', verificador: 'claude' },
   model: { gemini: valorNivel('intermediario'), claude: valorNivel('complexo'), gpt: valorNivel('intermediario') },
-  etapas: { triagem: '', requisitos: '' },
+  etapas: { triagem: '', requisitos: '', revisao: '' },
   lembrarChaves: false,
   // havendo chave geral, ela é usada por padrão (a própria chave é opcional)
   usarChaveDoServidor: true,

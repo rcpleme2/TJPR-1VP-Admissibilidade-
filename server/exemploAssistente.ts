@@ -147,6 +147,26 @@ export function exemploAssistente(): ResultadoAssistente {
     // peças fictícias: os trechos do exemplo valem como localizados
     trechosNaoAchados: [],
     citados: { itens: [], semTexto: 0 },
+    revisao: {
+      motor: { provedor: 'exemplo', modelo: 'caso simulado' },
+      em: '2026-12-10T13:05:40.000Z',
+      questoes: [
+        { numero: '1', tarefa: 'controle' },
+        { numero: '2', tarefa: 'controle' },
+        { numero: '3', tarefa: 'obice' },
+      ],
+      itens: [
+        {
+          numero: '3',
+          tarefa: 'obice',
+          conclusao: 'fatos',
+          plausivel: false,
+          justificativa: 'O óbice mais provável seria a Súmula 7/STJ, mas o acidente e a ausência de contrato são fatos fixados no acórdão e aceitos pelo recorrente.',
+          trecho: 'os juros de mora incidem a partir da citação, nos termos do art. 405 do Código Civil',
+        },
+      ],
+      contradicoes: [],
+    },
     arquivosNaoLidos: [],
     log: [
       { etapa: 'Triagem das questões', inicio: '2026-12-10T13:02:11.000Z', segundos: 64, modelo: 'exemplo', ok: true, detalhe: '', entrada: 43800, saida: 1700, usd: null },

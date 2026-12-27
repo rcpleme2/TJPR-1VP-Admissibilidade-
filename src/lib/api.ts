@@ -3,7 +3,8 @@ import type { Nivel } from '../../shared/modelos';
 import type { AlertaInjecao } from '../../shared/injecao';
 import type { EntradasPrazo, Provedor, UploadedFileItem } from '../types/admissibility';
 import type { RegistroDados } from '../../shared/registro';
-import type { ItemVerificacao, LogEtapa, Prompts, Questao, Requisitos, TemaBase, AcordaoStj, Citados, PesquisaStj } from '../../shared/assistente';
+import type { EtapaAssistente } from '../../shared/modelos';
+import type { ItemRevisaoIa, ItemVerificacao, TarefaDaRevisao, LogEtapa, Prompts, Questao, Requisitos, TemaBase, AcordaoStj, Citados, PesquisaStj } from '../../shared/assistente';
 
 function arquivoParaBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -184,14 +185,16 @@ export interface ParametrosAssistente {
   provider: Provedor;
   model?: string;
   /** Nível por etapa; o que faltar usa `model`. */
-  modelos?: Partial<Record<'triagem' | 'requisitos', string>>;
+  modelos?: Partial<Record<EtapaAssistente, string>>;
   apiKey?: string;
   files: UploadedFileItem[];
   instrucoes: string;
   prompts?: Partial<Prompts>;
   questoes?: Questao[];
-  /** Só na verificação: as respostas do pedido 3 a conferir. */
+  /** Na verificação e na revisão contrária: as respostas a conferir. */
   requisitos?: Requisitos[];
+  /** Só na revisão contrária: o que testar em cada questão. */
+  tarefas?: TarefaDaRevisao[];
   /** Claude: envio em lote (metade do preço; a resposta pode demorar). */
   lote?: boolean;
   /** Envio anonimizado: usa estas peças e instruções (com marcas) no lugar de `files` e `instrucoes`. */
@@ -213,14 +216,15 @@ export class ErroLote extends Error {
 }
 
 export type ResultadoLote =
-  | { pronto: false; etapa: 'requisitos' | 'verificacao'; desde: string }
+  | { pronto: false; etapa: 'requisitos' | 'verificacao' | 'revisao'; desde: string }
   | { pronto: true; etapa: 'requisitos'; requisitos: Requisitos[]; log: LogEtapa[]; motor: { provedor: string; modelo: string } }
-  | { pronto: true; etapa: 'verificacao'; itens: ItemVerificacao[]; log: LogEtapa[]; motor: { provedor: string; modelo: string } };
+  | { pronto: true; etapa: 'verificacao'; itens: ItemVerificacao[]; log: LogEtapa[]; motor: { provedor: string; modelo: string } }
+  | { pronto: true; etapa: 'revisao'; itens: ItemRevisaoIa[]; log: LogEtapa[]; motor: { provedor: string; modelo: string } };
 
 async function corpoAssistente(p: ParametrosAssistente) {
   const an = p.anonimo;
   const base = await montarPedido({ provider: p.provider, model: p.model, files: an?.files ?? p.files, appealType: 'resp', notes: '', prazo: undefined as never });
-  const corpo = { provider: base.provider, model: base.model, ...(p.modelos && Object.keys(p.modelos).length ? { modelos: p.modelos } : {}), files: base.files, instrucoes: an ? an.instrucoes : p.instrucoes, prompts: p.prompts, ...(p.questoes ? { questoes: an ? mascararValor(p.questoes, an.mapa) : p.questoes } : {}), ...(p.requisitos ? { requisitos: an ? mascararValor(p.requisitos, an.mapa) : p.requisitos } : {}), ...(p.lote !== undefined ? { lote: p.lote } : {}), ...(an ? { anonimizado: true } : {}) };
+  const corpo = { provider: base.provider, model: base.model, ...(p.modelos && Object.keys(p.modelos).length ? { modelos: p.modelos } : {}), files: base.files, instrucoes: an ? an.instrucoes : p.instrucoes, prompts: p.prompts, ...(p.questoes ? { questoes: an ? mascararValor(p.questoes, an.mapa) : p.questoes } : {}), ...(p.requisitos ? { requisitos: an ? mascararValor(p.requisitos, an.mapa) : p.requisitos } : {}), ...(p.tarefas ? { tarefas: p.tarefas } : {}), ...(p.lote !== undefined ? { lote: p.lote } : {}), ...(an ? { anonimizado: true } : {}) };
   if (an) conferirCorpo(corpo, an.mapa);
   return corpo;
 }
@@ -254,6 +258,13 @@ export const assistente = {
   verificacao: async (p: ParametrosAssistente) =>
     voltar(await fluxo('/api/assistente/verificacao', await corpoAssistente(p), { 'x-llm-api-key': p.apiKey }, p.signal, p.onStage, p.onLote), p) as {
       itens: ItemVerificacao[];
+      log: LogEtapa[];
+      motor: { provedor: string; modelo: string };
+    },
+  /** Revisão contrária do resultado proposto. */
+  revisao: async (p: ParametrosAssistente) =>
+    voltar(await fluxo('/api/assistente/revisao', await corpoAssistente(p), { 'x-llm-api-key': p.apiKey }, p.signal, p.onStage, p.onLote), p) as {
+      itens: ItemRevisaoIa[];
       log: LogEtapa[];
       motor: { provedor: string; modelo: string };
     },

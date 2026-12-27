@@ -9,7 +9,7 @@ interface Props {
   /** Número do processo, antes de o exame existir. */
   numero?: string;
   /** Etapa em curso e a última notícia dela. */
-  etapa: 'preparo' | 'inicio' | 'requisitos' | 'verificacao';
+  etapa: 'preparo' | 'inicio' | 'requisitos' | 'verificacao' | 'revisao';
   andamento?: string;
   /** Nome do motor verificador (null se não há verificação). */
   verificador: string | null;
@@ -34,8 +34,9 @@ export const ProcessandoExame: React.FC<Props> = ({ dados: r, numero, etapa, and
   const etapas = [
     { nome: 'Preparo das peças: leitura dos dados e retirada dos nomes', feita: etapa !== 'preparo' },
     { nome: 'Triagem das questões e temas', feita: !antes },
-    { nome: 'Demais requisitos de cada questão', feita: etapa === 'verificacao' },
-    ...(verificador || etapa === 'verificacao' ? [{ nome: 'Verificação independente', feita: false }] : []),
+    { nome: 'Demais requisitos de cada questão', feita: etapa === 'verificacao' || etapa === 'revisao' },
+    ...(verificador || etapa === 'verificacao' ? [{ nome: 'Verificação independente', feita: etapa === 'revisao' }] : []),
+    { nome: 'Revisão contrária do resultado', feita: false },
   ];
   const atual = etapas.findIndex((e) => !e.feita);
   return (
@@ -71,11 +72,11 @@ export const ProcessandoExame: React.FC<Props> = ({ dados: r, numero, etapa, and
       )}
       <p className="mt-2 text-[13px] text-tinta-3">
         {ag?.loteId
-          ? `Pode sair desta tela: o lote continua no fornecedor e o resultado é buscado quando o registro for aberto de novo.${etapa === 'requisitos' && verificador ? ' Nesse caso, a verificação que viria depois só é feita se ele for aberto neste mesmo navegador, onde estão as peças.' : ''}`
+          ? `Pode sair desta tela: o lote continua no fornecedor e o resultado é buscado quando o registro for aberto de novo.${etapa !== 'revisao' ? ' Nesse caso, a conferência que viria depois só é feita se ele for aberto neste mesmo navegador, onde estão as peças.' : ''}`
           : 'Não feche a página nem comece outro exame antes do fim: o pedido em curso se perderia.'}
       </p>
       <div className="mt-6 flex flex-wrap gap-2">
-        <Botao onClick={onCancelar}>{etapa === 'verificacao' ? 'Dispensar a verificação e ver o resultado' : 'Cancelar'}</Botao>
+        <Botao onClick={onCancelar}>{etapa === 'verificacao' ? 'Dispensar a verificação e ver o resultado' : etapa === 'revisao' ? 'Dispensar a revisão e ver o resultado' : 'Cancelar'}</Botao>
         {ag?.loteId && (
           <Botao variante="discreto" onClick={onNovoExame}>
             <Plus className="size-4" /> Sair e começar outro exame

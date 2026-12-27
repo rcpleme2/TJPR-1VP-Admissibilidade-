@@ -2,6 +2,7 @@
  * Pedidos do assistente à IA. A IA só preenche os campos; precedência, fluxo e minuta ficam no código (shared/assistente).
  *   inicio      → triagem das questões e dos temas, por envio direto (os dados do processo são lidos no navegador, sem IA)
  *   requisitos  → demais requisitos, só para as questões indicadas (no Claude, em lote por padrão)
+ *   revisao    → segunda chamada, independente: procura o óbice mais forte à admissão, testa os óbices afirmados e a coerência
  *   verificacao → conferência independente do pedido 3 pelo motor do verificador (no Claude, em lote por padrão)
  *
  * Temas: a triagem recebe os candidatos da base oficial de temas do STJ e, com ela disponível, não pesquisa na web;
@@ -22,6 +23,7 @@ import {
   completarPrompts,
   CONCLUSOES_REQUISITOS,
   conferirTemasNaBase,
+  ItemRevisaoIaSchema,
   ItemVerificacaoIaSchema,
   MAX_INSTRUCOES_ASSISTENTE,
   montarSistemaComum,
@@ -34,6 +36,8 @@ import {
   respostaItens,
   ROTULO_TIPO,
   type Citados,
+  TarefaDaRevisaoSchema,
+  type ItemRevisaoIa,
   type ItemVerificacao,
   type LogEtapa,
   type Pedido,
@@ -82,8 +86,10 @@ export const PedidoAssistenteSchema = z.object({
   anonimizado: z.boolean().optional(),
   /** Só no pedido 3 e na verificação: as questões a examinar. */
   questoes: z.array(QuestaoEntradaSchema).max(60).optional(),
-  /** Só na verificação: as respostas do analista no pedido 3. */
+  /** Na verificação, as respostas do analista no pedido 3; na revisão contrária, as respostas atuais do exame. */
   requisitos: z.array(RequisitosSchema).max(60).optional(),
+  /** Só na revisão contrária: o que testar em cada questão. */
+  tarefas: z.array(TarefaDaRevisaoSchema).max(60).optional(),
 });
 export type PedidoAssistente = z.infer<typeof PedidoAssistenteSchema>;
 
@@ -256,11 +262,13 @@ const PESQUISA: Record<Pedido, Pesquisa> = {
   triagem: { buscas: 3, paginas: 4, esforco: 'medium' },
   requisitos: { buscas: 0, paginas: 0, esforco: 'medium' },
   verificacao: { buscas: 0, paginas: 0, esforco: 'medium' },
+  revisao: { buscas: 0, paginas: 0, esforco: 'medium' },
 };
 const NOME: Record<Pedido, string> = {
   triagem: 'Triagem das questões',
   requisitos: 'Demais requisitos',
   verificacao: 'Verificação dos requisitos',
+  revisao: 'Revisão contrária',
 };
 
 /** Valida a resposta do modelo: os itens no formato do pedido, ou a descrição dos erros (para a correção). */
@@ -464,15 +472,43 @@ export async function verificarRequisitos(
 }
 
 /**
+ * Revisão contrária: relê as peças para pôr à prova o resultado proposto em cada questão. Não recebe a opinião do
+ * verificador. Devolve os itens como vieram: quem os valida e decide o efeito é o código (normalizarRevisao, situacaoRequisitos).
+ */
+export async function revisarExame(
+  p: PedidoAssistente,
+  apiKey: string,
+  etapa: (m: string) => void,
+  signal?: AbortSignal,
+  chamar: Chamar = chamarModelo,
+  aoCriarLote?: (id: string, modelo: string) => void,
+): Promise<{ itens: ItemRevisaoIa[]; log: LogEtapa[]; motor: { provedor: string; modelo: string } }> {
+  validarArquivos(p.files);
+  const respostas = p.requisitos ?? [];
+  const tarefas = (p.tarefas ?? []).filter((t) => p.questoes?.some((q) => q.numero === t.numero) && respostas.some((x) => x.numero.trim() === t.numero));
+  if (!tarefas.length) throw new ProviderError('Nada a revisar: faltam as questões ou as respostas do exame.', 400, false);
+  const questoes = p.questoes!.filter((q) => tarefas.some((t) => t.numero === q.numero));
+  const motor = retomavel(await resolverMotor(p.provider, p.modelos?.revisao ?? p.model, apiKey, signal, p.lote ?? LOTE_PADRAO), aoCriarLote);
+  const prompts = completarPrompts(p.prompts);
+  const marca = marcaDoExame(p.files);
+  const [juris, base] = await Promise.all([jurisprudenciaDasQuestoes(questoes, p.files), baseStj(6000)]);
+  const partes = [...partesDosArquivos(p.files, []), citadosNasPecas(p.files, base).parte, ...juris.partes, blocoTarefa(marca, montarTarefa('revisao', prompts, questoes, respostas, tarefas))];
+  const log: LogEtapa[] = [];
+  const itens = await pedir('revisao', motor, montarSistemaComum(prompts, p.instrucoes, marca, p.anonimizado), partes, ItemRevisaoIaSchema, log, etapa, chamar);
+  return { itens, log, motor: { provedor: motor.provider, modelo: motor.model } };
+}
+
+type Motores = { provedor: string; modelo: string };
+/**
  * Resultado de um lote retomado (a página foi fechada enquanto o pedido 3 ou a verificação esperava): valida e devolve
  * no mesmo formato da rota original. Sem as peças não há correção de formato; se vier fora do formato, é preciso reenviar.
  */
 export function resultadoRetomado(
-  etapa: 'requisitos' | 'verificacao',
+  etapa: 'requisitos' | 'verificacao' | 'revisao',
   numeros: string[],
   texto: string,
   registro: { modelo: string; inicio: string; uso: RespostaModelo['uso']; usd: number | null },
-): { requisitos: Requisitos[]; log: LogEtapa[]; motor: { provedor: string; modelo: string } } | { itens: ItemVerificacao[]; log: LogEtapa[]; motor: { provedor: string; modelo: string } } {
+): { requisitos: Requisitos[]; log: LogEtapa[]; motor: Motores } | { itens: ItemVerificacao[] | ItemRevisaoIa[]; log: LogEtapa[]; motor: Motores } {
   const motor = { provedor: 'claude', modelo: registro.modelo };
   const log: LogEtapa[] = [
     {
@@ -491,6 +527,11 @@ export function resultadoRetomado(
     const v = validarItens(texto, RequisitosSchema);
     if (!v.ok) throw new ProviderError(`${NOME[etapa]}: a resposta do lote veio fora do formato (${v.erro.slice(0, 200)}). Comece um novo exame com os arquivos.`, 502, false);
     return { requisitos: porQuestao(v.itens, numeros.map((numero) => ({ numero })), log), log, motor };
+  }
+  if (etapa === 'revisao') {
+    const v = validarItens(texto, ItemRevisaoIaSchema);
+    if (!v.ok) throw new ProviderError(`${NOME[etapa]}: a resposta do lote veio fora do formato (${v.erro.slice(0, 200)}). Peça a revisão de novo com os arquivos.`, 502, false);
+    return { itens: v.itens, log, motor };
   }
   const v = validarItens(texto, ItemVerificacaoIaSchema);
   if (!v.ok) throw new ProviderError(`${NOME[etapa]}: a resposta do lote veio fora do formato (${v.erro.slice(0, 200)}). Peça a verificação de novo com os arquivos.`, 502, false);

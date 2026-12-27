@@ -51,7 +51,7 @@ import { sumulasStj } from '../shared/sumulasStj';
 import { buscarTemas, temaPorNumero } from '../shared/temasStj';
 import { especificacao } from './agente/especificacao';
 import { redigirSegredos } from './sanitize';
-import { examinarRequisitos, iniciarExame, inicioDoLote, loteInicio, loteRequisitos, identificadoresNoPedido, type LoteCriado, type PedidoAssistente, PedidoAssistenteSchema, resultadoRetomado, verificarRequisitos } from './assistente';
+import { examinarRequisitos, iniciarExame, inicioDoLote, revisarExame, loteInicio, loteRequisitos, identificadoresNoPedido, type LoteCriado, type PedidoAssistente, PedidoAssistenteSchema, resultadoRetomado, verificarRequisitos } from './assistente';
 import { cancelarLote, ID_LOTE, resultadoDoLote, resultadosDoLote } from './providers/claudeAgente';
 import { PROMPTS_PADRAO } from '../shared/assistente';
 import { exemploAssistente } from './exemploAssistente';
@@ -346,7 +346,7 @@ export function createApp(store: Store) {
     meta: Record<string, unknown>,
     trabalho: (etapa: (m: string) => void, signal: AbortSignal, aoCriarLote: (id: string, modelo: string) => void) => Promise<Record<string, unknown>>,
     cota: Cota = null,
-    etapaLote?: 'requisitos' | 'verificacao',
+    etapaLote?: 'requisitos' | 'verificacao' | 'revisao',
   ) {
     const inicio = Date.now();
     res.status(200);
@@ -406,7 +406,7 @@ export function createApp(store: Store) {
     usuario: string;
     geral: boolean;
     modelo: string;
-    etapa: 'inicio' | 'requisitos' | 'verificacao';
+    etapa: 'inicio' | 'requisitos' | 'verificacao' | 'revisao';
     /** Lote por pasta: modelo de cada pedido do lote. */
     modelos?: Record<string, string>;
     em: string;
@@ -530,6 +530,21 @@ export function createApp(store: Store) {
     }, cota, 'verificacao');
   });
 
+  /** Revisão contrária: o óbice mais forte à admissão proposta, o controle dos óbices e a coerência das justificativas. */
+  app.post('/api/assistente/revisao', autenticar, limiter, async (req: Request, res: Response) => {
+    const p = PedidoAssistenteSchema.safeParse(req.body);
+    if (!p.success) return invalido(res, p.error);
+    if (comIdentificadores(res, p.data)) return;
+    const k = await chaveDe(req, 'x-llm-api-key', p.data.provider);
+    if ('erro' in k) return res.status(400).json({ error: k.erro });
+    const cota = await abrirCota(req, res, [k]);
+    if (cota === false) return;
+    await emFluxo(req, res, { evento: 'assistente_revisao', provedor: p.data.provider, questoes: p.data.tarefas?.length ?? 0, chaveDoUsuario: k.doUsuario }, async (etapa, signal, aoCriarLote) => {
+      const r = await revisarExame(p.data, k.chave, etapa, signal, undefined, aoCriarLote);
+      return { ...r };
+    }, cota, 'revisao');
+  });
+
   /** Chave para consultar ou cancelar um lote: a geral, se foi enviado com ela; senão, a do usuário (mesma conta do fornecedor). */
   const chaveDoLote = async (req: Request, r: RegistroLote): Promise<string | null> => (r.geral ? ((await chaveGeral.chave('claude')) ?? null) : req.header('x-llm-api-key')?.trim() || null);
   const LoteSchema = z.object({ lote: z.string().regex(ID_LOTE, 'Número de lote inválido.'), numeros: z.array(z.string().max(10)).max(60).optional().default([]) });
@@ -633,7 +648,7 @@ export function createApp(store: Store) {
       const falhou = (error: string) => ({ lote, situacao: 'falhou', error: redigirSegredos(error) });
       try {
         const r = (await store.sistema.ler(docLote(lote))) as RegistroLote | null;
-        if (!r || r.usuario !== req.usuario!.id || r.etapa === 'verificacao') return falhou('Lote não encontrado neste sistema.');
+        if (!r || r.usuario !== req.usuario!.id || (r.etapa !== 'inicio' && r.etapa !== 'requisitos')) return falhou('Lote não encontrado neste sistema.');
         const chave = await chaveDoLote(req, r);
         if (!chave) return { lote, situacao: 'erro', error: 'Informe a mesma chave de API do Claude usada no envio para buscar o resultado.' };
         const modelos = r.modelos ?? { pedido: r.modelo };

@@ -37,8 +37,8 @@ function parteAchada(t: string, pecas: string[]): boolean {
   return achados / total >= MINIMO;
 }
 
-/** Todos os trechos do exame, por chave: "dados.decisao", "q1.argumento", "q1.fatos", "q1.fatosRecurso", "v1.fatos" (verificador). */
-export function trechosDoExame(r: Pick<ResultadoAssistente, 'ia' | 'verificacao' | 'informados'>): Array<[string, string]> {
+/** Todos os trechos do exame, por chave: "dados.decisao", "q1.argumento", "q1.fatos", "q1.fatosRecurso", "v1.fatos" (verificador), "r1.fatos" (revisão contrária). */
+export function trechosDoExame(r: Pick<ResultadoAssistente, 'ia' | 'verificacao' | 'revisao' | 'informados'>): Array<[string, string]> {
   // nos exames novos, os dados saem do próprio texto das peças: não há trecho da IA a conferir
   const out: Array<[string, string]> = r.informados?.includes('decisao') ? [] : [['dados.decisao', r.ia.dados.decisaoTrecho]];
   const campos = (numero: string, x: Record<string, string>) => {
@@ -50,11 +50,12 @@ export function trechosDoExame(r: Pick<ResultadoAssistente, 'ia' | 'verificacao'
     lerFundamentos(x.fundamentosTabela ?? '').forEach((f, i) => out.push([`q${x.numero}.fundamento${i + 1}`, f.acordaoTrecho], [`q${x.numero}.ataque${i + 1}`, f.recursoTrecho]));
   }
   for (const i of r.verificacao?.itens ?? []) out.push([`v${i.numero}.${i.conclusao}`, i.trecho]);
+  for (const i of r.revisao?.itens ?? []) out.push([`r${i.numero}.${i.conclusao}`, i.trecho]);
   return out.filter(([, v]) => v?.trim());
 }
 
 /** Chaves dos trechos que não aparecem nas peças. */
-export function trechosNaoAchados(r: Pick<ResultadoAssistente, 'ia' | 'verificacao' | 'informados'>, textos: string[]): string[] {
+export function trechosNaoAchados(r: Pick<ResultadoAssistente, 'ia' | 'verificacao' | 'revisao' | 'informados'>, textos: string[]): string[] {
   const pecas = textos.map(soLetras);
   return trechosDoExame(r)
     .filter(([, v]) => trechoAchado(v, pecas) === false)
@@ -121,7 +122,7 @@ export const pecaDoTrecho = (chave: string): PecaCitada => (DO_RECURSO.test(chav
  * Onde está cada trecho citado: índice do documento e página (pelo marcador "[p. N]" anterior). O trecho com cortes é
  * procurado em pedaços e fica com a página que reunir mais deles. O que não for achado fica de fora.
  */
-export function origensDosTrechos(r: Pick<ResultadoAssistente, 'ia' | 'verificacao' | 'informados'>, pecas: Array<{ doc: number; tipo: string; texto: string }>): NonNullable<ResultadoAssistente['origens']> {
+export function origensDosTrechos(r: Pick<ResultadoAssistente, 'ia' | 'verificacao' | 'revisao' | 'informados'>, pecas: Array<{ doc: number; tipo: string; texto: string }>): NonNullable<ResultadoAssistente['origens']> {
   const idx = pecas.map((p) => {
     const t = indexar(p.texto);
     const paginas = [...p.texto.matchAll(/\[p\. (\d+)\]/g)].map((m) => ({ em: m.index, n: Number(m[1]) }));

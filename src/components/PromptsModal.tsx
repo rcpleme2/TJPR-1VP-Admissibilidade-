@@ -12,6 +12,7 @@ const BLOCOS: Array<{ k: keyof Prompts; titulo: string; dica: string; linhas: nu
   { k: 'triagem', titulo: 'Triagem', dica: 'Primeiro pedido. Divide o recurso em questões e verifica os temas.', linhas: 14 },
   { k: 'requisitos', titulo: 'Demais requisitos', dica: 'Só quando não há questão prejudicial (ou se você discordar dela). {QUESTOES} é a lista da triagem; {N}, a quantidade.', linhas: 16 },
   { k: 'verificacao', titulo: 'Verificação dos requisitos', dica: 'Feita pelo motor do verificador, logo depois do exame dos requisitos. As respostas do analista vão junto; {VALORES} são os valores possíveis de cada conclusão.', linhas: 12 },
+  { k: 'revisao', titulo: 'Revisão contrária', dica: 'Última chamada, independente do verificador: procura o óbice mais forte à admissão, testa os óbices apontados e compara as justificativas. {CONCLUSOES} e {VALORES} são preenchidos pelo sistema.', linhas: 14 },
 ];
 
 /** Ver e editar os prompts do assistente. O formato da resposta (JSON) é acrescentado pelo sistema e não muda. */
