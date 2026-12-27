@@ -167,6 +167,11 @@ export function respostaItens<T>(bruto: unknown, schema: z.ZodType<T>): { succes
 
 /** Campos dos dados do processo que podem vir prontos no envio. As publicações no DJE só a pessoa informa. */
 export const CAMPOS_BASICOS = ['autos', 'recorrente', 'recorrido', 'dataAcordao', 'publicacaoAcordao', 'publicacaoEmbargos'] as const;
+/** Campos a pedir conforme as peças juntadas: havendo acórdão de embargos, só importa a publicação dele. */
+export function camposBasicosDe(papeis: readonly string[]): CampoBasico[] {
+  const [ac, ed] = [papeis.includes('acordao'), papeis.includes('acordao_embargos')];
+  return ['autos', 'recorrente', 'recorrido', ...(ac ? (['dataAcordao'] as const) : []), ...(ed ? (['publicacaoEmbargos'] as const) : ac ? (['publicacaoAcordao'] as const) : [])];
+}
 export type CampoBasico = (typeof CAMPOS_BASICOS)[number];
 export type DadosBasicos = Partial<Record<CampoBasico, string>>;
 

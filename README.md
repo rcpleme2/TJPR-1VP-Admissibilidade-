@@ -293,7 +293,7 @@ Corpus Christi, recesso de 20/12 a 20/01, prazo em dobro e interrupção por emb
 ## Conversão de PDF em texto (menos tokens)
 
 **Dados do processo** (`shared/dadosBasicos.ts`): número, partes e data do julgamento são lidos do texto por regras, sem IA, e aparecem no painel de
-juntada com as datas de publicação no DJE, que a pessoa informa. O que estiver preenchido vale sobre a resposta da IA, que é instruída a não procurá-lo;
+juntada com a data de publicação no DJEN, que a pessoa informa: a do acórdão dos embargos, se ele foi juntado; senão, a do acórdão recorrido. O que estiver preenchido vale sobre a resposta da IA, que é instruída a não procurá-lo;
 o que ficar vazio a IA procura.
 
 Ao anexar, cada PDF é convertido no navegador (pdf.js) para Markdown enxuto com marcadores `[p. N]`: sem cabeçalhos/rodapés repetidos, linhas

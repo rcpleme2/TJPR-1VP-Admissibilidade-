@@ -55,7 +55,7 @@ function dataDoJulgamento(texto: string): string {
     .filter(Boolean);
   const unica = (l: string[]) => (new Set(l).size === 1 ? l[0] : '');
   // só depois do "ACORDAM": no relatório e no voto há datas de outros atos
-  const i = limpo.search(/\bACORDAM\b|\bAcordam\b/);
+  const i = limpo.search(/\bacordam\b/i);
   const fecho = (i < 0 ? '' : limpo.slice(i)).split('\n').flatMap((l) => {
     const m = l.trim().match(new RegExp(`^(?:Curitiba(?:\\s*[/(-]?\\s*PR\\)?)?\\s*,?\\s*(?:em\\s+)?)?(${DATA})\\s*\\.?$`, 'iu'));
     const d = m ? iso(m[1]) : '';
@@ -64,55 +64,141 @@ function dataDoJulgamento(texto: string): string {
   return unica(sessao) || (sessao.length ? '' : unica(fecho));
 }
 
-const ROTULO = /^\s*(RECORRENTE|RECORRID[OA]|APELANTE|APELAD[OA]|AGRAVANTE|AGRAVAD[OA]|EMBARGANTE|EMBARGAD[OA])(?:S|ES)?(?:\s?\((?:A|S|AS|ES|OS)\))*(?:\s+\d{1,2})?\s*:\s*(.+)$/iu;
+const POLOS = String.raw`RECORRENTE|RECORRID[OA]|RECTE|RECD[OA]|APELANTE|APELAD[OA]|AGRAVANTE|AGRAVAD[OA]|EMBARGANTE|EMBARGAD[OA]`;
+/** "Apelante(s): Fulano", "RECORRIDOS: …", "Recte.: …"; o nome pode estar na linha de baixo. */
+const ROTULO = new RegExp(String.raw`^\s*(${POLOS})(?:S|ES)?\.?(?:\s?\((?:A|S|AS|ES|OS)\))*(?:\s+\d{1,2})?\s*:\s*(.*)$`, 'iu');
+const OUTRO_ROTULO = /\b(?:RECORR|RECT|RECD|APELA[NDT]|AGRAVA[ND]|EMBARGA[ND])\p{L}*\.?\s*(?:\([^)]*\))?\s*:/iu;
+/** Quadro de abertura das razões, sem dois-pontos: "Recorrente FULANO DE TAL". */
+const SEM_PONTOS = /^\s*(RECORRENTE|RECORRID[OA])S?(?:\s*[-–])?\s+(.+)$/iu;
+const LIGACAO = /^(?:d[aeo]s?|e|em)$/i;
+const poloDe = (s: string) => {
+  const p = s.toUpperCase().replace(/[OA]$/, 'O');
+  return p === 'RECTE' ? 'RECORRENTE' : p === 'RECDO' ? 'RECORRIDO' : p;
+};
 const nomeLimpo = (s: string) =>
   s
     .replace(/\s*[-–(,]?\s*(?:CPF|CNPJ|RG|OAB|ADVOGAD[OA]|ADV\.?|RELATOR[A]?)\b.*$/iu, '')
+    .replace(/\s*\([^)]*\)\s*$/, '')
     .replace(/\s+/g, ' ')
-    .replace(/[\s;,.–-]+$/, (f) => (/^\.$/.test(f) && /(?:S\.?A|LTDA|CIA)$/i.test(s.trim().replace(/\.$/, '')) ? '.' : ''))
+    .replace(/[\s;,.–-]+$/, (f) => (/^\./.test(f) && /(?:S\.?A|LTDA|CIA)$/i.test(s.trim().replace(/[\s;,.–-]+$/, '')) ? '.' : ''))
     .trim();
+const compacto = (s: string) => semAcento(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const linhasDe = (texto: string, max: number) => semCarimbo(texto).slice(0, max).split('\n').map((l) => l.trim()).filter(Boolean);
+/** Nome que termina em "e", "de"… continua na linha seguinte. */
+const comContinuacao = (nome: string, seguinte = '') => (/\s(?:d[aeo]s?|e)$/i.test(nome.trim()) && !ROTULO.test(seguinte) && !SEM_PONTOS.test(seguinte) ? `${nome.trim()} ${seguinte}` : nome);
 
-/** Partes pelos rótulos do começo da peça ("APELANTE: Fulano"), por polo. */
-function rotulos(texto: string): Map<string, string[]> {
+/** Partes pelos rótulos do começo da peça, por polo. */
+function rotulos(texto: string, max = 5000): Map<string, string[]> {
   const out = new Map<string, string[]>();
-  for (const l of semCarimbo(texto).slice(0, 5000).split('\n')) {
+  const juntar = (polo: string, bruto: string) => {
+    const nome = nomeLimpo(bruto);
+    if (!/\p{L}{2}/u.test(nome) || nome.length > 200) return;
+    const l = out.get(polo) ?? [];
+    if (!l.some((x) => compacto(x) === compacto(nome))) l.push(nome);
+    out.set(polo, l);
+  };
+  const linhas = linhasDe(texto, max);
+  linhas.forEach((l, i) => {
     const m = l.match(ROTULO);
     // dois rótulos na mesma linha (colunas do PDF): não dá para separar com segurança
-    if (!m || /\b(?:RECORR|APELA[NDT]|AGRAVA[ND]|EMBARGA[ND])\p{L}*\s*(?:\([^)]*\))?\s*:/iu.test(m[2])) continue;
-    const nome = nomeLimpo(m[2]);
-    if (!/\p{L}{2}/u.test(nome) || nome.length > 200) continue;
-    const polo = m[1].toUpperCase().replace(/[OA]$/, 'O');
-    const l2 = out.get(polo) ?? [];
-    if (!l2.some((x) => semAcento(x).toLowerCase() === semAcento(nome).toLowerCase())) l2.push(nome);
-    out.set(polo, l2);
+    if (!m || OUTRO_ROTULO.test(m[2])) return;
+    const abaixo = linhas[i + 1] ?? '';
+    if (m[2].trim()) juntar(poloDe(m[1]), comContinuacao(m[2], abaixo));
+    else if (!/:/.test(abaixo) && ehNomeProprio(abaixo)) juntar(poloDe(m[1]), abaixo);
+  });
+  if (out.get('RECORRENTE') || out.get('RECORRIDO')) return out;
+  // sem dois-pontos, só vale o par recorrente e recorrido em linhas próximas: evita títulos e frases do texto
+  const soltos = linhas.flatMap((l, i) => {
+    const m = l.match(SEM_PONTOS);
+    const nome = m ? comContinuacao(m[2], linhas[i + 1]) : '';
+    return m && ehNomeProprio(nome) ? [{ i, polo: poloDe(m[1]), nome }] : [];
+  });
+  for (const a of soltos.filter((x) => x.polo === 'RECORRENTE')) {
+    const b = soltos.find((x) => x.polo === 'RECORRIDO' && Math.abs(x.i - a.i) <= 4);
+    if (!b) continue;
+    juntar('RECORRENTE', a.nome);
+    juntar('RECORRIDO', b.nome);
+    break;
   }
   return out;
 }
 
-const compacto = (s: string) => semAcento(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/** Duas palavras ou mais, todas com inicial maiúscula, salvo as de ligação. */
+function ehNomeProprio(s: string): boolean {
+  const ps = s.replace(/[.,;]+$/, '').split(/\s+/);
+  return ps.length >= 2 && ps.length <= 14 && !/[?!:"“”]/.test(s) && !/^(?:n[ãa]o|foi|que)$/i.test(ps[0]) && ps.every((p) => LIGACAO.test(p) || /^[\p{Lu}\d&(]/u.test(p));
+}
 
-function partes(recurso: string, acordao: string): Pick<DadosBasicos, 'recorrente' | 'recorrido'> {
-  const doRecurso = rotulos(recurso);
-  if (doRecurso.get('RECORRENTE') && doRecurso.get('RECORRIDO')) return { recorrente: doRecurso.get('RECORRENTE')!.join('; '), recorrido: doRecurso.get('RECORRIDO')!.join('; ') };
-  // só o acórdão traz os polos: o recorrente é quem abre a petição do recurso ("Fulano, já qualificado, … interpor")
-  const doAcordao = rotulos(acordao);
-  for (const [a, b] of [['APELANTE', 'APELADO'], ['AGRAVANTE', 'AGRAVADO']]) {
-    const [x, y] = [doAcordao.get(a), doAcordao.get(b)];
-    if (!x || !y) continue;
-    const corpo = semCarimbo(recurso)
-      .slice(0, 6000)
-      .split('\n')
-      .filter((l) => !ROTULO.test(l))
-      .join('\n');
-    const fim = corpo.search(/\binterp(?:or|õe|oe)\b/i);
-    if (fim < 0) return {};
-    const abertura = ` ${compacto(corpo.slice(0, fim))} `;
-    const onde = (l: string[]) => Math.min(...l.map((n) => abertura.indexOf(` ${compacto(n.replace(/\s+E\s+OUTR[OA]S?.*$/i, ''))} `)).map((p) => (p < 0 ? Infinity : p)));
-    const [px, py] = [onde(x), onde(y)];
-    if (px === py) return {};
-    return px < py ? { recorrente: x.join('; '), recorrido: y.join('; ') } : { recorrente: y.join('; '), recorrido: x.join('; ') };
+/** Partes de um rótulo ("A e B", "A, B") citadas no trecho, com a posição da primeira. O "e" pode ser do próprio nome. */
+function citadas(rotulo: string, trecho: string): { nomes: string[]; onde: number } {
+  const cortes = [...rotulo.matchAll(/\s+e\s+|\s*[;,]\s*/gi)];
+  const ini = [0, ...cortes.map((m) => m.index + m[0].length)];
+  const fim = [...cortes.map((m) => m.index), rotulo.length];
+  const nomes: string[] = [];
+  let onde = Infinity;
+  for (let i = 0; i < ini.length; i++) {
+    for (let j = fim.length - 1; j >= i; j--) {
+      const nome = rotulo.slice(ini[i], fim[j]).trim();
+      const c = compacto(nome.replace(/\s+E\s+OUTR[OA]S?.*$/i, ''));
+      const p = c.includes(' ') ? trecho.indexOf(` ${c} `) : -1;
+      if (p < 0) continue;
+      nomes.push(nomeLimpo(nome));
+      onde = Math.min(onde, p);
+      i = j;
+      break;
+    }
   }
-  return {};
+  return { nomes, onde };
+}
+
+/** Começo da petição, até o pedido ("vem interpor…"). */
+function abertura(recurso: string): string {
+  const corpo = linhasDe(recurso, 6000).filter((l) => !ROTULO.test(l)).join('\n');
+  const fim = corpo.search(/\b(?:interp(?:or|õe|oe)|apresentar|manejar|aviar)(?![\p{L}])/iu);
+  return fim < 0 ? '' : corpo.slice(0, fim);
+}
+
+const PALAVRA = String.raw`\p{Lu}[\p{Lu}\d./&'’-]*`;
+const QUALIFICADO = new RegExp(
+  String.raw`^(${PALAVRA}(?: (?:${PALAVRA}|&|d[aeo]s?|e))+)\s*(?:\([^)]{0,60}\)\s*)?, ?(?:j[áa] |devidamente |pessoa jur[íi]dica|sociedade |institui[çc][ãa]o |empresa |autarquia |brasileir|inscrit|qualificad|por (?:seu|sua|meio|interm))`,
+  'u',
+);
+/** "FULANO DE TAL, já qualificado…": o nome em maiúsculas que começa a linha e abre a petição. */
+function qualificado(inicio: string): string {
+  const linhas = inicio.split('\n');
+  // da linha mais próxima da qualificação para trás: o endereçamento, também em maiúsculas, vem antes
+  for (let i = linhas.length - 1; i >= 0; i--) {
+    if (!QUALIFICADO.test(linhas.slice(i, i + 4).join(' '))) continue;
+    // nome quebrado: a linha de cima termina em "E", "DE"…
+    while (i > 0 && /^[\p{Lu}\d .&/'’-]+\s(?:D[AEO]S?|E)$/u.test(linhas[i - 1])) i--;
+    const nome = nomeLimpo(linhas.slice(i, i + 4).join(' ').match(QUALIFICADO)?.[1] ?? '');
+    return /(?:^|\s)(?:TRIBUNAL|EXCELENT\p{L}*|DESEMBARG\p{L}*|PRESIDENTE|AUTOS|RECURSO)(?:\s|$)/u.test(nome) ? '' : nome;
+  }
+  return '';
+}
+
+function partes(recurso: string, outras: string[]): Pick<DadosBasicos, 'recorrente' | 'recorrido'> {
+  const rot = rotulos(recurso, 9000);
+  let recorrente = rot.get('RECORRENTE')?.join('; ') ?? '';
+  let recorrido = rot.get('RECORRIDO')?.join('; ') ?? '';
+  if (recorrente && recorrido) return { recorrente, recorrido };
+  const inicio = abertura(recurso);
+  // o recorrente é quem abre a petição ou o que ela rotula; o recorrido é o outro polo do acórdão
+  const trecho = ` ${compacto(recorrente || inicio)} `;
+  for (const acordao of outras) {
+    const doAcordao = rotulos(acordao);
+    for (const [a, b] of [['APELANTE', 'APELADO'], ['AGRAVANTE', 'AGRAVADO'], ['EMBARGANTE', 'EMBARGADO'], ['RECORRENTE', 'RECORRIDO']]) {
+      const [x, y] = [doAcordao.get(a), doAcordao.get(b)];
+      if (!x || !y) continue;
+      const [cx, cy] = [citadas(x.join('; '), trecho), citadas(y.join('; '), trecho)];
+      if (cx.onde === cy.onde) continue;
+      const [quem, outro] = cx.onde < cy.onde ? [cx, y] : [cy, x];
+      recorrente ||= quem.nomes.join('; ');
+      recorrido ||= outro.join('; ');
+      return { recorrente, recorrido };
+    }
+  }
+  return { recorrente: recorrente || qualificado(inicio), recorrido };
 }
 
 export function extrairDadosBasicos(pecas: PecaLidaTexto[]): DadosBasicos {
@@ -120,6 +206,6 @@ export function extrairDadosBasicos(pecas: PecaLidaTexto[]): DadosBasicos {
   const acordaos = de('acordao');
   const acordao = acordaos.length === 1 ? acordaos[0].texto : '';
   const recurso = de('recurso_especial')[0]?.texto ?? '';
-  const out: DadosBasicos = { autos: acordao && numeroDoAcordao(acordao), dataAcordao: acordao && dataDoJulgamento(acordao), ...(recurso ? partes(recurso, acordao) : {}) };
+  const out: DadosBasicos = { autos: acordao && numeroDoAcordao(acordao), dataAcordao: acordao && dataDoJulgamento(acordao), ...(recurso ? partes(recurso, [...acordaos, ...de('acordao_embargos')].map((p) => p.texto)) : {}) };
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v)) as DadosBasicos;
 }

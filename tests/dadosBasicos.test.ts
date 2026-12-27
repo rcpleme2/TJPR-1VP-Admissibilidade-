@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { custoDoExame, montarTarefa, PROMPTS_PADRAO, resultadoInicial, sugestao, type LogEtapa, type ResultadoAssistente } from '../shared/assistente';
+import { camposBasicosDe, custoDoExame, montarTarefa, PROMPTS_PADRAO, resultadoInicial, sugestao, type LogEtapa, type ResultadoAssistente } from '../shared/assistente';
 import { extrairDadosBasicos } from '../shared/dadosBasicos';
 import { medir, registrarConsumo } from '../server/medidor';
 import { problemasDosBasicos } from '../src/components/DadosBasicosForm';
@@ -28,6 +28,28 @@ describe('dados básicos lidos das peças, sem IA', () => {
     expect([r.recorrente, r.recorrido]).toEqual(['JOÃO DA SILVA', 'BANCO ALFA S.A.']);
     const nada = ler(acordao(), 'O recorrente vem interpor RECURSO ESPECIAL');
     expect(nada.recorrente).toBeUndefined();
+  });
+  it('dois apelantes no mesmo rótulo e quadro do recurso sem dois-pontos', () => {
+    const ac = 'Apelação Cível n° ' + N + ' Ap\nApelante(s): BANCO ALFA S/A e Beta Construtora e Incorporadora Ltda\n\nApelado(s): MARIA DE SOUZA\n\nRelator: Fulano\nAnte o exposto, acordam os Desembargadores\n19 de junho de 2026';
+    const inicial = 'AO EXCELENTÍSSIMO PRESIDENTE DO\n\nTRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n\nBETA CONSTRUTORA E INCORPORADORA LTDA., já\n\nqualificada nos autos, vem interpor\n\nRECURSO ESPECIAL';
+    // só a abertura da petição: o recorrente é um dos apelantes; o recorrido, o outro polo
+    expect(ler(ac, inicial)).toEqual({ autos: N, dataAcordao: '2026-06-19', recorrente: 'Beta Construtora e Incorporadora Ltda', recorrido: 'MARIA DE SOUZA' });
+    // com o quadro das razões, valem os nomes dele, mesmo sem o acórdão
+    expect(extrairDadosBasicos([{ papel: 'recurso_especial', texto: inicial + '\n\nRecorrente BETA CONSTRUTORA E INCORPORADORA LTDA.\n\nRecorrida MARIA DE SOUZA' }])).toEqual({ recorrente: 'BETA CONSTRUTORA E INCORPORADORA LTDA.', recorrido: 'MARIA DE SOUZA' });
+    // sem acórdão nem quadro, só o recorrente
+    expect(extrairDadosBasicos([{ papel: 'recurso_especial', texto: inicial }])).toEqual({ recorrente: 'BETA CONSTRUTORA E INCORPORADORA LTDA.' });
+    expect(extrairDadosBasicos([{ papel: 'recurso_especial', texto: inicial.replace('CONSTRUTORA E ', 'CONSTRUTORA E\n\n') }])).toEqual({ recorrente: 'BETA CONSTRUTORA E INCORPORADORA LTDA.' });
+    // nome na linha de baixo e nome quebrado em duas linhas
+    expect(extrairDadosBasicos([{ papel: 'recurso_especial', texto: 'RECORRENTE:\nJosé Lima\nRECORRIDO: Beta Construtora e\nIncorporadora Ltda.' }])).toEqual({ recorrente: 'José Lima', recorrido: 'Beta Construtora e Incorporadora Ltda.' });
+    // frase ou título não é nome
+    expect(extrairDadosBasicos([{ papel: 'recurso_especial', texto: 'Recorrente foi intimada em 1º de maio\nRECORRENTE NÃO TEM LEGITIMIDADE\nRecorrida apresentou defesa' }])).toEqual({});
+  });
+  it('a publicação pedida depende das peças juntadas', () => {
+    const fixos = ['autos', 'recorrente', 'recorrido'];
+    expect(camposBasicosDe([])).toEqual(fixos);
+    expect(camposBasicosDe(['recurso_especial'])).toEqual(fixos);
+    expect(camposBasicosDe(['acordao', 'recurso_especial'])).toEqual([...fixos, 'dataAcordao', 'publicacaoAcordao']);
+    expect(camposBasicosDe(['acordao', 'acordao_embargos'])).toEqual([...fixos, 'dataAcordao', 'publicacaoEmbargos']);
   });
   it('na dúvida, não preenche', () => {
     // carimbo e cabeçalho divergentes

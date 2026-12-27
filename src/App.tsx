@@ -10,7 +10,7 @@ import { AssistenteView } from './components/AssistenteView';
 import { problemasDosBasicos } from './components/DadosBasicosForm';
 import { extrairDadosBasicos } from '../shared/dadosBasicos';
 import { ProcessandoExame } from './components/ProcessandoExame';
-import { CAMPOS_BASICOS, comRequisitos, faltamRequisitos, passoAtual, questoesParaRequisitos, resultadoInicial, type DadosBasicos, type ItemVerificacao, type LogEtapa, type Requisitos, type ResultadoAssistente } from '../shared/assistente';
+import { CAMPOS_BASICOS, camposBasicosDe, comRequisitos, faltamRequisitos, passoAtual, questoesParaRequisitos, resultadoInicial, type CampoBasico, type DadosBasicos, type ItemVerificacao, type LogEtapa, type Requisitos, type ResultadoAssistente } from '../shared/assistente';
 import {
   AdmissibilityAnalysisResult,
   ChecklistStatus,
@@ -581,7 +581,9 @@ export default function App() {
   const [basicosCorrigidos, setBasicosCorrigidos] = useState<DadosBasicos>({});
   const semResultado = !analysisResult;
   const basicosLidos = useMemo(() => (semResultado ? extrairDadosBasicos(files.filter((f) => !f.extraindo).map((f) => ({ papel: f.role, texto: f.textPreview ?? '' }))) : {}), [files, semResultado]);
-  const basicos: DadosBasicos = { ...basicosLidos, ...basicosCorrigidos };
+  // só o que está na tela vale: a publicação do acórdão recorrido sai quando se junta o dos embargos
+  const camposNaTela = camposBasicosDe(files.map((f) => f.role));
+  const basicos: DadosBasicos = Object.fromEntries(Object.entries({ ...basicosLidos, ...basicosCorrigidos }).filter(([c]) => camposNaTela.includes(c as CampoBasico)));
   useEffect(() => {
     // outro exame: as correções eram das peças retiradas
     if (!files.length) setBasicosCorrigidos({});

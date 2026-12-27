@@ -1,5 +1,5 @@
 import React from 'react';
-import { CAMPOS_BASICOS, type CampoBasico, type DadosBasicos } from '../../shared/assistente';
+import { type CampoBasico, type DadosBasicos } from '../../shared/assistente';
 import { validarCNJ } from '../../shared/registro';
 import { CampoData } from './CampoData';
 import { campo } from './ui';
@@ -9,8 +9,8 @@ const ROTULOS: Record<CampoBasico, string> = {
   recorrente: 'Recorrente',
   recorrido: 'Recorrido',
   dataAcordao: 'Julgamento do acórdão recorrido',
-  publicacaoAcordao: 'Publicação no DJE do acórdão recorrido',
-  publicacaoEmbargos: 'Publicação no DJE do acórdão dos embargos',
+  publicacaoAcordao: 'Publicação do acórdão recorrido no DJEN',
+  publicacaoEmbargos: 'Publicação do acórdão dos embargos no DJEN',
 };
 const DATAS: CampoBasico[] = ['dataAcordao', 'publicacaoAcordao', 'publicacaoEmbargos'];
 
@@ -27,16 +27,16 @@ export function problemasDosBasicos(d: DadosBasicos): string[] {
 }
 
 /** Dados do processo no painel de juntada: os que o sistema leu das peças, sem IA, e as publicações no DJE. */
-export const DadosBasicosForm: React.FC<{ valores: DadosBasicos; lidos: DadosBasicos; temPecas: boolean; temEmbargos: boolean; onChange: (c: CampoBasico, v: string) => void }> = ({ valores, lidos, temPecas, temEmbargos, onChange }) => (
+export const DadosBasicosForm: React.FC<{ valores: DadosBasicos; lidos: DadosBasicos; campos: CampoBasico[]; onChange: (c: CampoBasico, v: string) => void }> = ({ valores, lidos, campos, onChange }) => (
   <section aria-labelledby="basicos-titulo" className="mt-6 border border-linha bg-folha px-5 py-4">
     <h2 id="basicos-titulo" className="text-[15px] font-semibold text-tinta">
       Dados do processo
     </h2>
-    <p className="mt-0.5 text-[13px] text-tinta-3">O sistema lê das peças, sem IA, o número, as partes e a data do julgamento. Confira e informe as publicações no DJE. O que ficar vazio a IA procura.</p>
+    <p className="mt-0.5 text-[13px] text-tinta-3">O sistema lê das peças, sem IA, o número, as partes e a data do julgamento. Confira e, juntado o acórdão, informe a publicação no DJEN. O que ficar vazio a IA procura.</p>
     <div className="mt-4 grid gap-x-6 gap-y-4 sm:grid-cols-2">
-      {CAMPOS_BASICOS.filter((c) => c !== 'publicacaoEmbargos' || temEmbargos || valores[c]).map((c) => {
+      {campos.map((c) => {
         const v = valores[c] ?? '';
-        const nota = v && v === lidos[c] ? 'Lido das peças.' : !v && temPecas && !c.startsWith('publicacao') ? 'Não localizado pelo sistema.' : '';
+        const nota = v && v === lidos[c] ? 'Lido das peças.' : !v && campos.includes('dataAcordao') && !c.startsWith('publicacao') ? 'Não localizado pelo sistema.' : '';
         return (
           <div key={c} className="min-w-0">
             <label htmlFor={`b-${c}`} className="mb-1 block text-[13px] font-medium text-tinta-3">

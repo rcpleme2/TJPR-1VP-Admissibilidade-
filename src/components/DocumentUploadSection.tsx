@@ -1,4 +1,4 @@
-import { MAX_INSTRUCOES_ASSISTENTE, type CampoBasico, type DadosBasicos } from '../../shared/assistente';
+import { camposBasicosDe, MAX_INSTRUCOES_ASSISTENTE, type CampoBasico, type DadosBasicos } from '../../shared/assistente';
 import { DIAS_PECAS_SERVIDOR } from '../../shared/regras';
 import { DadosBasicosForm } from './DadosBasicosForm';
 import React, { useEffect, useRef, useState } from 'react';
@@ -343,7 +343,7 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
               A IA recebe o texto sem nomes nem documentos das pessoas.
             </p>
           )}
-          <DadosBasicosForm valores={basicos} lidos={basicosLidos} temPecas={files.some((f) => f.textPreview)} temEmbargos={files.some((f) => f.role === 'acordao_embargos')} onChange={onBasico} />
+          <DadosBasicosForm valores={basicos} lidos={basicosLidos} campos={camposBasicosDe(files.map((f) => f.role))} onChange={onBasico} />
           {previa && <PreviaAnonimizacao files={files} notes={notes} onClose={() => setPrevia(false)} />}
 
           <div className="mt-10 space-y-8">
