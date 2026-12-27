@@ -186,7 +186,7 @@ export const EngineSettings: React.FC<Props> = ({ config, onConfig, chaves, onCh
           <span>
             Enviar a fase complexa em lote
             <span className="block text-[13px] leading-snug text-tinta-3">
-              Vale para o pedido 3 (demais requisitos) e a verificação dele; os pedidos 1 e 2 vão sempre direto. Metade do preço dos tokens, com a mesma resposta: o pedido entra numa fila da
+              Vale para o exame dos demais requisitos e a verificação dele; a triagem vai sempre direto. Metade do preço dos tokens, com a mesma resposta: o pedido entra numa fila da
               Anthropic e costuma levar alguns minutos. Enquanto isso, o que já chegou fica na tela; se a página fechar, o resultado é buscado quando o registro for aberto de novo.
             </span>
           </span>
@@ -196,7 +196,7 @@ export const EngineSettings: React.FC<Props> = ({ config, onConfig, chaves, onCh
       <fieldset>
         <legend className="mb-1 text-[13px] font-medium text-tinta-2">Nível por etapa do assistente</legend>
         <Ajuda className="mb-2">
-          Cada pedido à IA pode usar um nível diferente. Por exemplo, {info.nome} {FAMILIA_NIVEL[p].basico} na leitura inicial e {info.nome} {FAMILIA_NIVEL[p].intermediario} nos demais requisitos. Em
+          Cada pedido à IA pode usar um nível diferente. Por exemplo, {info.nome} {FAMILIA_NIVEL[p].basico} na triagem e {info.nome} {FAMILIA_NIVEL[p].intermediario} nos demais requisitos. Em
           “Nível geral” vale a escolha acima.
         </Ajuda>
         <div className="space-y-2.5">
@@ -229,7 +229,7 @@ export const EngineSettings: React.FC<Props> = ({ config, onConfig, chaves, onCh
           </p>
         )}
         {ETAPAS_ASSISTENTE.some((e) => config.etapas?.[e]) && (
-          <button type="button" onClick={() => onConfig({ ...config, etapas: { dados: '', triagem: '', requisitos: '' } })} className="mt-2 text-[12px] text-tinta-3 underline-offset-2 hover:text-tinta hover:underline">
+          <button type="button" onClick={() => onConfig({ ...config, etapas: { triagem: '', requisitos: '' } })} className="mt-2 text-[12px] text-tinta-3 underline-offset-2 hover:text-tinta hover:underline">
             Usar o nível geral em todas as etapas
           </button>
         )}

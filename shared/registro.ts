@@ -84,6 +84,14 @@ export interface AcessoRegistrado {
 export const podeVerCaso = (c: Pick<CasoResumo, 'acesso' | 'criadoPor'>, u: { id: string; papel: string }) =>
   !c.acesso?.restrito || u.papel === 'admin' || c.criadoPor.id === u.id || c.acesso.autorizados.includes(u.id);
 
+/** O registro é da própria pessoa, ou o autor a autorizou expressamente (registro restrito)? É o que ela vê na lista. */
+export const casoDaPessoa = (c: Pick<CasoResumo, 'acesso' | 'criadoPor'>, id: string) => c.criadoPor.id === id || Boolean(c.acesso?.restrito && c.acesso.autorizados.includes(id));
+
+/** Grupos da lista de análises, na ordem da tela. */
+export const GRUPOS_CASO = ['processando', 'em_analise', 'revisado', 'concluido'] as const;
+export type GrupoCaso = (typeof GRUPOS_CASO)[number];
+export const grupoDoCaso = (c: Pick<CasoResumo, 'status' | 'processando'>): GrupoCaso => (c.status === 'em_analise' && c.processando ? 'processando' : c.status);
+
 /** Trava de unicidade: um registro por recurso. O 1º recurso usa só o número, como nos registros anteriores. */
 export const chaveUnica = (c: Pick<CasoResumo, 'numeroProcesso' | 'recurso'>) => `${soDigitos(c.numeroProcesso)}${c.recurso && c.recurso > 1 ? `-r${c.recurso}` : ''}`;
 export const rotuloRecurso = (c: Pick<CasoResumo, 'recurso'>) => (c.recurso && c.recurso > 1 ? `${c.recurso}º recurso` : '');
@@ -101,6 +109,8 @@ export interface CasoResumo {
   /** 2, 3… quando há mais de um recurso no mesmo processo (ausente = 1º). */
   recurso?: number;
   acesso?: AcessoCaso;
+  /** A IA ainda não terminou: pedido em curso ou interrompido. Calculado pelo servidor ao gravar (ausente = registro antigo). */
+  processando?: boolean;
 }
 
 export interface Caso extends CasoResumo {

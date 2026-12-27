@@ -119,7 +119,7 @@ describe('chave geral: API', () => {
     expect((await pedir('GET', '/api/admin/bases-stj', assessor)).status).toBe(403);
     expect((await pedir('POST', '/api/admin/sumulas-stj', assessor)).status).toBe(403);
     expect((await pedir('POST', '/api/admin/jurisprudencia-stj', assessor)).status).toBe(403);
-    const r = await pedir('PUT', '/api/admin/chave-geral', admin, { chaves: { gemini: 'AIzaChaveGeralDoTribunal9876' }, limiteIndividualUsd: 1, limiteGeralUsd: 10 });
+    const r = await pedir('PUT', '/api/admin/chave-geral', admin, { chaves: { gemini: 'AIzaChaveGeralDoTribunal9876' }, limiteIndividualUsd: 0.5, limiteGeralUsd: 10 });
     expect(r.status).toBe(200);
     const texto = await r.text();
     expect(texto).not.toContain('ChaveGeralDoTribunal');
@@ -133,17 +133,17 @@ describe('chave geral: API', () => {
     expect(ini.type).toBe('result');
     expect(chavesRecebidas.at(-1)).toBe('AIzaChaveGeralDoTribunal9876');
     const s = (await (await pedir('GET', '/api/chave-geral', assessor)).json()).situacao;
-    expect(s.usadoMeuUsd).toBeCloseTo(1.5); // dois pedidos (dados e triagem), US$ 0,75 cada
-    expect(s.usadoGeralUsd).toBeCloseTo(1.5);
+    expect(s.usadoMeuUsd).toBeCloseTo(0.75); // um pedido só: a triagem
+    expect(s.usadoGeralUsd).toBeCloseTo(0.75);
     expect(s.restanteMeuUsd).toBe(0);
-    expect(s.restanteGeralUsd).toBeCloseTo(8.5);
+    expect(s.restanteGeralUsd).toBeCloseTo(9.25);
     const bloqueado = await pedir('POST', '/api/assistente/inicio', assessor, exame);
     expect(bloqueado.status).toBe(429);
     expect((await bloqueado.json()).error).toMatch(/seu limite mensal/);
     // com a própria chave, o limite não se aplica nem é consumido
     const proprio = await ultima(await pedir('POST', '/api/assistente/inicio', assessor, exame, { 'x-llm-api-key': 'AIzaChaveDaBia0000000' }));
     expect(proprio.type).toBe('result');
-    expect((await (await pedir('GET', '/api/chave-geral', assessor)).json()).situacao.usadoMeuUsd).toBeCloseTo(1.5);
+    expect((await (await pedir('GET', '/api/chave-geral', assessor)).json()).situacao.usadoMeuUsd).toBeCloseTo(0.75);
     // o administrador vê o consumo por usuário
     const adm = (await (await pedir('GET', '/api/admin/chave-geral', admin)).json()).chaveGeral;
     expect(adm.uso.porUsuario[0]).toMatchObject({ nome: 'Bia', pedidos: 1 });

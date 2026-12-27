@@ -1,7 +1,7 @@
 /**
  * Pedidos do assistente à IA. A IA só preenche os campos; precedência, fluxo e minuta ficam no código (shared/assistente).
- *   inicio      → pedido 1 (dados do processo) e pedido 2 (triagem), ao mesmo tempo, sempre por envio direto
- *   requisitos  → pedido 3 (demais requisitos), só para as questões indicadas (no Claude, em lote por padrão)
+ *   inicio      → triagem das questões e dos temas, por envio direto (os dados do processo são lidos no navegador, sem IA)
+ *   requisitos  → demais requisitos, só para as questões indicadas (no Claude, em lote por padrão)
  *   verificacao → conferência independente do pedido 3 pelo motor do verificador (no Claude, em lote por padrão)
  *
  * Temas: a triagem recebe os candidatos da base oficial de temas do STJ e, com ela disponível, não pesquisa na web;
@@ -16,13 +16,10 @@
 import crypto from 'node:crypto';
 import { z } from 'zod';
 import {
-  arquivosNaoLidos,
-  CAMPOS_BASICOS,
   classificarNorma,
   completarPrompts,
   CONCLUSOES_REQUISITOS,
   conferirTemasNaBase,
-  DadosSchema,
   ItemVerificacaoIaSchema,
   MAX_INSTRUCOES_ASSISTENTE,
   montarSistemaComum,
@@ -34,7 +31,6 @@ import {
   RequisitosSchema,
   respostaItens,
   ROTULO_TIPO,
-  type Dados,
   type ItemVerificacao,
   type LogEtapa,
   type Pedido,
@@ -79,8 +75,6 @@ export const PedidoAssistenteSchema = z.object({
   files: AnalyzeRequestSchema.shape.files,
   /** Os textos vêm com marcas no lugar dos dados das pessoas (shared/anonimizacao). */
   anonimizado: z.boolean().optional(),
-  /** Só no início: campos dos dados do processo que o sistema já tem (a IA não precisa procurá-los). */
-  conhecidos: z.array(z.enum(CAMPOS_BASICOS)).max(10).optional(),
   /** Só no pedido 3 e na verificação: as questões a examinar. */
   questoes: z.array(QuestaoEntradaSchema).max(60).optional(),
   /** Só na verificação: as respostas do analista no pedido 3. */
@@ -152,14 +146,17 @@ export function textoTemasTriagem(c: TemaEncontrado[], atualizadaEm: string): st
   const data = atualizadaEm.slice(0, 10);
   const regras = [
     `\nBASE OFICIAL DE TEMAS DO STJ (dados abertos do STJ, versão de ${data}). Não há pesquisa na web neste pedido: use esta base.`,
-    'Os temas listados foram selecionados por semelhança de texto com as peças e podem não ter relação com o caso. Indique um deles só se a questão submetida a julgamento coincidir com a questão do recurso; copie o número e, em temaTese, o texto literal da tese (tema julgado) ou da questão (tema pendente).',
+    'Os temas listados foram selecionados por semelhança de texto com as peças, sem ordem de importância, e podem não ter relação com o caso. Para CADA questão do recurso, percorra a lista inteira antes de responder.',
+    'Compare a questão de direito submetida a julgamento no tema com a que o recorrente levanta e o acórdão decidiu. O tema se aplica quando a questão de direito é a mesma, ainda que mudem as partes, o ramo do direito, o tipo de contrato ou os artigos citados, e ainda que nenhuma das partes o mencione. Ex.: a discussão sobre ser ou não necessária a liquidação prévia é a mesma, qualquer que seja o devedor.',
+    'Se a tese firmada tiver redação restrita (ex.: a uma categoria de pessoas ou a um tipo de ação) e houver dúvida sobre o alcance dela, indique o tema e explique a restrição em temaRessalva, para a pessoa decidir. Um tema de assunto apenas parecido não se aplica.',
+    'Ao indicar um tema, copie o número e, em temaTese, o texto literal da tese (tema julgado) ou da questão (tema pendente). Ao responder "nao", diga em temaJustificativa qual tema da lista é o mais próximo da questão e por que não se aplica.',
     'A situação informada aqui é a oficial: tema com mérito pendente é "afetado"; tema com tese firmada é "conforme" ou "contrario".',
     'Tema do STJ fora da lista ou tema de repercussão geral do STF: indique só se tiver certeza do número e da tese. O sistema confere os números do STJ na base depois da resposta.',
   ];
   if (!c.length) return [...regras, '(Nenhum tema da base pareceu próximo das peças.)'].join('\n');
   const linhas = c.map(
     (t) =>
-      `- ${t.especie === 'relevancia' ? 'Tema de relevância' : 'Tema repetitivo'} ${t.numero}/STJ (${t.situacao}). Questão: ${t.questao.slice(0, 600)}${t.tese ? ` Tese: ${t.tese.slice(0, 600)}` : ''}`,
+      `- ${t.especie === 'relevancia' ? 'Tema de relevância' : 'Tema repetitivo'} ${t.numero}/STJ (${t.situacao}). Questão: ${t.questao.slice(0, 600)}${t.tese ? ` Tese: ${t.tese.slice(0, 900)}` : ''}`,
   );
   return [...regras, ...linhas].join('\n');
 }
@@ -207,17 +204,15 @@ export function textoJurisprudencia(porQuestao: Record<string, AcordaoEncontrado
 }
 
 const PESQUISA: Record<Pedido, Pesquisa> = {
-  dados: { buscas: 0, paginas: 0, esforco: 'low' },
   // sem a base de temas do STJ (falha no download), a triagem no Claude confere os temas nos sites oficiais
   triagem: { buscas: 3, paginas: 4, esforco: 'medium' },
   requisitos: { buscas: 0, paginas: 0, esforco: 'medium' },
   verificacao: { buscas: 0, paginas: 0, esforco: 'medium' },
 };
 const NOME: Record<Pedido, string> = {
-  dados: 'Pedido 1: dados do processo',
-  triagem: 'Pedido 2: triagem',
-  requisitos: 'Pedido 3: demais requisitos',
-  verificacao: 'Verificação do pedido 3',
+  triagem: 'Triagem das questões',
+  requisitos: 'Demais requisitos',
+  verificacao: 'Verificação dos requisitos',
 };
 
 /** Valida a resposta do modelo: os itens no formato do pedido, ou a descrição dos erros (para a correção). */
@@ -302,9 +297,7 @@ const questoesDaTriagem = (itens: Array<Omit<Questao, 'numero'>>, base: Awaited<
   );
 
 export interface ResultadoInicio {
-  dados: Dados;
   questoes: Questao[];
-  arquivosNaoLidos: string[];
   log: LogEtapa[];
   motor: { provedor: string; modelo: string };
   avisosSeguranca: AlertaInjecao[];
@@ -312,14 +305,11 @@ export interface ResultadoInicio {
   baseTemasEm?: string;
 }
 
-/** Pedidos 1 e 2 ao mesmo tempo, sempre por envio direto (são rápidos; o lote fica para a fase 3). */
+/** Triagem das questões e dos temas, sempre por envio direto. Os dados do processo são lidos no navegador, sem IA. */
 export async function iniciarExame(p: PedidoAssistente, apiKey: string, etapa: (m: string) => void, signal?: AbortSignal, chamar: Chamar = chamarModelo): Promise<ResultadoInicio> {
   validarArquivos(p.files);
   const prompts: Prompts = completarPrompts(p.prompts);
-  const [motorDados, motorTriagem] = await Promise.all([
-    resolverMotor(p.provider, p.modelos?.dados ?? p.model, apiKey, signal, false),
-    resolverMotor(p.provider, p.modelos?.triagem ?? p.model, apiKey, signal, false),
-  ]);
+  const motor = await resolverMotor(p.provider, p.modelos?.triagem ?? p.model, apiKey, signal, false);
   const avisos: AlertaInjecao[] = [];
   const partes = partesDosArquivos(p.files, avisos);
   const marca = marcaDoExame(p.files);
@@ -327,26 +317,14 @@ export async function iniciarExame(p: PedidoAssistente, apiKey: string, etapa: (
   const apoio = await temasPreCarregados(p.files);
   const comBase = Boolean(apoio.base);
   const log: LogEtapa[] = [];
-  etapa('Enviando os dois pedidos ao mesmo tempo: dados do processo e triagem das questões…');
-  const [rDados, rTriagem] = await Promise.allSettled([
-    pedir('dados', motorDados, sistema, [...partes, blocoTarefa(marca, montarTarefa('dados', prompts, undefined, undefined, p.conhecidos))], DadosSchema, log, etapa, chamar),
-    pedir('triagem', motorTriagem, sistema, [...partes, ...apoio.partes, blocoTarefa(marca, montarTarefa('triagem', prompts))], QuestaoIaSchema, log, etapa, chamar, comBase),
-  ]);
-  if (signal?.aborted) throw new ProviderError('Análise cancelada pelo usuário.', 499, false);
-  if (rDados.status === 'rejected') throw rDados.reason;
-  if (rTriagem.status === 'rejected') throw rTriagem.reason;
-  const dados = rDados.value[0]!;
-  const conferidos = questoesDaTriagem(rTriagem.value, apoio.base);
-  const questoes = conferidos.questoes;
+  const itens = await pedir('triagem', motor, sistema, [...partes, ...apoio.partes, blocoTarefa(marca, montarTarefa('triagem', prompts))], QuestaoIaSchema, log, etapa, chamar, comBase).catch((e) => {
+    throw signal?.aborted ? new ProviderError('Análise cancelada pelo usuário.', 499, false) : e;
+  });
+  const conferidos = questoesDaTriagem(itens, apoio.base);
   return {
-    dados,
-    questoes,
-    arquivosNaoLidos: arquivosNaoLidos(
-      p.files.map((f) => f.name),
-      dados.documentosLidos,
-    ),
+    questoes: conferidos.questoes,
     log,
-    motor: { provedor: p.provider, modelo: [...new Set([motorDados.model, motorTriagem.model])].join(' + ') },
+    motor: { provedor: p.provider, modelo: motor.model },
     avisosSeguranca: avisos,
     temasBase: conferidos.temasBase,
     ...(apoio.base ? { baseTemasEm: apoio.base.atualizadaEm } : {}),
@@ -422,7 +400,7 @@ export async function verificarRequisitos(
   validarArquivos(p.files);
   const questoes = p.questoes ?? [];
   const respostas = p.requisitos ?? [];
-  if (!questoes.length || !respostas.length) throw new ProviderError('Nada a verificar: faltam as questões ou as respostas do pedido 3.', 400, false);
+  if (!questoes.length || !respostas.length) throw new ProviderError('Nada a verificar: faltam as questões ou as respostas do analista.', 400, false);
   const motor = retomavel(await resolverMotor(p.provider, p.modelos?.requisitos ?? p.model, apiKey, signal, p.lote ?? LOTE_PADRAO), aoCriarLote);
   const prompts = completarPrompts(p.prompts);
   const marca = marcaDoExame(p.files);
@@ -487,23 +465,19 @@ function preverCusto(files: PedidoAssistente['files'], modelos: string[]): numbe
   }, 0);
 }
 
-/** Pedidos 1 e 2 de um processo, num lote só. */
+/** Triagem de um processo, em lote. */
 export async function loteInicio(p: PedidoAssistente, apiKey: string): Promise<LoteCriado> {
   validarArquivos(p.files);
   const prompts = completarPrompts(p.prompts);
-  const [dados, triagem] = await Promise.all([
-    resolverMotor('claude', p.modelos?.dados ?? p.model, apiKey, undefined, true),
-    resolverMotor('claude', p.modelos?.triagem ?? p.model, apiKey, undefined, true),
-  ]);
+  const triagem = await resolverMotor('claude', p.modelos?.triagem ?? p.model, apiKey, undefined, true);
   const partes = partesDosArquivos(p.files, []);
   const marca = marcaDoExame(p.files);
   const system = montarSistemaComum(prompts, p.instrucoes, marca, p.anonimizado);
   const apoio = await temasPreCarregados(p.files);
   const id = await criarLote(apiKey, [
-    { id: 'dados', model: dados.model, system, partes: [...partes, blocoTarefa(marca, montarTarefa('dados', prompts))], esforco: PESQUISA.dados.esforco },
     { id: 'triagem', model: triagem.model, system, partes: [...partes, ...apoio.partes, blocoTarefa(marca, montarTarefa('triagem', prompts))], esforco: PESQUISA.triagem.esforco },
   ]);
-  return { id, modelos: { dados: dados.model, triagem: triagem.model }, previstoUsd: preverCusto(p.files, [dados.model, triagem.model]) };
+  return { id, modelos: { triagem: triagem.model }, previstoUsd: preverCusto(p.files, [triagem.model]) };
 }
 
 /** Pedido 3 de um processo, em lote. */
@@ -520,32 +494,27 @@ export async function loteRequisitos(p: PedidoAssistente, apiKey: string): Promi
   return { id, modelos: { pedido: motor.model }, previstoUsd: preverCusto(p.files, [motor.model]), ...(juris.em ? { acordaosStj: juris.acordaosStj, baseJurisEm: juris.em } : {}) };
 }
 
-/** Interpreta o lote dos pedidos 1 e 2 (os arquivos não lidos são conferidos no navegador, que tem os nomes). */
-export async function inicioDoLote(respostas: Record<'dados' | 'triagem', RespostaClaude>, modelos: Record<string, string>, inicio: string): Promise<Omit<ResultadoInicio, 'arquivosNaoLidos' | 'avisosSeguranca'>> {
-  const ler = <T>(k: 'dados' | 'triagem', schema: z.ZodType<T>) => {
-    const v = validarItens(respostas[k].texto, schema);
-    if (!v.ok) throw new ProviderError(`${NOME[k]}: a resposta do lote veio fora do formato (${v.erro.slice(0, 200)}).`, 502, false);
-    return v.itens;
-  };
-  const dados = ler('dados', DadosSchema)[0]!;
+/** Interpreta o lote da triagem. */
+export async function inicioDoLote(resposta: RespostaClaude, modelo: string, inicio: string): Promise<Omit<ResultadoInicio, 'avisosSeguranca'>> {
+  const v = validarItens(resposta.texto, QuestaoIaSchema);
+  if (!v.ok) throw new ProviderError(`${NOME.triagem}: a resposta do lote veio fora do formato (${v.erro.slice(0, 200)}).`, 502, false);
   const base = await baseStj(6000);
-  const conferidos = questoesDaTriagem(ler('triagem', QuestaoIaSchema), base);
+  const conferidos = questoesDaTriagem(v.itens, base);
   return {
-    dados,
     questoes: conferidos.questoes,
     temasBase: conferidos.temasBase,
     ...(base ? { baseTemasEm: base.atualizadaEm } : {}),
-    motor: { provedor: 'claude', modelo: [...new Set(Object.values(modelos))].join(' + ') },
-    log: (['dados', 'triagem'] as const).map((k) => ({
-      etapa: `${NOME[k]} (lote por pasta)`,
+    motor: { provedor: 'claude', modelo },
+    log: [{
+      etapa: `${NOME.triagem} (lote por pasta)`,
       inicio,
       segundos: Math.max(0, Math.round((Date.now() - Date.parse(inicio)) / 1000)),
-      modelo: modelos[k] ?? '',
+      modelo,
       ok: true,
       detalhe: '',
-      entrada: respostas[k].uso.entrada + respostas[k].uso.cacheGravado + respostas[k].uso.cacheLido,
-      saida: respostas[k].uso.saida,
-      usd: respostas[k].usd,
-    })),
+      entrada: resposta.uso.entrada + resposta.uso.cacheGravado + resposta.uso.cacheLido,
+      saida: resposta.uso.saida,
+      usd: resposta.usd,
+    }],
   };
 }

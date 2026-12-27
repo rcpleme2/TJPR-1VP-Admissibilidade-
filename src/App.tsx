@@ -8,9 +8,10 @@ import { ConfiguracoesModal } from './components/ConfiguracoesModal';
 import { ENTRADAS_VAZIAS } from './components/PrazoForm';
 import { AssistenteView } from './components/AssistenteView';
 import { problemasDosBasicos } from './components/DadosBasicosForm';
-import { extrairDadosBasicos } from '../shared/dadosBasicos';
+import { dadosDasPecas, extrairDadosBasicos } from '../shared/dadosBasicos';
+import { ListaAnalises } from './components/ListaAnalises';
 import { ProcessandoExame } from './components/ProcessandoExame';
-import { CAMPOS_BASICOS, camposBasicosDe, comRequisitos, faltamRequisitos, passoAtual, questoesParaRequisitos, resultadoInicial, type CampoBasico, type DadosBasicos, type ItemVerificacao, type LogEtapa, type Requisitos, type ResultadoAssistente } from '../shared/assistente';
+import { camposBasicosDe, comRequisitos, faltamRequisitos, passoAtual, questoesParaRequisitos, resultadoInicial, type CampoBasico, type DadosBasicos, type ItemVerificacao, type LogEtapa, type Requisitos, type ResultadoAssistente } from '../shared/assistente';
 import {
   AdmissibilityAnalysisResult,
   ChecklistStatus,
@@ -126,8 +127,8 @@ export default function App() {
   const verAbortRef = useRef<AbortController | null>(null);
   /** Pedido do assistente em curso nesta tela (enquanto houver, não se consulta o lote gravado). */
   const [pedidoAtivo, setPedidoAtivo] = useState<'requisitos' | 'verificacao' | null>(null);
-  /** Andamento dos pedidos 1 e 2, um por linha (o que já terminou fica marcado). */
-  const [etapasInicio, setEtapasInicio] = useState<string[]>([]);
+  /** Exame iniciado e ainda sem resultado: a tela já é a de processamento. */
+  const [iniciando, setIniciando] = useState<'preparo' | 'inicio' | null>(null);
   const [instrucoesPadrao, setInstrucoesPadrao] = useState<string>();
   const [baseCustom, setBaseCustom] = useState<EntradaBase[]>([]);
   const abortRef = useRef<AbortController | null>(null);
@@ -167,6 +168,9 @@ export default function App() {
   const [duplicado, setDuplicado] = useState<{ dados: RegistroDados; existente?: CasoResumo; restritoDe?: string } | null>(null);
   const [acessoAberto, setAcessoAberto] = useState(false);
   const [buscaCasos, setBuscaCasos] = useState('');
+  /** Só o administrador: análises de um usuário (vazio = de todos). */
+  const [filtroUsuario, setFiltroUsuario] = useState('');
+  const [usuariosLista, setUsuariosLista] = useState<Array<{ id: string; nome: string }>>([]);
   const [registro, setRegistro] = useState<{ id: string; versao: number; status: StatusCaso; atualizadoPor: string; atualizadoEm: string; incluirNoBanco?: boolean; criadoPorId: string; recurso?: number; acesso?: AcessoCaso } | null>(null);
   const [salvamento, setSalvamento] = useState<{ estado: EstadoSalvamento; mensagem?: string; conflito?: { versao: number; por: string; em: string } }>({ estado: 'novo' });
   const baselineRef = useRef('');
@@ -222,19 +226,28 @@ export default function App() {
   const atualizarLista = useCallback(
     (busca = buscaCasos) =>
       nuvem.casos
-        .listar(busca, limiteCasos)
+        .listar(busca, limiteCasos, filtroUsuario)
         .then((x) => {
           setCasos(x.casos);
           setTemMaisCasos(x.temMais);
         })
         .catch(sessaoExpirada),
-    [buscaCasos, limiteCasos],
+    [buscaCasos, limiteCasos, filtroUsuario],
   );
   useEffect(() => {
     if (!usuario) return;
     const t = setTimeout(() => atualizarLista(buscaCasos), 300);
     return () => clearTimeout(t);
   }, [usuario, buscaCasos, atualizarLista]);
+  const ehAdmin = usuario?.papel === 'admin';
+  useEffect(() => {
+    setFiltroUsuario('');
+    if (!ehAdmin) return setUsuariosLista([]);
+    nuvem.usuarios.listar().then(
+      (l) => setUsuariosLista(l.map((u) => ({ id: u.id, nome: u.nome })).sort((a, b) => a.nome.localeCompare(b.nome))),
+      () => {},
+    );
+  }, [ehAdmin, usuario?.id]);
 
   // Preferências na conta: as mesmas no site e na extensão (o Chrome pode separar o armazenamento dos dois).
   const prefsRef = useRef('');
@@ -588,7 +601,6 @@ export default function App() {
     // outro exame: as correções eram das peças retiradas
     if (!files.length) setBasicosCorrigidos({});
   }, [files.length]);
-  const conhecidosDe = (d: DadosBasicos) => CAMPOS_BASICOS.filter((c) => d[c]?.trim());
 
   const [exames, setExames] = useState<ExameCopilot[]>([]);
   const [pastaCopilot, setPastaCopilot] = useState<PastaCopilot | null>(null);
@@ -748,7 +760,7 @@ export default function App() {
     const qs = r.questoes.filter((q) => nums.has(q.numero));
     const controller = new AbortController();
     verAbortRef.current = controller;
-    setVerEstado({ andamento: 'Verificação do pedido 3: enviando…' });
+    setVerEstado({ andamento: 'Verificação: enviando…' });
     setPedidoAtivo('verificacao');
     const anonimo = await anonimizarExame(exame, r.instrucoes ?? '', setVerEstado);
     if (!anonimo || controller.signal.aborted) {
@@ -803,7 +815,7 @@ export default function App() {
     if (!pecasProntas(r)) return setReqEstado({});
     const controller = new AbortController();
     reqAbortRef.current = controller;
-    setReqEstado({ andamento: 'Pedido 3: examinando os demais requisitos…' });
+    setReqEstado({ andamento: 'Examinando os demais requisitos…' });
     setVerEstado({});
     setPedidoAtivo('requisitos');
     const anonimo = await anonimizarExame(exame, r.instrucoes ?? '', setReqEstado);
@@ -864,7 +876,7 @@ export default function App() {
     if (!assist || !ag?.loteId || pedidoAtivo) return;
     const exame = assist.meta.geradoEm;
     const definir = ag.etapa === 'requisitos' ? setReqEstado : setVerEstado;
-    const nome = ag.etapa === 'requisitos' ? 'Pedido 3' : 'Verificação do pedido 3';
+    const nome = ag.etapa === 'requisitos' ? 'Demais requisitos' : 'Verificação';
     let parar = false;
     let t: ReturnType<typeof setTimeout> | undefined;
     const aplicar = (r: Extract<ResultadoLote, { pronto: true }>) => {
@@ -984,8 +996,6 @@ export default function App() {
     const timeoutId = setTimeout(() => controller.abort(new DOMException('timeout', 'TimeoutError')), TIMEOUT_CLIENTE_MS);
     setReqEstado({});
     setVerEstado({});
-    // o que não veio da IA continua valendo, com as correções feitas depois
-    const informados: DadosBasicos = Object.fromEntries((base.informados ?? []).map((c) => [c, base.dados[c]]));
     setReproc({ exame, andamento: 'Retirando nomes e documentos das peças…' });
     try {
       const anonimo = await prepararEnvio(instrucoes, exame);
@@ -999,16 +1009,13 @@ export default function App() {
         files,
         instrucoes,
         prompts,
-        conhecidos: conhecidosDe(informados),
         anonimo,
         signal: controller.signal,
         onStage: (m) => naTela(exame) && setReproc({ exame, andamento: m }),
       });
       if (!naTela(exame)) return;
-      const novo = resultadoInicial(r, base.documentos, instrucoes, informados);
-      // o registro continua com o número que já tinha
-      const autos = base.dados.autos || novo.dados.autos;
-      const data: ResultadoAssistente = { ...novo, dados: { ...novo.dados, autos }, ia: { ...novo.ia, dados: { ...novo.ia.dados, autos } }, anonimizacao: { resumo: anonimo.mapa.resumo } };
+      // os dados do processo não vêm da IA: continuam os da tela, com as correções da pessoa
+      const data: ResultadoAssistente = { ...resultadoInicial({ ...r, dados: base.dados }, base.documentos, instrucoes), anonimizacao: { resumo: anonimo.mapa.resumo } };
       await salvarMapa(data.meta.geradoEm, anonimo.mapa, registroRef.current?.id);
       enfileirarPecas(data.meta.geradoEm, anonimo);
       setSecurityWarnings(r.avisosSeguranca ?? []);
@@ -1028,33 +1035,44 @@ export default function App() {
   };
   const reprocDaTela = assist && reproc?.exame === assist.meta.geradoEm ? reproc : null;
 
+  /** Dados do processo, sem IA: lidos do texto já sem os nomes (que voltam aqui, neste navegador) e completados com os do painel. */
+  const dadosDoEnvio = (anonimo: EnvioAnonimo, informados: DadosBasicos) => {
+    const pecas = anonimo.files.map((f) => ({ papel: f.role, nome: f.name, texto: f.textPreview ?? '' }));
+    return dadosDasPecas([], { ...restaurarResposta(dadosDasPecas(pecas), anonimo), ...informados });
+  };
+
   const handleAnalyze = async () => {
     if (faltando) return setErrorMessage(faltando);
     setErrorMessage(null);
     setIsAnalyzing(true);
+    setIniciando('preparo');
+    window.scrollTo({ top: 0 });
     setStage('Retirando nomes e documentos das peças…');
-    setEtapasInicio([]);
+    const controller = new AbortController();
+    abortRef.current = controller;
     let anonimo: EnvioAnonimo | null = null;
     try {
       anonimo = await prepararEnvio(notes);
-      if (!anonimo) setErrorMessage(CONFERENCIA_CANCELADA);
+      if (controller.signal.aborted) {
+        anonimo = null;
+        setErrorMessage('Análise cancelada.');
+      } else if (!anonimo) setErrorMessage(CONFERENCIA_CANCELADA);
     } catch (err) {
       setErrorMessage('Falha na anonimização, nada foi enviado: ' + (err as Error).message);
     }
     if (!anonimo) {
+      abortRef.current = null;
       setIsAnalyzing(false);
+      setIniciando(null);
       return setStage('');
     }
-    const controller = new AbortController();
-    abortRef.current = controller;
+    setIniciando('inicio');
     const timeoutId = setTimeout(() => controller.abort(new DOMException('timeout', 'TimeoutError')), TIMEOUT_CLIENTE_MS);
     try {
-      setIsAnalyzing(true);
       setErrorMessage(null);
       setSecurityWarnings([]);
       setReqEstado({});
       setStage('Enviando os documentos…');
-      setEtapasInicio([]);
       setVerEstado({});
       const r = await apiAssistente.inicio({
         provider,
@@ -1064,22 +1082,15 @@ export default function App() {
         files,
         instrucoes: notes,
         prompts,
-        conhecidos: conhecidosDe(basicos),
         anonimo,
         signal: controller.signal,
-        onStage: (m) => {
-          setStage(m);
-          // uma linha por pedido, com a última notícia de cada um
-          const k = m.match(/^Pedido \d/)?.[0];
-          if (k) setEtapasInicio((l) => (l.some((x) => x.startsWith(k)) ? l.map((x) => (x.startsWith(k) ? m : x)) : [...l, m].sort()));
-        },
+        onStage: setStage,
       });
       const data = {
         ...resultadoInicial(
-          r,
+          { ...r, dados: dadosDoEnvio(anonimo, basicos) },
           files.map((f) => ({ nome: f.name.slice(0, 300), tipo: f.role, ...(f.paginas ? { paginas: f.paginas } : {}) })),
           notes,
-          basicos,
         ),
         anonimizacao: { resumo: anonimo.mapa.resumo },
       };
@@ -1091,15 +1102,15 @@ export default function App() {
       if (passoAtual(data) === 'requisitos') rodarRequisitos(data);
     } catch (err) {
       const e = err as Error;
-      if (e.name === 'AbortError' && !controller.signal.reason) setErrorMessage('Análise cancelada.');
-      else if (e.name === 'TimeoutError' || controller.signal.reason?.name === 'TimeoutError') setErrorMessage('A análise excedeu o tempo limite. Envie menos peças ou arquivos menores.');
+      if (e.name === 'TimeoutError' || controller.signal.reason?.name === 'TimeoutError') setErrorMessage('A análise excedeu o tempo limite. Envie menos peças ou arquivos menores.');
+      else if (e.name === 'AbortError') setErrorMessage('Análise cancelada.');
       else setErrorMessage('Falha no processamento: ' + e.message);
     } finally {
       clearTimeout(timeoutId);
       abortRef.current = null;
       setIsAnalyzing(false);
       setStage('');
-      setEtapasInicio([]);
+      setIniciando(null);
     }
   };
 
@@ -1411,7 +1422,7 @@ export default function App() {
           </div>
         )}
 
-        {!consultaAberta && !bancoAberto && !loteAberto && analysisResult && <AlertasSeguranca doSistema={securityWarnings} daIA={v1?.alertasManipulacao} />}
+        {!consultaAberta && !bancoAberto && !loteAberto && analysisResult && <AlertasSeguranca doSistema={assist?.dados.alertaDescricao.trim() ? [] : securityWarnings} daIA={v1?.alertasManipulacao} />}
 
         <Suspense fallback={<Carregando />}>
         {loteAberto !== null && (
@@ -1422,7 +1433,7 @@ export default function App() {
               onAbrir={(p) => void abrirDoLote(p)}
               semChave={!usaServidor('claude') && !chaves.claude}
               onConfigurar={() => setConfigAberta(true)}
-              modelos={{ dados: modeloDe('claude', config.etapas?.dados), triagem: modeloDe('claude', config.etapas?.triagem), requisitos: modeloDe('claude', config.etapas?.requisitos) }}
+              modelos={{ triagem: modeloDe('claude', config.etapas?.triagem), requisitos: modeloDe('claude', config.etapas?.requisitos) }}
             />
           </div>
         )}
@@ -1430,6 +1441,19 @@ export default function App() {
           <BancoDecisoesView usuario={usuario ? { id: usuario.id, papel: usuario.papel } : null} onAbrirCaso={(id) => abrirCasoDaLista(id, 'banco')} onClose={fecharTela} />
         ) : consultaAberta ? (
           <PesquisaView baseCustom={baseCustom} onBaseChange={handleBaseChange} onClose={fecharTela} />
+        ) : iniciando ? (
+          <ProcessandoExame
+            dados={null}
+            numero={basicos.autos}
+            etapa={iniciando}
+            andamento={stage}
+            verificador={verificadorApi ? nomeMotor(verificadorApi).nome : null}
+            onCancelar={() => {
+              abortRef.current?.abort();
+              setStage('Cancelando…');
+            }}
+            onNovoExame={handleReset}
+          />
         ) : !analysisResult ? (
           <>
           {avisosBases.length > 0 && (
@@ -1458,27 +1482,15 @@ export default function App() {
             onLoadSample={handleLoadSample}
             onError={setErrorMessage}
             stageMessage={stage}
-            etapas={etapasInicio}
             onCancel={() => abortRef.current?.abort()}
             canAnalyze={!faltando}
             basicos={basicos}
             basicosLidos={basicosLidos}
             onBasico={(c, v) => setBasicosCorrigidos((d) => ({ ...d, [c]: v }))}
             pendencias={pendencias}
-            casos={casos}
-            buscaCasos={buscaCasos}
-            onBuscaCasos={(b) => {
-              setBuscaCasos(b);
-              setLimiteCasos(200);
-            }}
-            onMaisCasos={temMaisCasos ? () => setLimiteCasos((n) => n + 300) : undefined}
-            onOpenCaso={(id) => abrirCasoDaLista(id)}
-            onDeleteCaso={excluirCaso}
-            podeExcluir={(c) => usuario?.papel === 'admin' || c.criadoPor.id === usuario?.id}
             motor={{ nome: descreverPapeis(), pronto: temChave && (!usaCopilot || Boolean(pastaCopilot)), pesquisa: papeis.analista === 'claude' || papeis.analista === 'copilot', estimativa: textoEstimativa }}
             onConfigurar={() => setConfigAberta(true)}
             onPrompts={() => setPromptsAberto(true)}
-            onRelatorio={() => setRelatorioAberto(true)}
             loteEmCurso={filaLote.estado().processos.length}
             onLote={!LOTE_POR_PASTA && !filaLote.estado().processos.length ? undefined : () => {
               setErrorMessage(null);
@@ -1486,7 +1498,29 @@ export default function App() {
               window.scrollTo({ top: 0 });
             }}
             promptsAlterados={Object.keys(prompts).length}
-          />
+          >
+            <ListaAnalises
+              casos={casos}
+              admin={Boolean(ehAdmin)}
+              usuarioId={usuario.id}
+              usuarios={usuariosLista}
+              filtroUsuario={filtroUsuario}
+              onFiltroUsuario={(id) => {
+                setFiltroUsuario(id);
+                setLimiteCasos(200);
+              }}
+              busca={buscaCasos}
+              onBusca={(b) => {
+                setBuscaCasos(b);
+                setLimiteCasos(200);
+              }}
+              onAbrir={(id) => void abrirCasoDaLista(id)}
+              onExcluir={excluirCaso}
+              podeExcluir={(c) => ehAdmin || c.criadoPor.id === usuario.id}
+              onMais={temMaisCasos ? () => setLimiteCasos((n) => n + 300) : undefined}
+              onRelatorio={() => setRelatorioAberto(true)}
+            />
+          </DocumentUploadSection>
           </>
         ) : assist && reprocDaTela?.andamento ? (
           <>

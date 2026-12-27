@@ -1,20 +1,17 @@
 import { camposBasicosDe, MAX_INSTRUCOES_ASSISTENTE, type CampoBasico, type DadosBasicos } from '../../shared/assistente';
-import { DIAS_PECAS_SERVIDOR } from '../../shared/regras';
 import { DadosBasicosForm } from './DadosBasicosForm';
 import React, { useEffect, useRef, useState } from 'react';
-import { BarChart3, Check, EyeOff, FolderOpen, Loader2, Lock, Plus, Search, Trash2 } from 'lucide-react';
+import { EyeOff, FolderOpen, Loader2, Plus } from 'lucide-react';
 import { LOTE_POR_PASTA } from '../../shared/regras';
 import { UploadedFileItem } from '../types/admissibility';
 import { LIMITES } from '../../shared/schema';
-import { rotuloRecurso, type CasoResumo } from '../../shared/registro';
 import { ArquivoCard } from './ArquivoCard';
 import { PreviaAnonimizacao } from './PreviaAnonimizacao';
 import { ACEITA_PECAS, ehMd, ehPdf, lerPeca, MAX_BYTES_PECA } from '../lib/lerPeca';
 import { linksArrastados, temArquivos, temLinks, trazerLinks } from '../lib/extensao';
-import { ROTULO_STATUS } from './CasoCabecalho';
 import { detectarPapel, papelPeloConteudo } from '../../shared/classificacao';
 import { detectarInjecao } from '../../shared/injecao';
-import { Botao, campo, campoArea, campoSelect, dataHora, Folha, Rotulo, TituloSecao } from './ui';
+import { Botao, campoArea, Folha, Rotulo } from './ui';
 
 interface DocumentUploadSectionProps {
   files: UploadedFileItem[];
@@ -29,8 +26,6 @@ interface DocumentUploadSectionProps {
   onLoadSample: () => void;
   onError: (msg: string) => void;
   stageMessage: string;
-  /** Andamento de cada pedido (pedidos 1 e 2), na ordem; o que terminou aparece marcado. */
-  etapas?: string[];
   motor: { nome: string; pronto: boolean; pesquisa: boolean; estimativa?: string };
   onConfigurar: () => void;
   canAnalyze: boolean;
@@ -39,17 +34,11 @@ interface DocumentUploadSectionProps {
   basicosLidos: DadosBasicos;
   onBasico: (c: CampoBasico, v: string) => void;
   pendencias: string[];
-  casos: CasoResumo[];
-  buscaCasos: string;
-  onBuscaCasos: (q: string) => void;
-  onOpenCaso: (id: string) => void;
-  onMaisCasos?: () => void;
-  onDeleteCaso: (c: CasoResumo) => void;
-  podeExcluir: (c: CasoResumo) => boolean;
+  /** Lista das análises gravadas, ao pé da página. */
+  children?: React.ReactNode;
   onCancel: () => void;
   /** Abre o modal de prompts do assistente. */
   onPrompts?: () => void;
-  onRelatorio?: () => void;
   /** Abre a preparação do lote por pasta. */
   onLote?: () => void;
   /** Processos na fila do lote por pasta. */
@@ -78,7 +67,6 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
   onLoadSample,
   onError,
   stageMessage,
-  etapas = [],
   motor,
   onConfigurar,
   canAnalyze,
@@ -86,15 +74,8 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
   basicosLidos,
   onBasico,
   pendencias,
-  casos,
-  buscaCasos,
-  onMaisCasos,
-  onBuscaCasos,
-  onOpenCaso,
-  onDeleteCaso,
-  podeExcluir,
+  children,
   onCancel,
-  onRelatorio,
   onLote,
   loteEmCurso = 0,
   onPrompts,
@@ -372,7 +353,7 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
         <aside className="lg:pt-[5.5rem]">
           <Folha as="div" className="space-y-5 p-5 lg:sticky lg:top-6">
             <p className="text-[13px] leading-snug text-tinta-2">
-              A IA lê os arquivos e sugere as conclusões; você só valida. Primeiro saem dois pedidos ao mesmo tempo (dados do processo e triagem das questões); se não houver questão prejudicial, a IA examina os demais requisitos. No fim, o sistema redige a minuta.
+              A IA lê os arquivos e sugere as conclusões; você só valida. Os dados do processo são lidos das peças neste navegador, sem IA. A IA separa as questões e procura os temas; se não houver questão prejudicial, examina os demais requisitos. No fim, o sistema redige a minuta.
               <span className="mt-1.5 block text-tinta-3">Escopo: admitir, inadmitir, negar seguimento, sobrestar ou retratar (art. 1.030 do CPC). Fora do exame: prazo, preparo, representação e relevância.</span>
             </p>
 
@@ -398,21 +379,8 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
                     <Loader2 className="size-4 animate-spin" />
                     Analisando
                   </Botao>
-                  {etapas.length > 0 && (
-                    <ul className="space-y-1 text-[13px]">
-                      {etapas.map((e) => {
-                        const feito = /concluído/.test(e);
-                        return (
-                          <li key={e.slice(0, 8)} className={`flex items-start gap-2 ${feito ? 'text-ok' : 'text-tinta-2'}`}>
-                            {feito ? <Check aria-hidden className="mt-0.5 size-3.5 shrink-0" /> : <Loader2 aria-hidden className="mt-0.5 size-3.5 shrink-0 animate-spin text-acento" />}
-                            <span>{e}</span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
                   <div className="flex items-center justify-between gap-3 text-[13px]">
-                    <span className="text-tinta-3">{etapas.length ? 'Quando os dois terminarem, o resultado aparece na tela.' : stageMessage || 'Iniciando…'}</span>
+                    <span className="text-tinta-3">{stageMessage || 'Iniciando…'}</span>
                     <button type="button" onClick={onCancel} className="text-tinta-2 underline underline-offset-2 hover:text-tinta">
                       Cancelar
                     </button>
@@ -447,88 +415,7 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
         </aside>
       </div>
 
-      <section aria-labelledby="registros-titulo">
-        <div className="flex flex-col gap-3 border-b border-linha pb-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <TituloSecao id="registros-titulo">Registros da equipe</TituloSecao>
-            <p className="mt-1 text-[13px] text-tinta-3">Guardam os dados extraídos e as revisões e, por {DIAS_PECAS_SERVIDOR} dias, o texto das peças sem os nomes. Os PDFs nunca são gravados.</p>
-            {onRelatorio && (
-              <button type="button" onClick={onRelatorio} className="mt-1.5 inline-flex items-center gap-1.5 text-[13px] font-medium text-acento underline-offset-2 hover:underline">
-                <BarChart3 className="size-3.5" /> Relatório de divergências (IA × equipe)
-              </button>
-            )}
-          </div>
-          <div className="relative sm:w-72">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-tinta-3" />
-            <input
-              type="search"
-              aria-label="Buscar registros por número, matéria ou autor"
-              value={buscaCasos}
-              onChange={(e) => onBuscaCasos(e.target.value)}
-              placeholder="Número, matéria ou autor"
-              className={`${campo} pl-8`}
-            />
-          </div>
-        </div>
-
-        {casos.length === 0 ? (
-          <p className="py-6 text-sm text-tinta-3">{buscaCasos ? 'Nenhum registro corresponde à busca.' : 'Nenhum registro ainda. As análises feitas aparecem aqui.'}</p>
-        ) : (
-          <table className="w-full text-sm">
-            <thead className="sr-only sm:not-sr-only">
-              <tr className="text-left text-[13px] text-tinta-3">
-                <th className="py-2.5 pr-4 font-normal">Processo</th>
-                <th className="hidden py-2.5 pr-4 font-normal md:table-cell">Situação</th>
-                <th className="hidden py-2.5 pr-4 font-normal sm:table-cell">Última alteração</th>
-                <th className="w-10" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-linha border-t border-linha sm:border-t-0">
-              {casos.map((c) => (
-                <tr key={c.id} className="group">
-                  <td className="py-3 pr-4 align-top">
-                    <button type="button" onClick={() => onOpenCaso(c.id)} className="num text-left font-medium text-toga hover:underline underline-offset-2">
-                      {c.numeroProcesso}
-                    </button>
-                    {(c.recurso ?? 1) > 1 && <span className="ml-2 text-[13px] text-tinta-3">{rotuloRecurso(c)}</span>}
-                    {c.acesso?.restrito && (
-                      <span className="ml-2 inline-flex items-center gap-1 text-[13px] text-atencao" title="Só as pessoas autorizadas abrem este registro">
-                        <Lock className="size-3" /> Restrito
-                      </span>
-                    )}
-                    <span className="mt-0.5 block text-[13px] text-tinta-3 sm:hidden">
-                      {ROTULO_STATUS[c.status]}, {c.atualizadoPor.nome}, {dataHora(c.atualizadoEm)}
-                    </span>
-                  </td>
-                  <td className="hidden py-3 pr-4 align-top text-tinta-2 md:table-cell">{ROTULO_STATUS[c.status]}</td>
-                  <td className="hidden py-3 pr-4 align-top text-tinta-2 sm:table-cell">
-                    {c.atualizadoPor.nome} <span className="num text-tinta-3">em {dataHora(c.atualizadoEm)}, versão {c.versao}</span>
-                  </td>
-                  <td className="py-2 text-right align-top">
-                    {podeExcluir(c) && (
-                      <button
-                        type="button"
-                        onClick={() => onDeleteCaso(c)}
-                        aria-label={`Excluir registro ${c.numeroProcesso}`}
-                        className="rounded-md p-1.5 text-tinta-3 opacity-60 transition hover:bg-obice-fundo hover:text-obice group-hover:opacity-100"
-                      >
-                        <Trash2 className="size-4" />
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        {onMaisCasos && (
-          <div className="border-t border-linha pt-3">
-            <Botao tamanho="sm" variante="discreto" onClick={onMaisCasos}>
-              Mostrar registros mais antigos
-            </Botao>
-          </div>
-        )}
-      </section>
+      {children}
     </div>
   );
 };

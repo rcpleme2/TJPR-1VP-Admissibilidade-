@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { camposBasicosDe, custoDoExame, montarTarefa, PROMPTS_PADRAO, resultadoInicial, sugestao, type LogEtapa, type ResultadoAssistente } from '../shared/assistente';
-import { extrairDadosBasicos } from '../shared/dadosBasicos';
+import { dadosDasPecas, extrairDadosBasicos } from '../shared/dadosBasicos';
 import { medir, registrarConsumo } from '../server/medidor';
 import { problemasDosBasicos } from '../src/components/DadosBasicosForm';
 
@@ -77,24 +77,56 @@ describe('dados básicos lidos das peças, sem IA', () => {
 const dados = { documentosLidos: '', autos: '', recorrente: '', recorrido: '', orgao: '', alineas: 'a', dataAcordao: '', publicacaoAcordao: '2020-01-01', publicacaoEmbargos: '', topicoRelevancia: 'nao', topicoRelevanciaTrecho: '', ementa: '', embargos: '', contrarrazoes: '', decisao: 'acordao', decisaoJustificativa: '', decisaoTrecho: '', alertaDescricao: '', alertaArquivo: '', alertaPagina: '', alertaTrecho: '', paginas: '' };
 const resp = (tema: string, temaNum = '') => ({
   dados,
-  questoes: [{ numero: '1', titulo: 'Juros', argumento: '', dispositivos: '', tema, temaNum, temaTribunal: 'STJ', temaTese: '', temaSintese: '', temaJustificativa: '', temaTrecho: '' }],
+  questoes: [{ numero: '1', titulo: 'Juros', argumento: '', dispositivos: '', tema, temaNum, temaTribunal: 'STJ', temaTese: '', temaSintese: '', temaJustificativa: '', temaRessalva: '', temaTrecho: '' }],
   motor: { provedor: 'claude', modelo: 'm' },
   log: [],
 });
+describe('todos os dados do processo, sem IA', () => {
+  const longo = 'As razões tratam da matéria de fundo, com exposição dos fatos e do direito aplicável ao caso concreto. '.repeat(20);
+  const ACORDAO = `APELAÇÃO CÍVEL Nº ${N}\nAPELANTE: BANCO ALFA S.A.\nAPELADO: JOSÉ LIMA\n\nAPELAÇÃO CÍVEL. AÇÃO DE COBRANÇA.\nCONTRATO DE MÚTUO. JUROS DE MORA.\nRECURSO CONHECIDO E DESPROVIDO.\n\nVISTOS, relatados e discutidos.\n\nI – RELATÓRIO\n${longo}\nAnte o exposto, acordam os Desembargadores da Décima Quinta Câmara Cível do TRIBUNAL DE JUSTIÇA DO PARANÁ, por unanimidade, em negar provimento.`;
+  const recurso = (abre: string, meio = '') => `BANCO ALFA S.A. vem interpor RECURSO ESPECIAL, com fundamento no ${abre}, pelas razões seguintes.\n${meio}\n${longo}`;
+  const lidos = (rec: string, ac = ACORDAO, mais: Array<{ papel: string; nome: string; texto: string }> = []) =>
+    dadosDasPecas([{ papel: 'acordao', nome: 'a.pdf', texto: ac }, { papel: 'recurso_especial', nome: 'r.pdf', texto: rec }, ...mais], { autos: N });
+  it('órgão, natureza da decisão, ementa e alínea', () => {
+    const d = lidos(recurso('artigo\n105, inciso III, alínea "a" da Constituição Federal'));
+    expect(d).toMatchObject({ autos: N, orgao: '15ª Câmara Cível', decisao: 'acordao', alineas: 'a', topicoRelevancia: 'nao', embargos: '', contrarrazoes: '', documentosLidos: 'a.pdf; r.pdf' });
+    expect(d.ementa).toMatch(/^APELAÇÃO CÍVEL\. AÇÃO DE COBRANÇA\. CONTRATO DE MÚTUO\..*DESPROVIDO\.$/s);
+    expect(d.decisaoTrecho).toContain('Décima Quinta Câmara Cível');
+  });
+  it.each([
+    ['art. 105, III, "a" e "c", da Constituição', 'a; c'],
+    ['art. 105, III, a, da CF', 'a'],
+    ['alíneas "a" e "c" do inciso III do art. 105 da CF', 'a; c'],
+    ['permissivo constitucional', ''],
+  ])('alíneas: %s', (abre, esperado) => expect(lidos(recurso(abre)).alineas).toBe(esperado));
+  it('decisão monocrática só com o nome no alto e sem fecho colegiado', () => {
+    expect(lidos(recurso('art. 105, III, a'), `DECISÃO MONOCRÁTICA\nTrata-se de apelação.\n${longo}`).decisao).toBe('monocratica');
+    expect(lidos(recurso('art. 105, III, a'), `${longo}\nMenciona-se decisão monocrática anterior.`).decisao).toBe('');
+  });
+  it('tópico de relevância: título, menção sem título e silêncio', () => {
+    expect(lidos(recurso('art. 105, III, a', 'II – DA RELEVÂNCIA DA QUESTÃO FEDERAL')).topicoRelevancia).toBe('sim');
+    expect(lidos(recurso('art. 105, III, a', 'O recurso demonstra a relevância da questão federal, como se verá.')).topicoRelevancia).toBe('');
+    expect(lidos('curto').topicoRelevancia).toBe('');
+  });
+  it('resultado dos embargos e contrarrazões, pelas peças juntadas', () => {
+    const ed = (fim: string) => ({ papel: 'acordao_embargos', nome: 'ed.pdf', texto: `${longo}\nacordam os Desembargadores da 15ª Câmara Cível, por unanimidade, em ${fim}.` });
+    const r = (fim: string) => lidos(recurso('art. 105, III, a'), ACORDAO, [ed(fim)]).embargos;
+    expect(['rejeitar os embargos', 'julgar pelo Não-Acolhimento de Embargos de Declaração', 'acolher em parte os embargos', 'acolher os embargos', 'não conhecer dos embargos', 'decidir assim'].map(r)).toEqual(['rejeitados', 'rejeitados', 'acolhidos em parte', 'acolhidos', 'não conhecidos', '']);
+    expect(lidos(recurso('art. 105, III, a'), ACORDAO, [{ papel: 'contrarrazoes', nome: 'c.pdf', texto: 'x' }]).contrarrazoes).toBe('sim');
+  });
+});
+
 describe('valores informados e sugestão', () => {
-  it('o informado vale sobre a IA e muda a exigência do tópico de relevância', () => {
+  it('a data preenchida muda a exigência do tópico de relevância', () => {
     const semInformar = resultadoInicial(resp('nao') as never, []);
-    const r = resultadoInicial(resp('nao') as never, [], '', { publicacaoAcordao: '2030-01-01', autos: N, recorrente: ' ' });
+    const r = resultadoInicial({ ...resp('nao'), dados: { ...dados, publicacaoAcordao: '2030-01-01', autos: N } } as never, []);
     expect(semInformar.prejudicial).toBeFalsy();
     expect(r.dados.publicacaoAcordao).toBe('2030-01-01');
     expect(r.ia.dados.autos).toBe(N);
-    expect(r.informados).toEqual(['autos', 'publicacaoAcordao']);
+    // nenhum dado do processo vem da IA
+    expect(r.informados).toEqual(expect.arrayContaining(['autos', 'ementa', 'orgao', 'embargos']));
     expect(r.prejudicial?.destino).toBeTruthy();
     expect(sugestao(r)).toMatchObject({ titulo: 'Inadmitir', fundamento: r.prejudicial!.fundamento });
-  });
-  it('avisa a IA do que não precisa procurar, só no pedido 1', () => {
-    expect(montarTarefa('dados', PROMPTS_PADRAO, undefined, undefined, ['autos'])).toContain('CAMPOS JÁ PREENCHIDOS PELO SISTEMA: autos');
-    expect(montarTarefa('triagem', PROMPTS_PADRAO, undefined, undefined, ['autos'])).not.toContain('JÁ PREENCHIDOS');
   });
   it('acórdão conforme o tema: negar seguimento com o tema', () => {
     const s = sugestao(resultadoInicial(resp('conforme', '1.076') as never, []) as ResultadoAssistente)!;
@@ -108,7 +140,7 @@ describe('valores informados e sugestão', () => {
     const c = custoDoExame([l('Pedido 1: dados', 0.1), l('Pedido 2: triagem', 0.2), l('Pedido 3: demais requisitos', 0.3), l('Verificação do pedido 3', null)]);
     expect(c.usd).toBeCloseTo(0.6);
     expect(c.semPreco).toBe(true);
-    expect(c.partes.map((p) => p.nome)).toEqual(['dados e triagem', 'demais requisitos']);
+    expect(c.partes.map((p) => p.nome)).toEqual(['triagem', 'demais requisitos']);
   });
   it('o medidor separa a chave geral da própria', async () => {
     const m = await medir(['geral'], async () => {

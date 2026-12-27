@@ -109,7 +109,7 @@ export const PapeisMotor: React.FC<Props> = ({ config, onConfig, onPasta }) => {
           ))}
         </div>
         <Ajuda>
-          No assistente, o analista faz os pedidos 1 a 3 e o verificador confere só o pedido 3 (demais requisitos), a fase complexa; os dados do processo e a triagem não passam por ele.
+          No assistente, o analista faz a triagem e o exame dos demais requisitos, e o verificador confere só estes; a triagem não passa por ele. Os dados do processo são lidos das peças, sem IA.
           Os papéis podem ser de motores diferentes: um verificador de outro fornecedor tende a não repetir os mesmos erros do analista. Com o Copilot como verificador, o assistente não faz
           essa conferência (o Copilot só atende a fila de exames pela pasta). A pesquisa nas fontes oficiais pela API só existe no Claude; o Copilot pesquisa pelo próprio agente.
         </Ajuda>

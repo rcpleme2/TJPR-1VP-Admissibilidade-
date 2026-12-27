@@ -28,7 +28,7 @@ describe('relatório de divergências', () => {
     // dados conferidos sem mudança: examinados, 0 corrigidos
     expect(r.linhas.find((l) => l.chave === 'dados.decisao')).toMatchObject({ examinadas: 3, corrigidas: 0 });
     expect(r.linhas[0].chave).toBe('requisitos.fatos'); // ordenado pela taxa de correção
-    expect(r.sugestoes.join(' ')).toMatch(/Pedido 3.*Fatos, provas e contrato.*2 de 5 \(40%\)/);
+    expect(r.sugestoes.join(' ')).toMatch(/Demais requisitos.*Fatos, provas e contrato.*2 de 5 \(40%\)/);
     expect(relatorioEmTexto(r)).toMatch(/"Reexame de provas \(Súmula 7\/STJ\)" → "Só de direito": 2/);
   });
 

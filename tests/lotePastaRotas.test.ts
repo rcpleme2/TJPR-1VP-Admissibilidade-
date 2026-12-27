@@ -61,9 +61,9 @@ describe('lote por pasta (rotas)', () => {
     const r = await pedir('/api/assistente/pasta/enviar', { etapa: 'inicio', pedido });
     const { id } = await r.json();
     expect(r.status).toBe(200);
-    expect(criados[0]!.requests.map((x) => x.custom_id)).toEqual(['dados', 'triagem']);
+    expect(criados[0]!.requests.map((x) => x.custom_id)).toEqual(['triagem']);
     expect(JSON.stringify(criados[0])).not.toContain('cache_control');
-    expect(criados[0]!.requests[1]!.params.tools).toBeUndefined();
+    expect(criados[0]!.requests[0]!.params.tools).toBeUndefined();
     const previsto = await usado();
     expect(previsto).toBeGreaterThan(0);
     expect(previsto).toBeLessThan(0.5);
@@ -73,12 +73,12 @@ describe('lote por pasta (rotas)', () => {
     pronto = true;
     expect(await consultar('b2')).toMatchObject({ situacao: 'falhou' }); // lote de outra pessoa
     const fim = await consultar();
-    expect(fim).toMatchObject({ situacao: 'pronto', resultado: { dados: { autos: '1' }, questoes: [{ numero: '1', tema: 'nao' }] } });
-    expect(fim.resultado.log).toHaveLength(2);
-    // 2 × 500 mil tokens de entrada a US$ 2/milhão, com o desconto do lote
-    expect(await usado()).toBeCloseTo(1);
+    expect(fim).toMatchObject({ situacao: 'pronto', resultado: { questoes: [{ numero: '1', tema: 'nao' }] } });
+    expect(fim.resultado.log).toHaveLength(1);
+    // 500 mil tokens de entrada a US$ 2/milhão, com o desconto do lote
+    expect(await usado()).toBeCloseTo(0.5);
     await consultar();
-    expect(await usado()).toBeCloseTo(1);
+    expect(await usado()).toBeCloseTo(0.5);
 
     const req = await (await pedir('/api/assistente/pasta/enviar', { etapa: 'requisitos', pedido: { ...pedido, questoes: fim.resultado.questoes } })).json();
     const fim2 = (await (await pedir('/api/assistente/pasta/consultar', { lotes: [{ lote: req.id, numeros: ['1'] }, { lote: 'msgbatch_naoexiste0000' }] })).json()).resultados;

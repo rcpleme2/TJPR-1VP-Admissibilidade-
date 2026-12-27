@@ -93,9 +93,9 @@ describe('lote por pasta', () => {
     expect(papelPeloTexto('Procuração')).toBeNull();
   });
 
-  it('custo previsto: três pedidos a metade do preço; sem preço, null', () => {
+  it('custo previsto: dois pedidos a metade do preço; sem preço, null', () => {
     const m = 'claude-opus-5-6';
-    expect(custoPrevistoLote(92_000, { dados: m, triagem: m, requisitos: m })).toBeCloseTo(3 * 0.5 * (0.1 * 4 + 0.005 * 20), 5);
-    expect(custoPrevistoLote(1, { dados: m, triagem: undefined, requisitos: m })).toBeNull();
+    expect(custoPrevistoLote(92_000, { triagem: m, requisitos: m })).toBeCloseTo(2 * 0.5 * (0.1 * 4 + 0.005 * 20), 5);
+    expect(custoPrevistoLote(1, { triagem: undefined, requisitos: m })).toBeNull();
   });
 });

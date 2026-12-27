@@ -14,7 +14,7 @@ const ROTULOS: Record<CampoBasico, string> = {
 };
 const DATAS: CampoBasico[] = ['dataAcordao', 'publicacaoAcordao', 'publicacaoEmbargos'];
 
-/** O que impede o envio nos campos preenchidos (vazio é permitido: a IA procura). */
+/** O que impede o envio nos campos preenchidos (vazio é permitido: a pessoa completa na conferência). */
 export function problemasDosBasicos(d: DadosBasicos): string[] {
   const hoje = new Date().toISOString().slice(0, 10);
   const ruins = DATAS.filter((c) => d[c] && !(/^\d{4}-\d{2}-\d{2}$/.test(d[c]!) && d[c]! <= hoje));
@@ -32,11 +32,11 @@ export const DadosBasicosForm: React.FC<{ valores: DadosBasicos; lidos: DadosBas
     <h2 id="basicos-titulo" className="text-[15px] font-semibold text-tinta">
       Dados do processo
     </h2>
-    <p className="mt-0.5 text-[13px] text-tinta-3">O sistema lê das peças, sem IA, o número, as partes e a data do julgamento. Confira e, juntado o acórdão, informe a publicação no DJEN. O que ficar vazio a IA procura.</p>
+    <p className="mt-0.5 text-[13px] text-tinta-3">Lidos das peças neste navegador, sem IA. Confira, complete o que faltar e, juntado o acórdão, informe a publicação no DJEN. Digite só os números das datas: as barras entram sozinhas. Os demais dados (órgão, alíneas, ementa, embargos) aparecem na conferência.</p>
     <div className="mt-4 grid gap-x-6 gap-y-4 sm:grid-cols-2">
       {campos.map((c) => {
         const v = valores[c] ?? '';
-        const nota = v && v === lidos[c] ? 'Lido das peças.' : !v && campos.includes('dataAcordao') && !c.startsWith('publicacao') ? 'Não localizado pelo sistema.' : '';
+        const nota = v && v === lidos[c] ? 'Lido das peças.' : !v && campos.includes('dataAcordao') && !c.startsWith('publicacao') ? 'Não localizado nas peças: preencha.' : '';
         return (
           <div key={c} className="min-w-0">
             <label htmlFor={`b-${c}`} className="mb-1 block text-[13px] font-medium text-tinta-3">

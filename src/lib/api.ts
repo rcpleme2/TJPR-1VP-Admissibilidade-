@@ -3,7 +3,7 @@ import type { Nivel } from '../../shared/modelos';
 import type { AlertaInjecao } from '../../shared/injecao';
 import type { EntradasPrazo, Provedor, UploadedFileItem } from '../types/admissibility';
 import type { RegistroDados } from '../../shared/registro';
-import type { CampoBasico, Dados, ItemVerificacao, LogEtapa, Prompts, Questao, Requisitos, TemaBase, AcordaoStj } from '../../shared/assistente';
+import type { ItemVerificacao, LogEtapa, Prompts, Questao, Requisitos, TemaBase, AcordaoStj } from '../../shared/assistente';
 
 function arquivoParaBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -183,14 +183,12 @@ export const etapasAgente = {
 export interface ParametrosAssistente {
   provider: Provedor;
   model?: string;
-  /** Nível por etapa (pedidos 1, 2 e 3); o que faltar usa `model`. */
-  modelos?: Partial<Record<'dados' | 'triagem' | 'requisitos', string>>;
+  /** Nível por etapa; o que faltar usa `model`. */
+  modelos?: Partial<Record<'triagem' | 'requisitos', string>>;
   apiKey?: string;
   files: UploadedFileItem[];
   instrucoes: string;
   prompts?: Partial<Prompts>;
-  /** Só no início: campos dos dados do processo já preenchidos (a IA não os procura). */
-  conhecidos?: CampoBasico[];
   questoes?: Questao[];
   /** Só na verificação: as respostas do pedido 3 a conferir. */
   requisitos?: Requisitos[];
@@ -222,7 +220,7 @@ export type ResultadoLote =
 async function corpoAssistente(p: ParametrosAssistente) {
   const an = p.anonimo;
   const base = await montarPedido({ provider: p.provider, model: p.model, files: an?.files ?? p.files, appealType: 'resp', notes: '', prazo: undefined as never });
-  const corpo = { provider: base.provider, model: base.model, ...(p.modelos && Object.keys(p.modelos).length ? { modelos: p.modelos } : {}), files: base.files, instrucoes: an ? an.instrucoes : p.instrucoes, prompts: p.prompts, ...(p.conhecidos?.length ? { conhecidos: p.conhecidos } : {}), ...(p.questoes ? { questoes: an ? mascararValor(p.questoes, an.mapa) : p.questoes } : {}), ...(p.requisitos ? { requisitos: an ? mascararValor(p.requisitos, an.mapa) : p.requisitos } : {}), ...(p.lote !== undefined ? { lote: p.lote } : {}), ...(an ? { anonimizado: true } : {}) };
+  const corpo = { provider: base.provider, model: base.model, ...(p.modelos && Object.keys(p.modelos).length ? { modelos: p.modelos } : {}), files: base.files, instrucoes: an ? an.instrucoes : p.instrucoes, prompts: p.prompts, ...(p.questoes ? { questoes: an ? mascararValor(p.questoes, an.mapa) : p.questoes } : {}), ...(p.requisitos ? { requisitos: an ? mascararValor(p.requisitos, an.mapa) : p.requisitos } : {}), ...(p.lote !== undefined ? { lote: p.lote } : {}), ...(an ? { anonimizado: true } : {}) };
   if (an) conferirCorpo(corpo, an.mapa);
   return corpo;
 }
@@ -231,12 +229,10 @@ async function corpoAssistente(p: ParametrosAssistente) {
 const voltar = <T>(resp: T, p: ParametrosAssistente): T => (p.anonimo ? restaurarResposta(resp, p.anonimo) : resp);
 
 export const assistente = {
-  /** Pedidos 1 (dados) e 2 (triagem), ao mesmo tempo. */
+  /** Triagem das questões e dos temas. */
   inicio: async (p: ParametrosAssistente) =>
     voltar(await fluxo('/api/assistente/inicio', await corpoAssistente(p), { 'x-llm-api-key': p.apiKey }, p.signal, p.onStage), p) as {
-      dados: Dados;
       questoes: Questao[];
-      arquivosNaoLidos: string[];
       log: LogEtapa[];
       motor: { provedor: string; modelo: string };
       avisosSeguranca?: AlertaInjecao[];

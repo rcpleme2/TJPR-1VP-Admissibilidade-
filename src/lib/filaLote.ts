@@ -1,10 +1,11 @@
 /**
  * Fila do lote por pasta: envia cada processo ao Claude em lote, consulta os resultados e grava os registros.
- *   inicio (pedidos 1 e 2) → registro criado → requisitos (pedido 3) → registro atualizado
+ *   inicio (triagem) → registro criado → requisitos → registro atualizado
  * A lista fica gravada neste navegador (só número, nomes dos arquivos e andamento). As peças ficam só na memória da
  * página: se ela for recarregada, os envios que faltam esperam a pessoa escolher a pasta de novo.
  */
-import { arquivosNaoLidos, comRequisitos, ehAssistente, passoAtual, questoesParaRequisitos, resultadoInicial, type ResultadoAssistente } from '../../shared/assistente';
+import { comRequisitos, ehAssistente, passoAtual, questoesParaRequisitos, resultadoInicial, type ResultadoAssistente } from '../../shared/assistente';
+import { dadosDasPecas, extrairDadosBasicos } from '../../shared/dadosBasicos';
 import { comNumero, soDigitos, validarCNJ, type Caso, type RegistroDados } from '../../shared/registro';
 import { numerosCnj } from '../../shared/lotePasta';
 import type { UploadedFileItem } from '../types/admissibility';
@@ -100,16 +101,17 @@ export function criarFila(s: ServicosFila) {
     return c.dados;
   };
 
-  /** Resultado dos pedidos 1 e 2: cria o registro e define o próximo passo. */
+  /** Resultado da triagem: cria o registro e define o próximo passo. */
   async function gravarInicio(p: ProcessoNaFila, r: Extract<SituacaoPasta, { situacao: 'pronto' }>) {
-    const resp = r.resultado as Omit<Parameters<typeof resultadoInicial>[0], 'arquivosNaoLidos'>;
-    let dados = resultadoInicial({ ...resp, arquivosNaoLidos: arquivosNaoLidos(p.documentos.map((d) => d.nome), resp.dados.documentosLidos) }, p.documentos);
-    // vale sempre o número da pasta: o lido pela IA nas peças costuma ser o do processo principal (apelação, agravo)
+    const resp = r.resultado as Omit<Parameters<typeof resultadoInicial>[0], 'dados'>;
+    const files = pecas.get(p.id);
+    const lidas = p.documentos.map((d) => ({ papel: d.tipo, nome: d.nome, texto: files?.find((f) => f.name.slice(0, 300) === d.nome)?.textPreview ?? '' }));
+    let dados = resultadoInicial({ ...resp, dados: dadosDasPecas(lidas, extrairDadosBasicos(lidas)) }, p.documentos);
+    // vale sempre o número da pasta: o lido nas peças costuma ser o do processo principal (apelação, agravo)
     if (!validarCNJ(p.numero).valido) return mudar(p.id, { situacao: 'gravar', mensagem: 'O nome da pasta não traz o número do recurso. Informe-o para gravar o registro.' });
     dados = comNumero(dados, p.numero) as ResultadoAssistente;
     dados = { ...dados, ia: { ...dados.ia, dados: { ...dados.ia.dados, autos: p.numero } } };
     const c = await s.criarCaso(dados, p.restrito);
-    const files = pecas.get(p.id);
     if (files) s.guardarPecas(c.id, files);
     const passo = passoAtual(dados);
     mudar(p.id, {

@@ -4,9 +4,12 @@ import type { ResultadoAssistente } from '../../shared/assistente';
 import { Botao, dataHora, Folha } from './ui';
 
 interface Props {
-  dados: ResultadoAssistente;
+  /** null enquanto a triagem não termina: o exame ainda não existe. */
+  dados: ResultadoAssistente | null;
+  /** Número do processo, antes de o exame existir. */
+  numero?: string;
   /** Etapa em curso e a última notícia dela. */
-  etapa: 'inicio' | 'requisitos' | 'verificacao';
+  etapa: 'preparo' | 'inicio' | 'requisitos' | 'verificacao';
   andamento?: string;
   /** Nome do motor verificador (null se não há verificação). */
   verificador: string | null;
@@ -20,23 +23,24 @@ const decorrido = (desde: string, agora: number) => {
 };
 
 /** Tela de espera: o resultado só aparece quando todas as etapas terminam. */
-export const ProcessandoExame: React.FC<Props> = ({ dados: r, etapa, andamento, verificador, onCancelar, onNovoExame }) => {
+export const ProcessandoExame: React.FC<Props> = ({ dados: r, numero, etapa, andamento, verificador, onCancelar, onNovoExame }) => {
   const [agora, setAgora] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => setAgora(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
-  const ag = etapa === 'inicio' ? undefined : r.aguardando;
+  const antes = etapa === 'preparo' || etapa === 'inicio';
+  const ag = antes ? undefined : r?.aguardando;
   const etapas = [
-    { nome: 'Dados do processo', feita: etapa !== 'inicio' },
-    { nome: 'Triagem das questões e temas', feita: etapa !== 'inicio' },
+    { nome: 'Preparo das peças: leitura dos dados e retirada dos nomes', feita: etapa !== 'preparo' },
+    { nome: 'Triagem das questões e temas', feita: !antes },
     { nome: 'Demais requisitos de cada questão', feita: etapa === 'verificacao' },
     ...(verificador || etapa === 'verificacao' ? [{ nome: 'Verificação independente', feita: false }] : []),
   ];
   const atual = etapas.findIndex((e) => !e.feita);
   return (
     <Folha className="mx-auto max-w-2xl p-6 sm:p-8" aria-labelledby="proc-titulo">
-      <p className="num text-[13px] text-tinta-3">{r.dados.autos || 'Processo sem número identificado'}</p>
+      <p className="num text-[13px] text-tinta-3">{r?.dados.autos || numero || 'Processo sem número identificado'}</p>
       <h1 id="proc-titulo" className="mt-1 flex items-center gap-2.5 text-[24px] font-semibold leading-tight tracking-[-0.01em] text-toga">
         <Loader2 aria-hidden className="size-5 animate-spin text-acento" /> Processando o exame
       </h1>

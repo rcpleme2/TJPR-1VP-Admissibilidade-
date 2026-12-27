@@ -54,6 +54,8 @@ export interface Store {
   };
   casos: {
     listar(limite: number): Promise<CasoResumo[]>;
+    /** Registros da pessoa e os restritos em que ela foi autorizada, do mais recente para o mais antigo. */
+    listarDaPessoa(id: string): Promise<CasoResumo[]>;
     obter(id: string): Promise<Caso | null>;
     /** Cria de forma atômica garantindo um único registro por recurso (chaveUnica). */
     criar(caso: Caso): Promise<ResultadoCriar>;

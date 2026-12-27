@@ -10,6 +10,7 @@ fs.writeFileSync(
   [
     'sequencialPrecedente,tipoPrecedente,numeroPrecedente,situacao,informacoesComplementares,questaoSubmetidaAJulgamento,teseFirmada,orgaoJulgador,Assuntos,referenciaLegislativa',
     '1,Tema,1300,Afetado,"","Definir se é válida a cobrança de tarifa de cadastro em contratos bancários.","",S2,"",""',
+    '130,Tema,1169,Trânsito em Julgado,"","Definir se a liquidação prévia do julgado é requisito indispensável para o ajuizamento de ação de cumprimento de sentença coletiva.","A liquidação prévia depende de análise concreta do juiz.",S1,"",""',
     // a base exige ao menos 100 temas
     ...Array.from({ length: 120 }, (_, i) => `${i + 2},Tema,${i + 2},Trânsito em Julgado,"","Assunto genérico número ${i + 2} sobre prazo de prescrição.","Tese ${i + 2}.",S1,"",""`),
   ].join('\n'),
@@ -24,10 +25,9 @@ describe('triagem com a base de temas do STJ', () => {
     const textos: string[] = [];
     const chamar = async (_m: unknown, _s: string, partes: Array<{ kind: string; text?: string }>, pq: { buscas: number; paginas: number }) => {
       const ultimo = partes[partes.length - 1].text ?? '';
-      const pedido = /triagem/.test(ultimo) ? 'triagem' : 'dados';
-      pesquisas[pedido] = pq.buscas + pq.paginas;
+      expect(ultimo).toMatch(/triagem/);
+      pesquisas.triagem = pq.buscas + pq.paginas;
       textos.push(partes.map((p) => p.text ?? '').join(''));
-      if (pedido === 'dados') return JSON.stringify({ itens: [{ recorrente: 'A', recorrido: 'B' }] });
       return JSON.stringify({ itens: [{ titulo: 'Tarifa de cadastro', argumento: 'a tarifa é válida', tema: 'conforme', temaNum: '1300', temaTribunal: 'STJ', temaTese: 'tese inventada' }] });
     };
     const texto = 'Recurso especial. A cobrança de tarifa de cadastro em contratos bancários é válida. '.repeat(5);
@@ -43,5 +43,15 @@ describe('triagem com a base de temas do STJ', () => {
     expect(r.questoes[0].temaTese).toMatch(/tarifa de cadastro/);
     expect(r.temasBase[0].aviso).toMatch(/ainda não foi julgado/);
     expect(r.baseTemasEm).toBeTruthy();
+  });
+  it('questão tratada só num trecho do recurso também traz o tema dela', async () => {
+    const { candidatosStj } = await import('../server/analyze');
+    const { baseStj } = await import('../server/temasStj');
+    // o recurso fala quase só de prescrição (120 temas parecidos); a liquidação prévia ocupa um tópico curto
+    const muito = 'O prazo de prescrição do assunto genérico foi mal contado, e o prazo de prescrição não correu. '.repeat(150);
+    const topico = 'Da liquidação prévia. O cumprimento individual da sentença coletiva exige liquidação prévia do julgado, requisito indispensável para o ajuizamento. '.repeat(4);
+    const l = candidatosStj({ files: [{ name: 'r', role: 'recurso_especial', mimeType: 'text/plain', textPreview: muito + topico + muito }] } as never, (await baseStj())!.indice);
+    expect(l.length).toBeLessThanOrEqual(40);
+    expect(l.map((t) => t.numero)).toContain('1169');
   });
 });

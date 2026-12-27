@@ -140,7 +140,7 @@ export function createApp(store: Store) {
     provider: z.enum(PROVEDORES).optional(),
     papeis: z.object({ analista: MotorPapelSchema, verificador: z.union([MotorPapelSchema, z.literal('nenhum')]) }).optional(),
     model: z.record(z.enum(PROVEDORES), z.string().regex(/^[\w.\-:/]{1,80}$/)).optional(),
-    etapas: z.record(z.enum(['dados', 'triagem', 'requisitos']), z.enum(['', 'basico', 'intermediario', 'complexo'])).optional(),
+    etapas: z.partialRecord(z.enum(['dados', 'triagem', 'requisitos']), z.enum(['', 'basico', 'intermediario', 'complexo'])).optional(),
     usarChaveDoServidor: z.boolean().optional(),
     loteClaude: z.boolean().optional(),
     lembrarChaves: z.boolean().optional(),
@@ -486,7 +486,7 @@ export function createApp(store: Store) {
     return true;
   };
 
-  // --- Assistente (fluxo atual): pedidos 1 e 2 ao mesmo tempo; pedido 3 depois da prejudicial ---------------
+  // --- Assistente (fluxo atual): triagem; demais requisitos depois da prejudicial ---------------
   app.post('/api/assistente/inicio', autenticar, limiter, async (req: Request, res: Response) => {
     const p = PedidoAssistenteSchema.safeParse(req.body);
     if (!p.success) return invalido(res, p.error);
@@ -587,7 +587,7 @@ export function createApp(store: Store) {
     message: { error: 'Muitos pedidos do lote em pouco tempo. Tente de novo em alguns minutos.' },
   });
 
-  /** Cria o lote dos pedidos 1 e 2 ("inicio") ou do pedido 3 ("requisitos") de um processo e devolve o número; não espera o resultado. */
+  /** Cria o lote da triagem ("inicio") ou dos demais requisitos ("requisitos") de um processo e devolve o número; não espera o resultado. */
   app.post('/api/assistente/pasta/enviar', autenticar, limiterPasta, async (req: Request, res: Response) => {
     const p = z.object({ etapa: z.enum(['inicio', 'requisitos']), pedido: PedidoAssistenteSchema }).safeParse(req.body);
     if (!p.success) return invalido(res, p.error);
@@ -647,7 +647,7 @@ export function createApp(store: Store) {
         try {
           const resultado =
             r.etapa === 'inicio'
-              ? await inicioDoLote({ dados: resposta('dados'), triagem: resposta('triagem') }, modelos, r.em)
+              ? await inicioDoLote(resposta('triagem'), modelos.triagem ?? r.modelo, r.em)
               : resultadoRetomado('requisitos', numeros, resposta('pedido').texto, { modelo: r.modelo, inicio: r.em, uso: resposta('pedido').uso, usd: resposta('pedido').usd });
           return { lote, situacao: 'pronto', resultado };
         } catch (e) {

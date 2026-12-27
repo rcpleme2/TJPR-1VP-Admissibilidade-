@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { Firestore } from '@google-cloud/firestore';
 import { chaveBase } from '../../shared/precedentes';
-import { chaveUnica, type AcessoRegistrado, type Caso, type CasoResumo, type EntradaHistorico, type RegistroDados } from '../../shared/registro';
+import { casoDaPessoa, chaveUnica, type AcessoRegistrado, type Caso, type CasoResumo, type EntradaHistorico, type RegistroDados } from '../../shared/registro';
 import type { Decisao } from '../../shared/decisoes';
 import type { Alteracao } from '../../shared/trilha';
 import { MAX_HISTORICO, resumoDe, type EntradaBaseNuvem, type Store, type Usuario } from './types';
@@ -28,7 +28,7 @@ const pad = (n: number) => String(n).padStart(6, '0');
  */
 export const idArquivo = (nome: string) => nome.replace(/\//g, '__');
 
-const CAMPOS_RESUMO: Array<keyof CasoResumo> = ['id', 'numeroProcesso', 'materia', 'status', 'versao', 'criadoPor', 'criadoEm', 'atualizadoPor', 'atualizadoEm', 'recurso', 'acesso'];
+const CAMPOS_RESUMO: Array<keyof CasoResumo> = ['id', 'numeroProcesso', 'materia', 'status', 'versao', 'criadoPor', 'criadoEm', 'atualizadoPor', 'atualizadoEm', 'recurso', 'acesso', 'processando'];
 
 export async function criarStoreFirestore(projectId?: string): Promise<Store> {
   const { Firestore, Timestamp } = await import('@google-cloud/firestore');
@@ -91,6 +91,13 @@ export async function criarStoreFirestore(projectId?: string): Promise<Store> {
         // só os metadados: sem isto, cada linha da lista traria o exame inteiro
         const q = await db.collection('casos').orderBy('atualizadoEm', 'desc').select(...CAMPOS_RESUMO).limit(limite).get();
         return q.docs.map((d) => paraResumo(d.data()));
+      },
+      async listarDaPessoa(id) {
+        // sem orderBy: filtro e ordem juntos exigiriam um índice composto no Firestore
+        const col = db.collection('casos').select(...CAMPOS_RESUMO);
+        const [dela, abertos] = await Promise.all([col.where('criadoPor.id', '==', id).get(), col.where('acesso.autorizados', 'array-contains', id).get()]);
+        const todos = new Map([...dela.docs, ...abertos.docs].map((d) => [d.id, paraResumo(d.data())]));
+        return [...todos.values()].filter((c) => casoDaPessoa(c, id)).sort((a, b) => b.atualizadoEm.localeCompare(a.atualizadoEm));
       },
       async obter(id) {
         const d = await db.collection('casos').doc(id).get();

@@ -53,7 +53,7 @@ export type CasoAvaliacao = z.infer<typeof CasoAvaliacaoSchema>;
 export function impedimentoGabarito(r: ResultadoAssistente): string | null {
   // a equipe concordou com a prejudicial: o gabarito vale para os dados e a triagem
   if (r.prejudicial && r.decisaoPrejudicial === 'concordo') return null;
-  if (!r.requisitos?.length || !exameCompleto(r)) return 'O exame precisa ter os demais requisitos (pedido 3) respondidos.';
+  if (!r.requisitos?.length || !exameCompleto(r)) return 'O exame precisa ter os demais requisitos respondidos.';
   const n = chavesPendentes(r).length;
   return n ? `Falta conferir ${n} ${n === 1 ? 'conclusão' : 'conclusões'}: só exame inteiramente conferido serve de gabarito.` : null;
 }

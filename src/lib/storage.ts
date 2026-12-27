@@ -42,7 +42,7 @@ export const CONFIG_PADRAO: ConfigMotor = {
   provider: 'claude',
   papeis: { analista: 'claude', verificador: 'claude' },
   model: { gemini: valorNivel('intermediario'), claude: valorNivel('complexo'), gpt: valorNivel('intermediario') },
-  etapas: { dados: '', triagem: '', requisitos: '' },
+  etapas: { triagem: '', requisitos: '' },
   lembrarChaves: false,
   // havendo chave geral, ela é usada por padrão (a própria chave é opcional)
   usarChaveDoServidor: true,
@@ -143,6 +143,9 @@ const K_PROMPTS = 'tjpr1vp-prompts-assistente';
 export const lerPrompts = (): Partial<Prompts> =>
   seguro(() => {
     const p = JSON.parse(localStorage.getItem(K_PROMPTS) ?? '{}');
-    return p && typeof p === 'object' ? (p as Partial<Prompts>) : {};
+    if (!p || typeof p !== 'object') return {};
+    // o prompt dos dados do processo não existe mais (são lidos das peças, sem IA)
+    const { dados: _d, ...resto } = p as Partial<Prompts> & { dados?: string };
+    return resto;
   }, {});
 export const salvarPrompts = (p: Partial<Prompts>) => seguro(() => localStorage.setItem(K_PROMPTS, JSON.stringify(p)), undefined);

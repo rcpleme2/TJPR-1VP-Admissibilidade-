@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  arquivosNaoLidos,
   chavesConferencia,
   chavesPendentes,
   classificarNorma,
@@ -14,7 +13,7 @@ import {
   montarTarefa,
   normalizarValor,
   normalizarVerificacao,
-  comRelevancia,
+  comDadosCorrigidos,
   comRequisitos,
   fontes,
   obicesDaQuestao,
@@ -196,9 +195,6 @@ describe('óbices e desfecho por questão', () => {
 });
 
 describe('arquivos e respostas da IA', () => {
-  it('aponta arquivo enviado que a IA não diz ter lido', () => {
-    expect(arquivosNaoLidos(['Acórdão.pdf', 'recurso especial.pdf', 'contrarrazoes.pdf'], 'acordao.pdf; Recurso Especial')).toEqual(['contrarrazoes.pdf']);
-  });
   it('aceita {"itens": [...]} ou a lista, converte valores para texto e recusa lista vazia', () => {
     const r = respostaItens({ itens: [{ titulo: 'X', temaNum: 1234, dispositivos: ['art. 1', 'art. 2'] }] }, QuestaoIaSchema);
     expect(r.success && r.data[0]).toMatchObject({ temaNum: '1234', dispositivos: 'art. 1; art. 2', tema: '' });
@@ -220,8 +216,8 @@ describe('cache e verificação do pedido 3', () => {
     expect(comum).toContain('Atenção ao art. 85.');
     expect(comum).toContain('<TAREFA_ABC123>');
     expect(comum).not.toContain('Campos do formato');
-    expect(montarTarefa('dados', PROMPTS_PADRAO)).toContain('Campos do formato: documentosLidos');
-    expect(montarTarefa('dados', PROMPTS_PADRAO)).not.toContain('PAPEL:');
+    expect(montarTarefa('triagem', PROMPTS_PADRAO)).toContain('Campos do formato: titulo');
+    expect(montarTarefa('triagem', PROMPTS_PADRAO)).not.toContain('PAPEL:');
   });
   it('a tarefa da verificação traz os valores possíveis e as respostas do analista como dados', () => {
     const t = montarTarefa('verificacao', PROMPTS_PADRAO, [q('1', { titulo: 'Juros', argumento: 'a', dispositivos: 'art. 406 do CC' })], [req('1', { fatos: 'provas', fatosJustificativa: 'reexame', premissaFatica: 'p' })]);
@@ -361,11 +357,15 @@ describe('tópico de relevância: conta a publicação do último acórdão', ()
     const sem = { ...r, dados: { ...r.dados, topicoRelevancia: 'nao' } };
     expect(prejudicial(sem.dados, r.questoes)).toMatchObject({ regra: 6, destino: 'INADMITIR' });
     expect(prejudicial(sem.dados, [q('1', { tema: 'afetado' })])?.regra).toBe(3);
-    const com = comRelevancia(sem);
+    const com = comDadosCorrigidos(sem);
     expect(passoAtual(com)).toBe('prejudicial');
     expect(ResultadoAssistenteSchema.safeParse(com).success).toBe(true);
     expect(redigirMinuta({ ...com, decisaoPrejudicial: 'concordo' })).toContain('publicou-se em 22/09/2026');
-    expect(comRelevancia({ ...com, dados: { ...com.dados, publicacaoEmbargos: '2026-08-30' } }).prejudicial).toBeNull();
+    expect(comDadosCorrigidos({ ...com, dados: { ...com.dados, publicacaoEmbargos: '2026-08-30' } }).prejudicial).toBeNull();
+    // a natureza da decisão também é corrigida à mão; outro campo não apaga a decisão já tomada
+    const mono = comDadosCorrigidos({ ...r, decisaoPrejudicial: undefined, dados: { ...r.dados, decisao: 'monocratica' } });
+    expect(mono.prejudicial?.regra).toBe(1);
+    expect(comDadosCorrigidos({ ...mono, decisaoPrejudicial: 'concordo' as const, dados: { ...mono.dados, orgao: 'X' } }).decisaoPrejudicial).toBe('concordo');
   });
 });
 
@@ -393,9 +393,8 @@ describe('citações com peça e página', () => {
     expect(antigo).toContain('silenciou sobre a culpa exclusiva');
   });
   it('prompts personalizados antigos recebem os campos novos', () => {
-    const p = { ...PROMPTS_PADRAO, requisitos: 'Examine {questoes}', dados: 'Leia' };
+    const p = { ...PROMPTS_PADRAO, requisitos: 'Examine {questoes}' };
     expect(montarTarefa('requisitos', p, [q('1')])).toContain('omissaoRecursoTrecho');
-    expect(montarTarefa('dados', p)).toContain('publicacaoEmbargos');
     expect(montarTarefa('triagem', p)).toContain('CAMPO paginas');
   });
   it('requisitos refeitos: a conferência antiga deles não vale, a dos dados e do tema fica', () => {

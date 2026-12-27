@@ -9,10 +9,9 @@ const BLOCOS: Array<{ k: keyof Prompts; titulo: string; dica: string; linhas: nu
   { k: 'seguranca', titulo: 'Segurança', dica: 'Comum a todos os pedidos.', linhas: 5 },
   { k: 'instrucoesUsuario', titulo: 'Instruções do usuário', dica: 'Só entra quando as instruções específicas estão preenchidas; {texto} é o que você digitou.', linhas: 3 },
   { k: 'regras', titulo: 'Regras', dica: 'Comum a todos os pedidos. Os blocos comuns vão primeiro e a tarefa de cada pedido vai depois das peças, para as peças saírem do cache.', linhas: 3 },
-  { k: 'dados', titulo: 'Pedido 1: dados do processo', dica: 'Sai ao mesmo tempo que o pedido 2.', linhas: 14 },
-  { k: 'triagem', titulo: 'Pedido 2: triagem', dica: 'Divide o recurso em questões e verifica os temas.', linhas: 14 },
-  { k: 'requisitos', titulo: 'Pedido 3: demais requisitos', dica: 'Só quando não há questão prejudicial (ou se você discordar dela). {QUESTOES} é a lista da triagem; {N}, a quantidade.', linhas: 16 },
-  { k: 'verificacao', titulo: 'Verificação do pedido 3', dica: 'Feita pelo motor do verificador, logo depois do pedido 3. As respostas do analista vão junto; {VALORES} são os valores possíveis de cada conclusão.', linhas: 12 },
+  { k: 'triagem', titulo: 'Triagem', dica: 'Primeiro pedido. Divide o recurso em questões e verifica os temas.', linhas: 14 },
+  { k: 'requisitos', titulo: 'Demais requisitos', dica: 'Só quando não há questão prejudicial (ou se você discordar dela). {QUESTOES} é a lista da triagem; {N}, a quantidade.', linhas: 16 },
+  { k: 'verificacao', titulo: 'Verificação dos requisitos', dica: 'Feita pelo motor do verificador, logo depois do exame dos requisitos. As respostas do analista vão junto; {VALORES} são os valores possíveis de cada conclusão.', linhas: 12 },
 ];
 
 /** Ver e editar os prompts do assistente. O formato da resposta (JSON) é acrescentado pelo sistema e não muda. */

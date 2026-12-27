@@ -1,8 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, CheckCircle2, ChevronRight, Copy, FileDown, Loader2, Plus, RotateCcw, ShieldAlert, ShieldCheck } from 'lucide-react';
 import {
-  CAMPOS_BASICOS,
-  type CampoBasico,
   chavesConferencia,
   CONCLUSOES,
   CONCLUSOES_REQUISITOS,
@@ -23,7 +21,7 @@ import {
   ROTULO_DESTINO,
   type Conclusao,
   type Dados,
-  comRelevancia,
+  comDadosCorrigidos,
   faltamRequisitos,
   fontes,
   MAX_INSTRUCOES_ASSISTENTE,
@@ -503,7 +501,7 @@ function Selecao({ valor, opcoes, onChange, id }: { valor: string; opcoes: Recor
   const conhecido = valor in opcoes;
   return (
     <select id={id} value={valor} onChange={(e) => onChange(e.target.value)} className={`${campoSelect} sm:max-w-[22rem]`}>
-      {!conhecido && <option value={valor}>{valor || 'Não informado'} (valor da IA)</option>}
+      {!conhecido && <option value={valor}>{valor ? `${valor} (valor da IA)` : 'Não informado'}</option>}
       {Object.entries(opcoes).map(([v, r]) => (
         <option key={v} value={v}>
           {r}
@@ -595,7 +593,7 @@ export const AssistenteView: React.FC<Props> = ({
   };
   const mudarDados = (k: keyof Dados, v: string) => {
     const novo = { ...r, dados: { ...r.dados, [k]: v } };
-    onChange(DATAS.has(k) || k === 'embargos' || k === 'topicoRelevancia' ? comRelevancia(novo) : novo);
+    onChange(DATAS.has(k) || k === 'embargos' || k === 'topicoRelevancia' || k === 'decisao' ? comDadosCorrigidos(novo) : novo);
   };
   const rel = relevancia(r.dados);
   const fonte = useMemo(() => {
@@ -736,7 +734,7 @@ export const AssistenteView: React.FC<Props> = ({
             </>
           ) : interrompido('requisitos') ? (
             <>
-              <p className="font-semibold text-atencao">O pedido 3 (demais requisitos) foi enviado em {dataHora(r.aguardando!.desde)}, mas o retorno não chegou.</p>
+              <p className="font-semibold text-atencao">O exame dos demais requisitos foi enviado em {dataHora(r.aguardando!.desde)}, mas o retorno não chegou.</p>
               <p className="mt-1 text-sm text-tinta-2">
                 A página foi fechada ou recarregada antes da resposta.{' '}
                 {semArquivos ? 'Os arquivos não estão neste navegador: para continuar, escolha-os em “Ver peças”.' : 'Envie de novo para continuar.'}
@@ -833,7 +831,7 @@ export const AssistenteView: React.FC<Props> = ({
                 </p>
               ) : (
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
-                  <p className="text-sm text-tinta-2">As respostas do pedido 3 ainda não foram conferidas pelo verificador ({verificador}).</p>
+                  <p className="text-sm text-tinta-2">As respostas do analista ainda não foram conferidas pelo verificador ({verificador}).</p>
                   <Botao
                     tamanho="sm"
                     onClick={onVerificar}
@@ -875,10 +873,16 @@ export const AssistenteView: React.FC<Props> = ({
                   ) : (
                     <input id={`d-${c.k}`} value={r.dados[c.k]} onChange={(e) => mudarDados(c.k, e.target.value)} className={campo} />
                   )}
-                  {(CAMPOS_BASICOS as readonly string[]).includes(c.k) && r.informados?.includes(c.k as CampoBasico) && r.dados[c.k] === r.ia.dados[c.k] ? (
-                    <span className="text-[12px] text-tinta-3">Preenchido antes do envio, sem IA.</span>
+                  {r.informados?.includes(c.k) && r.dados[c.k] === r.ia.dados[c.k] ? (
+                    r.dados[c.k].trim() ? (
+                      <span className="mt-1 block text-[12px] text-tinta-3">Lido das peças ou preenchido por você, sem IA.</span>
+                    ) : c.k === 'embargos' ? (
+                      r.documentos.some((d) => d.tipo === 'acordao_embargos') && <span className="mt-1 block text-[12px] text-atencao">Há acórdão de embargos juntado, mas o resultado não foi identificado: escolha-o.</span>
+                    ) : (
+                      <span className="mt-1 block text-[12px] text-atencao">Não localizado nas peças: preencha, se for o caso.</span>
+                    )
                   ) : null}
-                  <Corrigido semIa={r.informados?.includes(c.k as CampoBasico)} ia={DATAS.has(c.k) ? dataBr(r.ia.dados[c.k]) : r.ia.dados[c.k]} atual={DATAS.has(c.k) ? dataBr(r.dados[c.k]) : r.dados[c.k]} rotulos={c.opcoes} />
+                  <Corrigido semIa={r.informados?.includes(c.k)} ia={DATAS.has(c.k) ? dataBr(r.ia.dados[c.k]) : r.ia.dados[c.k]} atual={DATAS.has(c.k) ? dataBr(r.dados[c.k]) : r.dados[c.k]} rotulos={c.opcoes} />
                   {c.k === 'decisao' && (
                     <>
                       {r.dados.decisaoJustificativa && <p className="mt-1.5 text-[13px] text-tinta-2">{r.dados.decisaoJustificativa}</p>}
@@ -1001,6 +1005,11 @@ export const AssistenteView: React.FC<Props> = ({
                           <Trecho texto={origem[`${c}Trecho`]} chave={chave} naoAchado={semTrecho.has(chave)} rotulo={c === 'fatos' && origem.fatosRecursoTrecho?.trim() ? 'Do acórdão' : undefined} />
                         )}
                         {c === 'fatos' && <Trecho texto={origem.fatosRecursoTrecho} chave={`q${q.numero}.fatosRecurso`} naoAchado={semTrecho.has(`q${q.numero}.fatosRecurso`)} rotulo="Das razões recursais (o que exigiria nova valoração)" />}
+                        {c === 'tema' && q.temaRessalva?.trim() && (
+                          <p className="mt-2 max-w-[75ch] border-l-2 border-atencao-barra pl-3 text-[13px] text-tinta-2">
+                            <span className="font-medium text-atencao">Ressalva da IA (não vai para a minuta):</span> {q.temaRessalva}
+                          </p>
+                        )}
                         {c === 'tema' && (
                           <NotaBaseTema
                             item={temaBaseAtual(r, q)}

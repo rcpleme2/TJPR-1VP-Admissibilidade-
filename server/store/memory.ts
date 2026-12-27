@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { chaveUnica, type AcessoRegistrado, type Caso, type EntradaHistorico, type RegistroDados } from '../../shared/registro';
+import { casoDaPessoa, chaveUnica, type AcessoRegistrado, type Caso, type EntradaHistorico, type RegistroDados } from '../../shared/registro';
 import type { Decisao } from '../../shared/decisoes';
 import { chaveBase } from '../../shared/precedentes';
 import { MAX_HISTORICO, resumoDe, type EntradaBaseNuvem, type PecasGuardadas, type Store, type Usuario } from './types';
@@ -98,6 +98,12 @@ export function criarStoreMemoria(arquivo?: string): Store {
         return [...casos.values()]
           .sort((a, b) => b.atualizadoEm.localeCompare(a.atualizadoEm))
           .slice(0, limite)
+          .map((c) => clone(resumoDe(c)));
+      },
+      async listarDaPessoa(id) {
+        return [...casos.values()]
+          .filter((c) => casoDaPessoa(c, id))
+          .sort((a, b) => b.atualizadoEm.localeCompare(a.atualizadoEm))
           .map((c) => clone(resumoDe(c)));
       },
       async obter(id) {

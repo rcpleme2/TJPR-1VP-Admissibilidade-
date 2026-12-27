@@ -111,7 +111,7 @@ export const BasesStjAdmin: React.FC = () => {
         <p className="text-sm text-tinta-2">
           {j.disponivel && j.arquivos
             ? `${j.acordaos.toLocaleString('pt-BR')} acórdãos de ${j.meses} meses (${j.arquivos} arquivos dos órgãos julgadores), o mais recente de ${mesAno(j.maisRecente)}. Atualizada em ${j.em ? dataHora(j.em) : '—'}.`
-            : 'Ainda não carregada. A primeira carga leva alguns minutos; o pedido 3 funciona sem ela.'}
+            : 'Ainda não carregada. A primeira carga leva alguns minutos; o exame funciona sem ela.'}
         </p>
         <div className="flex flex-wrap items-center gap-3">
           <Botao onClick={atualizarJurisprudencia} disabled={Boolean(juris.andamento) || j.atualizando}>
@@ -134,7 +134,7 @@ export const BasesStjAdmin: React.FC = () => {
           )}
         </div>
         <Ajuda>
-          Espelhos de acórdãos publicados nos dados abertos do STJ (Corte Especial, Seções e Turmas), dos últimos meses. No pedido 3, cada questão recebe os
+          Espelhos de acórdãos publicados nos dados abertos do STJ (Corte Especial, Seções e Turmas), dos últimos meses. No exame dos requisitos, cada questão recebe os
           acórdãos que aplicam os mesmos dispositivos legais, para a conclusão sobre a Súmula 83/STJ. Mantenha a página aberta durante a atualização; a base
           nova é publicada mês a mês.
         </Ajuda>

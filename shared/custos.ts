@@ -122,13 +122,13 @@ export function estimarCusto(modelo: string, tokensDocumentos: number, pesquisa:
 }
 
 /**
- * Custo previsto de um processo no lote por pasta: os três pedidos (dados, triagem e requisitos), todos em lote, sem contar
+ * Custo previsto de um processo no lote por pasta: os dois pedidos (triagem e requisitos), em lote, sem contar
  * o cache nem a verificação. null se faltar o preço de algum modelo.
  */
-export function custoPrevistoLote(tokensPecas: number, modelos: Record<'dados' | 'triagem' | 'requisitos', string | undefined>): number | null {
+export function custoPrevistoLote(tokensPecas: number, modelos: Record<'triagem' | 'requisitos', string | undefined>): number | null {
   const entrada = tokensPecas + 8_000;
   let total = 0;
-  for (const m of [modelos.dados, modelos.triagem, modelos.requisitos]) {
+  for (const m of [modelos.triagem, modelos.requisitos]) {
     const c = m ? custoUsd(m, { ...USO_ZERO, entrada, saida: 5_000 }, entrada, true) : null;
     if (c === null) return null;
     total += c;

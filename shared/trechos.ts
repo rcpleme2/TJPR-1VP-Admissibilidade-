@@ -33,8 +33,9 @@ export function trechoAchado(trecho: string, pecas: string[]): boolean | null {
 }
 
 /** Todos os trechos do exame, por chave: "dados.decisao", "q1.argumento", "q1.fatos", "q1.fatosRecurso", "v1.fatos" (verificador). */
-export function trechosDoExame(r: Pick<ResultadoAssistente, 'ia' | 'verificacao'>): Array<[string, string]> {
-  const out: Array<[string, string]> = [['dados.decisao', r.ia.dados.decisaoTrecho]];
+export function trechosDoExame(r: Pick<ResultadoAssistente, 'ia' | 'verificacao' | 'informados'>): Array<[string, string]> {
+  // nos exames novos, os dados saem do próprio texto das peças: não há trecho da IA a conferir
+  const out: Array<[string, string]> = r.informados?.includes('decisao') ? [] : [['dados.decisao', r.ia.dados.decisaoTrecho]];
   const campos = (numero: string, x: Record<string, string>) => {
     for (const [k, v] of Object.entries(x)) if (k.endsWith('Trecho')) out.push([`q${numero}.${k.slice(0, -'Trecho'.length)}`, v]);
   };
@@ -45,7 +46,7 @@ export function trechosDoExame(r: Pick<ResultadoAssistente, 'ia' | 'verificacao'
 }
 
 /** Chaves dos trechos que não aparecem nas peças. */
-export function trechosNaoAchados(r: Pick<ResultadoAssistente, 'ia' | 'verificacao'>, textos: string[]): string[] {
+export function trechosNaoAchados(r: Pick<ResultadoAssistente, 'ia' | 'verificacao' | 'informados'>, textos: string[]): string[] {
   const pecas = textos.map(soLetras);
   return trechosDoExame(r)
     .filter(([, v]) => trechoAchado(v, pecas) === false)
@@ -112,7 +113,7 @@ export const pecaDoTrecho = (chave: string): PecaCitada => (DO_RECURSO.test(chav
  * Onde está cada trecho citado: índice do documento e página (pelo marcador "[p. N]" anterior). O trecho com cortes é
  * procurado em pedaços e fica com a página que reunir mais deles. O que não for achado fica de fora.
  */
-export function origensDosTrechos(r: Pick<ResultadoAssistente, 'ia' | 'verificacao'>, pecas: Array<{ doc: number; tipo: string; texto: string }>): NonNullable<ResultadoAssistente['origens']> {
+export function origensDosTrechos(r: Pick<ResultadoAssistente, 'ia' | 'verificacao' | 'informados'>, pecas: Array<{ doc: number; tipo: string; texto: string }>): NonNullable<ResultadoAssistente['origens']> {
   const idx = pecas.map((p) => {
     const t = indexar(p.texto);
     const paginas = [...p.texto.matchAll(/\[p\. (\d+)\]/g)].map((m) => ({ em: m.index, n: Number(m[1]) }));
@@ -120,7 +121,7 @@ export function origensDosTrechos(r: Pick<ResultadoAssistente, 'ia' | 'verificac
   });
   const out: NonNullable<ResultadoAssistente['origens']> = {};
   const d = r.ia.dados;
-  const todos = [...trechosDoExame(r), ['dados.ementa', d.ementa] as [string, string], ['dados.topicoRelevancia', d.topicoRelevanciaTrecho] as [string, string]];
+  const todos = [...trechosDoExame(r), ['dados.decisao', d.decisaoTrecho] as [string, string], ['dados.ementa', d.ementa] as [string, string], ['dados.topicoRelevancia', d.topicoRelevanciaTrecho] as [string, string]];
   for (const [chave, trecho] of todos) {
     const alvo = soLetras(trecho ?? '');
     if (alvo.length < 20) continue;

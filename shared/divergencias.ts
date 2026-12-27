@@ -6,7 +6,7 @@
 import { CONCLUSOES, CONCLUSOES_REQUISITOS, type Conclusao, type Dados, type Questao, type Requisitos, type ResultadoAssistente } from './assistente';
 
 export type Grupo = 'dados' | 'triagem' | 'requisitos';
-export const PEDIDO_DO_GRUPO: Record<Grupo, string> = { dados: 'Pedido 1 (dados do processo)', triagem: 'Pedido 2 (triagem)', requisitos: 'Pedido 3 (demais requisitos)' };
+export const PEDIDO_DO_GRUPO: Record<Grupo, string> = { dados: 'Dados do processo', triagem: 'Triagem', requisitos: 'Demais requisitos' };
 
 interface Campo {
   chave: string;
@@ -134,7 +134,7 @@ export function relatorioDivergencias(registros: RegistroParaRelatorio[]): Relat
     if (norm(r.minutaEditada)) minutas++;
 
     for (const c of CAMPOS_DADOS) {
-      // preenchido antes do envio, sem IA: não mede o acerto dela
+      // lido das peças ou preenchido pela pessoa, sem IA: não mede o acerto dela
       if ((r.informados as string[] | undefined)?.includes(c.k)) continue;
       const just = c.k === 'decisao' ? r.ia.dados.decisaoJustificativa : undefined;
       contar(c, r.ia.dados[c.k], r.dados[c.k], Boolean(conf.dados), { casoId, processo, ...(just ? { justificativaIa: curto(norm(just), 400) } : {}) });
@@ -182,7 +182,7 @@ export function sugestoes(linhas: LinhaDivergencia[], prejudiciais = 0, discordo
       return `${PEDIDO_DO_GRUPO[l.grupo]}, "${l.rotulo}": a equipe corrigiu ${l.corrigidas} de ${l.examinadas} (${pct(taxa(l))}).${principal} Vale rever o trecho do prompt sobre este ponto.`;
     });
   if (prejudiciais >= minimo && discordou / prejudiciais >= limiar)
-    out.push(`Questão prejudicial: a equipe discordou em ${discordou} de ${prejudiciais} (${pct(discordou / prejudiciais)}). Vale rever os critérios de tema e de decisão recorrida nos pedidos 1 e 2.`);
+    out.push(`Questão prejudicial: a equipe discordou em ${discordou} de ${prejudiciais} (${pct(discordou / prejudiciais)}). Vale rever os critérios de tema e da triagem.`);
   return out;
 }
 

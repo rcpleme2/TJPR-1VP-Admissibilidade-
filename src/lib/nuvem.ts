@@ -130,7 +130,7 @@ export const nuvem = {
   },
 
   casos: {
-    listar: (busca = '', limite = 200) => req<{ casos: CasoResumo[]; temMais: boolean }>('GET', `/api/casos?busca=${encodeURIComponent(busca)}&limite=${limite}`),
+    listar: (busca = '', limite = 200, usuario = '') => req<{ casos: CasoResumo[]; temMais: boolean }>('GET', `/api/casos?busca=${encodeURIComponent(busca)}&limite=${limite}${usuario ? `&usuario=${encodeURIComponent(usuario)}` : ''}`),
     obter: (id: string) => req<{ caso: Caso }>('GET', `/api/casos/${id}`).then((r) => casoDaNuvem(r.caso)),
     // exame anonimizado: o servidor recebe e guarda as marcas; os nomes voltam só neste navegador
     criar: async (dados: RegistroDados, outroRecurso?: boolean, restrito?: boolean) =>

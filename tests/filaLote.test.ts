@@ -93,7 +93,7 @@ describe('fila do lote por pasta', () => {
     const f = criarFila(servicos());
     f.incluir([um()], false);
     await espera();
-    resposta = () => ({ situacao: 'pronto', resultado: doInicio({ ...ex.dados, decisao: 'monocratica' }) });
+    resposta = () => ({ situacao: 'pronto', resultado: { ...doInicio(), questoes: ex.questoes.map((q) => ({ ...q, tema: 'afetado', temaNum: '1000' })) } });
     await f.rodar();
     expect(f.estado().processos[0].situacao).toBe('decidir');
     expect(enviados).toEqual(['inicio']);

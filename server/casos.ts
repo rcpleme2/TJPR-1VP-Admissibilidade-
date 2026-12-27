@@ -22,6 +22,7 @@ import {
   numeroDe,
   materiaDe,
 } from '../shared/registro';
+import { passoAtual } from '../shared/assistente';
 import { consolidar, regrasEstruturais } from '../shared/agenteChecagens';
 import { EntradasPrazoSchema } from '../shared/schema';
 import { relatorioDivergencias, type RegistroParaRelatorio } from '../shared/divergencias';
@@ -53,6 +54,9 @@ export function canonizar(dados: RegistroDados, baseCompartilhada: EntradaBase[]
     precedentes: verificarResultado(base, { baseCustom: baseCompartilhada, anteriores: dados.precedentes }),
   };
 }
+
+/** Há pedido à IA em curso, ou o exame parou antes de a IA terminar. */
+const emProcessamento = (d: RegistroDados) => ehAssistente(d) && Boolean(d.aguardando || passoAtual(d) === 'requisitos');
 
 const autorDe = (req: Request): Autor => ({ id: req.usuario!.id, nome: req.usuario!.nome });
 const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -156,13 +160,16 @@ export function criarRotasCasos(store: Store, avisar: (e: Record<string, unknown
   casos.get('/', async (req, res) => {
     const busca = String(req.query.busca ?? '').trim().toLowerCase();
     const limite = Math.min(MAX_RESUMOS, Math.max(1, Number(req.query.limite) || 200));
-    const lidos = busca ? await todosResumos() : await store.casos.listar(limite + 1);
+    // cada pessoa vê só as próprias análises (e as restritas em que foi autorizada); o administrador, todas, ou as de um usuário
+    const admin = req.usuario!.papel === 'admin';
+    const autor = admin ? String(req.query.usuario ?? '').trim() : '';
+    const lidos = !admin ? await store.casos.listarDaPessoa(req.usuario!.id) : autor ? (await store.casos.listarDaPessoa(autor)).filter((c) => c.criadoPor.id === autor) : busca ? await todosResumos() : await store.casos.listar(limite + 1);
     const todos = lidos.filter((c) => podeVerCaso(c, req.usuario!));
     const dig = busca.replace(/\D/g, '');
     const lista = busca
-      ? todos.filter((c) => (dig.length >= 4 && c.numeroProcesso.replace(/\D/g, '').includes(dig)) || c.materia.toLowerCase().includes(busca) || c.atualizadoPor.nome.toLowerCase().includes(busca))
+      ? todos.filter((c) => (dig.length >= 4 && c.numeroProcesso.replace(/\D/g, '').includes(dig)) || c.materia.toLowerCase().includes(busca) || c.atualizadoPor.nome.toLowerCase().includes(busca) || c.criadoPor.nome.toLowerCase().includes(busca))
       : todos;
-    res.json({ casos: lista.slice(0, limite), temMais: busca ? lista.length > limite : lidos.length > limite });
+    res.json({ casos: lista.slice(0, limite), temMais: lista.length > limite });
   });
 
   casos.post('/', async (req, res) => {
@@ -182,6 +189,7 @@ export function criarRotasCasos(store: Store, avisar: (e: Record<string, unknown
       criadoEm: agora,
       atualizadoPor: autor,
       atualizadoEm: agora,
+      processando: emProcessamento(dados),
       ...(corpo.restrito ? { acesso: { restrito: true, autorizados: [] } } : {}),
       dados,
     };
@@ -246,7 +254,7 @@ export function criarRotasCasos(store: Store, avisar: (e: Record<string, unknown
       return {
         resumo: resumo.length ? resumo : ['Dados recalculados'],
         alteracoes,
-        caso: { ...atual, numeroProcesso: numeroDe(dados), materia: materiaDe(dados), status, versao: atual.versao + 1, atualizadoPor: autor, atualizadoEm: new Date().toISOString(), dados },
+        caso: { ...atual, numeroProcesso: numeroDe(dados), materia: materiaDe(dados), status, versao: atual.versao + 1, atualizadoPor: autor, atualizadoEm: new Date().toISOString(), processando: emProcessamento(dados), dados },
       };
     });
     if (r.ok) {
@@ -351,8 +359,10 @@ export function criarRotasCasos(store: Store, avisar: (e: Record<string, unknown
       .safeParse(req.query);
     if (!p.success) return res.status(400).json({ error: 'Parâmetros inválidos.' });
     const desde = p.data.dias ? Date.now() - p.data.dias * 86_400_000 : 0;
-    const noPeriodo = (await todosResumos()).filter(
-      (c) => podeVerCaso(c, req.usuario!) && Date.parse(c.criadoEm) >= desde && (p.data.situacao === 'todas' || c.status !== 'em_analise'),
+    // como na lista: quem não é administrador só vê os próprios registros
+    const visiveis = req.usuario!.papel === 'admin' ? await todosResumos() : await store.casos.listarDaPessoa(req.usuario!.id);
+    const noPeriodo = visiveis.filter(
+      (c) => Date.parse(c.criadoEm) >= desde && (p.data.situacao === 'todas' || c.status !== 'em_analise'),
     );
     const resumos = noPeriodo.slice(0, MAX_RELATORIO);
     const registros: RegistroParaRelatorio[] = [];

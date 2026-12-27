@@ -299,6 +299,27 @@ describe('API de registros (multiusuário)', () => {
     expect(a.caso.recurso).toBeUndefined();
   });
 
+  it('cada um vê só as próprias análises, com a situação; o administrador vê todas e filtra por usuário', async () => {
+    const { exemploAssistente } = await import('../server/exemploAssistente');
+    const criar = async (quem: string, autos: string, muda: object = {}) => {
+      const ex = { ...exemploAssistente(), ...muda };
+      ex.dados = { ...ex.dados, autos };
+      return (await json(await api(quem, 'POST', '/api/casos', { dados: ex, outroRecurso: true }))).caso;
+    };
+    const dele = await criar('beto', '0004521-56.2022.8.16.0014', { aguardando: { etapa: 'requisitos', desde: '2026-12-01T10:00:00.000Z' } });
+    const dela = await criar('davi', '0004521-56.2022.8.16.0014');
+    const ver = async (quem: string, q = '') => (await json(await api(quem, 'GET', `/api/casos?busca=0004521${q}`))).casos as Array<{ id: string; processando?: boolean }>;
+    expect((await ver('beto')).map((c) => c.id)).toEqual([dele.id]);
+    expect((await ver('davi')).map((c) => c.id)).toEqual([dela.id]);
+    expect((await ver('ana')).map((c) => c.id).sort()).toEqual([dele.id, dela.id].sort());
+    expect((await ver('ana', `&usuario=${dela.criadoPor.id}`)).map((c) => c.id)).toEqual([dela.id]);
+    // o filtro de outro usuário não abre nada para quem não é administrador
+    expect((await ver('beto', `&usuario=${dela.criadoPor.id}`)).map((c) => c.id)).toEqual([dele.id]);
+    expect((await ver('beto'))[0].processando).toBe(true);
+    expect((await ver('davi'))[0].processando).toBe(false);
+    for (const c of [dele, dela]) await api('ana', 'DELETE', `/api/casos/${c.id}`);
+  });
+
   it('registro restrito: só autor, administrador e autorizados; consultas ficam registradas', async () => {
     const { exemploAssistente } = await import('../server/exemploAssistente');
     const ex = exemploAssistente();
@@ -345,8 +366,9 @@ describe('API de registros (multiusuário)', () => {
 
   it('exclusão: só o autor ou administrador', async () => {
     expect((await api('beto', 'DELETE', `/api/casos/${id}`)).status).toBe(403);
-    const lista = (await json(await api('beto', 'GET', '/api/casos?busca=0014298'))).casos;
-    expect(lista.length).toBe(1);
+    // o registro é de outra pessoa: não aparece na lista de quem não é administrador
+    expect((await json(await api('beto', 'GET', '/api/casos?busca=0014298'))).casos).toHaveLength(0);
+    expect((await json(await api('ana', 'GET', '/api/casos?busca=0014298'))).casos).toHaveLength(1);
     expect((await api('ana', 'DELETE', `/api/casos/${id}`)).status).toBe(200);
     expect((await api('ana', 'GET', `/api/casos/${id}`)).status).toBe(404);
   });

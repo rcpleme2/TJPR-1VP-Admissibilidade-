@@ -121,9 +121,8 @@ export function exemploAssistente(): ResultadoAssistente {
     conferidos: {},
     arquivosNaoLidos: [],
     log: [
-      { etapa: 'Pedido 1: dados do processo', inicio: '2026-12-10T13:02:11.000Z', segundos: 38, modelo: 'exemplo', ok: true, detalhe: '', entrada: 41200, saida: 900, usd: null },
-      { etapa: 'Pedido 2: triagem', inicio: '2026-12-10T13:02:11.000Z', segundos: 64, modelo: 'exemplo', ok: true, detalhe: '', entrada: 43800, saida: 1700, usd: null },
-      { etapa: 'Pedido 3: demais requisitos', inicio: '2026-12-10T13:03:20.000Z', segundos: 71, modelo: 'exemplo', ok: true, detalhe: '', entrada: 42500, saida: 2600, usd: null },
+      { etapa: 'Triagem das questões', inicio: '2026-12-10T13:02:11.000Z', segundos: 64, modelo: 'exemplo', ok: true, detalhe: '', entrada: 43800, saida: 1700, usd: null },
+      { etapa: 'Demais requisitos', inicio: '2026-12-10T13:03:20.000Z', segundos: 71, modelo: 'exemplo', ok: true, detalhe: '', entrada: 42500, saida: 2600, usd: null },
     ],
     meta: { provedor: 'exemplo', modelo: 'caso simulado', geradoEm: '2026-12-10T13:04:31.000Z' },
   });
