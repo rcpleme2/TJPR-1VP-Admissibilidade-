@@ -49,6 +49,8 @@ const ROTULO_QUESTAO: Record<string, string> = {
   temaSintese: 'síntese do acórdão',
   naoPrequestionados: 'artigos não debatidos',
   fundamentoNaoAtacado: 'fundamento não impugnado',
+  fundamentosTabela: 'fundamentos do acórdão e impugnação',
+  fundamentacaoComando: 'comando dos artigos indicados',
   omissaoRecursoTrecho: 'omissão (trecho do recurso)',
   fatosRecursoTrecho: 'fatos e provas (trecho do recurso)',
   paginas: 'páginas dos trechos',

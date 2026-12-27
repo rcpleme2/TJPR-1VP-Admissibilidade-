@@ -14,6 +14,7 @@ import {
   CONCLUSOES_REQUISITOS,
   DadosSchema,
   desfechoNoExame,
+  NAO_VERIFICADO,
   desfechoQuestao,
   type ExameParaSituacao,
   normalizarValor,
@@ -143,7 +144,7 @@ export function compararCaso(c: CasoAvaliacao, o: { dados: Dados; questoes: Ques
       const ve = normalizarValor(k, e[k]);
       if (k === 'norma' && !ve) continue; // exames anteriores a este requisito
       const vo = normalizarValor(k, r?.[k] ?? '');
-      const nome = (v: string) => (CONCLUSOES[k].valores as Record<string, string>)[v] ?? (v || 'sem resposta');
+      const nome = (v: string) => (CONCLUSOES[k].valores as Record<string, string>)[v] ?? (v === NAO_VERIFICADO ? 'não verificado' : v || 'sem resposta');
       out.push({ chave: `requisitos.${k}`, rotulo: CONCLUSOES[k].rotulo, onde, esperado: nome(ve), obtido: nome(vo), ok: ve === vo });
     }
     const [de, dob] = [desfechoQuestao(q, e, g.dados.alineas), fontes

@@ -6,6 +6,9 @@ import {
   CONCLUSOES_REQUISITOS,
   cotejoIncompleto,
   desfechoNoExame,
+  lerFundamentos,
+  NAO_VERIFICADO,
+  PERGUNTAS,
   prejudicialNova,
   questaoQueSustenta,
   ROTULO_ESTADO,
@@ -87,7 +90,7 @@ const TOM_DESFECHO: Record<string, Tom> = {
 };
 
 /** Situação de um requisito (regra do código) e, se não verificado, o que falta. */
-const NotaSituacao: React.FC<{ s?: SituacaoRequisito }> = ({ s }) =>
+const NotaSituacao: React.FC<{ s?: SituacaoRequisito; fonte?: string }> = ({ s, fonte }) =>
   !s || s.estado === 'nao_se_aplica' ? null : (
     <p className={`mt-2 max-w-[75ch] text-[13px] ${s.estado === 'nao_verificado' ? 'text-atencao' : 'text-tinta-3'}`}>
       <span className="font-medium">
@@ -96,6 +99,7 @@ const NotaSituacao: React.FC<{ s?: SituacaoRequisito }> = ({ s }) =>
         {s.faltas.length ? ': ' : '.'}
       </span>
       {s.faltas.length ? `${s.faltas.join('; ')}.` : ''}
+      {fonte ? ` Fonte: ${fonte}.` : ''}
       {s.estado === 'nao_verificado' && !s.determinante ? ' Não impede a decisão pela alínea "a".' : ''}
     </p>
   );
@@ -264,6 +268,40 @@ const Comparacao: React.FC<{ q: Questao; req: Requisitos; semTrecho: Set<string>
     </div>
   );
 };
+
+/** Súmula 283/STF: cada fundamento do acórdão e, ao lado, o trecho do recurso que o ataca. */
+const TabelaFundamentos: React.FC<{ numero: string; tabela: string; semTrecho: Set<string> }> = ({ numero, tabela, semTrecho }) => (
+  <ol className="mt-3 space-y-4">
+    {lerFundamentos(tabela).map((f, i) => {
+      const [a, b] = [`q${numero}.fundamento${i + 1}`, `q${numero}.ataque${i + 1}`];
+      const constitucional = f.natureza.startsWith('constitucional');
+      return (
+        <li key={i} className="border-l-2 border-linha-forte pl-3.5">
+          <p className="text-[14px] text-tinta">
+            <span className="font-semibold">Fundamento {i + 1}:</span> {f.fundamento}
+            <span className="text-[13px] text-tinta-3">
+              {' '}
+              ({f.suficiente ? 'basta para manter o acórdão' : 'não basta, sozinho, para manter o acórdão'}
+              {constitucional ? '; constitucional' : ''})
+            </span>
+          </p>
+          <div className="mt-1 grid gap-4 md:grid-cols-2">
+            <div className="min-w-0">
+              {f.acordaoTrecho ? <Trecho texto={f.acordaoTrecho} chave={a} naoAchado={semTrecho.has(a)} rotulo="No acórdão" /> : <p className="mt-2 text-[13px] text-atencao">A IA não indicou o trecho do acórdão.</p>}
+            </div>
+            <div className="min-w-0">
+              {f.recursoTrecho ? (
+                <Trecho texto={f.recursoTrecho} chave={b} naoAchado={semTrecho.has(b)} rotulo="Impugnação no recurso" />
+              ) : (
+                <p className={`mt-2 text-[13px] ${f.suficiente && !constitucional ? 'font-medium text-obice' : 'text-tinta-3'}`}>Sem trecho do recurso que o ataque: não impugnado.</p>
+              )}
+            </div>
+          </div>
+        </li>
+      );
+    })}
+  </ol>
+);
 
 /** Manda a IA examinar de novo, com outras orientações, no mesmo registro. */
 const Reprocessar: React.FC<{
@@ -521,7 +559,7 @@ function Selecao({ valor, opcoes, onChange, id }: { valor: string; opcoes: Recor
   const conhecido = valor in opcoes;
   return (
     <select id={id} value={valor} onChange={(e) => onChange(e.target.value)} className={`${campoSelect} sm:max-w-[22rem]`}>
-      {!conhecido && <option value={valor}>{valor ? `${valor} (valor da IA)` : 'Não informado'}</option>}
+      {!conhecido && <option value={valor}>{valor === NAO_VERIFICADO ? 'Não verificado: escolha após conferir' : valor ? `${valor} (valor da IA)` : 'Não informado'}</option>}
       {Object.entries(opcoes).map(([v, r]) => (
         <option key={v} value={v}>
           {r}
@@ -539,6 +577,7 @@ const EXTRAS: Partial<Record<Conclusao, Array<{ k: string; rotulo: string; area?
     { k: 'temaTese', rotulo: 'Tese fixada ou questão delimitada' },
     { k: 'temaSintese', rotulo: 'O acórdão recorrido concluiu que…' },
   ],
+  fundamentacao: [{ k: 'fundamentacaoComando', rotulo: 'O que cada artigo determina e se isso sustenta a tese', area: true }],
   prequestionamento: [{ k: 'naoPrequestionados', rotulo: 'Artigos não debatidos' }],
   fundamentos: [{ k: 'fundamentoNaoAtacado', rotulo: 'Fundamento não impugnado' }],
   fatos: [
@@ -547,7 +586,7 @@ const EXTRAS: Partial<Record<Conclusao, Array<{ k: string; rotulo: string; area?
       rotulo: 'O órgão julgador concluiu, a partir das provas, que…',
     },
   ],
-  jurisprudencia: [{ k: 'precedentes', rotulo: 'Precedentes do STJ citados no acórdão' }],
+  jurisprudencia: [{ k: 'precedentes', rotulo: 'Precedentes do STJ que sustentam a conclusão' }],
   divergencia: [
     { k: 'paradigma', rotulo: 'Acórdão paradigma (tribunal, classe e número)' },
     { k: 'similitudeFatica', rotulo: 'Semelhança de fatos: nos dois casos,…', area: true },
@@ -1031,15 +1070,23 @@ export const AssistenteView: React.FC<Props> = ({
                           </div>
                           <Conferido marcado={Boolean(r.conferidos[chave])} quem={r.conferidos[chave]} onMarcar={(v) => conferir(chave, v)} />
                         </div>
-                        <NotaSituacao s={situacoes.get(c)} />
+                        <p className="mt-2 max-w-[75ch] text-[13px] italic text-tinta-3">{PERGUNTAS[c]}</p>
+                        <NotaSituacao
+                          s={situacoes.get(c)}
+                          fonte={c === 'tema' && r.baseTemasEm ? `base de temas do STJ, versão de ${dataBr(r.baseTemasEm)}` : c === 'jurisprudencia' && r.baseJurisEm ? `base de acórdãos do STJ, versão de ${dataBr(r.baseJurisEm)}` : undefined}
+                        />
                         {semResposta.has(chave) && (
-                          <p className="mt-2 text-[13px] font-medium text-atencao">A IA não deu resposta válida neste ponto. Escolha um valor: marcar como conferido não basta.</p>
+                          <p className="mt-2 text-[13px] font-medium text-atencao">
+                            {valor === NAO_VERIFICADO ? 'A IA não conseguiu verificar este ponto.' : 'A IA não deu resposta válida neste ponto.'} Escolha um valor: marcar como conferido não basta.
+                          </p>
                         )}
                         {(origem[`${c}Justificativa`] ?? '').trim() && (
                           <p className="mt-2 max-w-[75ch] text-[14px] leading-snug text-tinta-2">{origem[`${c}Justificativa`]}</p>
                         )}
                         {c === 'omissao' ? (
                           valor && req && <Comparacao q={q} req={req} semTrecho={semTrecho} />
+                        ) : c === 'fundamentos' && lerFundamentos(req?.fundamentosTabela).length > 0 ? (
+                          <TabelaFundamentos numero={q.numero} tabela={req!.fundamentosTabela} semTrecho={semTrecho} />
                         ) : (
                           <Trecho texto={origem[`${c}Trecho`]} chave={chave} naoAchado={semTrecho.has(chave)} rotulo={c === 'fatos' && origem.fatosRecursoTrecho?.trim() ? 'Do acórdão' : undefined} />
                         )}

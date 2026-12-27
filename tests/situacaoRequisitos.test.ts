@@ -24,17 +24,19 @@ import { soLetras, trechoAchado } from '../shared/trechos';
 const vazio = (c: readonly string[]) => Object.fromEntries(c.map((k) => [k, '']));
 const questao = (numero = '1', x: Partial<Questao> = {}) =>
   ({ ...vazio(CAMPOS_TRIAGEM), numero, titulo: `Questão ${numero}`, argumento: 'a multa é indevida', argumentoTrecho: 'trecho do recurso', dispositivos: 'art. 413 do Código Civil', tema: 'nao', temaJustificativa: 'nenhum tema da base trata da matéria', ...x }) as Questao;
+const tabela = (...l: string[][]) => l.map((x) => x.join(' | ')).join('\n');
 /** Todos os requisitos demonstrados. */
 const demonstrado = (numero = '1', x: Partial<Requisitos> = {}) =>
   ({
     ...vazio(CAMPOS_REQUISITOS),
     numero,
     norma: 'federal',
+    fundamentacaoComando: 'o art. 413 manda reduzir a multa excessiva',
     fundamentacao: 'sim', fundamentacaoJustificativa: 'j', fundamentacaoTrecho: 't',
     prequestionamento: 'sim', prequestionamentoJustificativa: 'j', prequestionamentoTrecho: 't',
-    fundamentos: 'sim', fundamentosJustificativa: 'j', fundamentosTrecho: 't',
+    fundamentos: 'sim', fundamentosJustificativa: 'j', fundamentosTrecho: 't', fundamentosTabela: tabela(['a multa é válida', 'legal', 'sim', 'trecho a', 'ataque a']),
     fatos: 'nao', fatosJustificativa: 'j', fatosTrecho: 't',
-    jurisprudencia: 'nao', jurisprudenciaJustificativa: 'j',
+    jurisprudencia: 'nao', jurisprudenciaJustificativa: 'j', precedentes: 'REsp 1.234.567/SP',
     divergencia: 'nao',
     motivoAdmissao: 'o acórdão negou a redução da multa sem examinar o critério legal',
     ...x,
@@ -61,7 +63,7 @@ describe('admitir é conclusão demonstrada', () => {
   });
   it.each<[string, Partial<Requisitos>, Partial<ResultadoAssistente>, Partial<Questao>, RegExp]>([
     ['sem justificativa', { fatosJustificativa: '' }, {}, {}, /Fatos.*falta a justificativa/],
-    ['sem trecho', { fundamentosTrecho: '' }, {}, {}, /Fundamentos.*falta o trecho/],
+    ['sem trecho', { fatosTrecho: '' }, {}, {}, /Fatos.*falta o trecho/],
     ['trecho que não está na peça', {}, { trechosNaoAchados: ['q1.fatos'] }, {}, /não foi localizado/],
     ['trechos não conferidos (peça escaneada)', {}, { trechosNaoAchados: undefined }, {}, /não foi conferido no texto/],
     ['pesquisa de jurisprudência sem resultado', {}, { acordaosStj: {}, baseJurisEm: '2026-12-01' }, {}, /não localizou acórdãos/],
@@ -104,7 +106,7 @@ describe('óbice só com trecho ou fonte (controle inverso)', () => {
     ['Súmula 7 contestada pelo verificador', { fatos: 'provas' }, verificador('fatos', 'diverge')],
     ['Súmula 283 sem dizer o fundamento', { fundamentos: 'naoAtacou' }, {}],
     ['Súmula 126 sem conferir se houve RE', { fundamentos: 'constitucional' }, {}],
-    ['Súmula 83 sem precedente', { jurisprudencia: 'sim' }, {}],
+    ['Súmula 83 sem precedente', { jurisprudencia: 'sim', precedentes: '' }, {}],
     ['Súmula 83 com precedente fora das fontes', { jurisprudencia: 'sim', precedentes: 'REsp 9.999.999/RJ' }, {}],
     ['embargos em contradição com os dados', { prequestionamento: 'edSem1022', naoPrequestionados: 'art. 413 do CC' }, {}],
   ])('%s: não inadmite', (_n, req, x) => expect(des(um(req, x))).toBe('VERIFICAR'));
@@ -125,6 +127,29 @@ describe('óbice só com trecho ou fonte (controle inverso)', () => {
     expect(des(um({}, base({ aviso: 'O tema foi cancelado.' }), q))).toBe('VERIFICAR');
     expect(des(um({}, {}, q))).toBe('VERIFICAR');
     expect(estado(um({}, {}, q), 'tema').faltas.join()).toContain('fonte oficial');
+  });
+});
+
+describe('tabela de fundamentos', () => {
+  const t = (...l: string[][]) => um({ fundamentosTabela: tabela(...l) });
+  const doc = (tipo: string) => ({ documentos: [{ tipo }], origens: { 'q1.ataque1': { doc: 0 } } }) as unknown as Partial<ResultadoAssistente>;
+  it.each<[string, ResultadoAssistente, RegExp]>([
+    ['sem a tabela', um({ fundamentosTabela: '' }), /falta a lista dos fundamentos/],
+    ['só fundamento insuficiente', t(['x', 'legal', 'não', 'a', 'b']), /falta a lista dos fundamentos/],
+    ['sem trecho do acórdão', t(['x', 'legal', 'sim', '', 'b']), /fundamento 1: falta o trecho do acórdão/],
+    ['ataque não localizado', um({}, { trechosNaoAchados: ['q1.ataque1'] }), /trecho do recurso não foi localizado/],
+    ['ataque copiado do acórdão', um({}, doc('acordao')), /não está no recurso/],
+  ])('%s: não verificado', (_n, r, falta) => {
+    expect(estado(r, 'fundamentos')).toMatchObject({ estado: 'nao_verificado' });
+    expect(estado(r, 'fundamentos').faltas.join()).toMatch(falta);
+  });
+  it('ataque achado no próprio recurso: óbice afastado; sem ataque: Súmula 283 configurada', () => {
+    expect(estado(um({}, doc('recurso_especial')), 'fundamentos').estado).toBe('afastado');
+    expect(des(um({ fundamentos: 'naoAtacou', fundamentoNaoAtacado: 'preclusão', fundamentosTabela: tabela(['preclusão', 'legal', 'sim', 'a', '']) }))).toBe('INADMITIR');
+  });
+  it('precedente que afasta a Súmula 83 também precisa constar das fontes', () => {
+    expect(des(um({ precedentes: '' }))).toBe('VERIFICAR');
+    expect(des(um({ precedentes: 'REsp 9.999.999/RJ' }))).toBe('VERIFICAR');
   });
 });
 

@@ -4,7 +4,7 @@
  * O texto extraído de PDF tem quebras, hífens e espaços fora do lugar. Por isso a comparação ignora tudo o que não é letra
  * ou número e mede quanto do trecho aparece nas peças, em pedaços curtos, em vez de exigir a cópia exata.
  */
-import type { PecaCitada, ResultadoAssistente } from './assistente';
+import { lerFundamentos, type PecaCitada, type ResultadoAssistente } from './assistente';
 
 const TAMANHO = 14;
 const PASSO = 5;
@@ -45,7 +45,10 @@ export function trechosDoExame(r: Pick<ResultadoAssistente, 'ia' | 'verificacao'
     for (const [k, v] of Object.entries(x)) if (k.endsWith('Trecho')) out.push([`q${numero}.${k.slice(0, -'Trecho'.length)}`, v]);
   };
   for (const q of r.ia.questoes) campos(q.numero, q);
-  for (const x of r.ia.requisitos ?? []) campos(x.numero, x);
+  for (const x of r.ia.requisitos ?? []) {
+    campos(x.numero, x);
+    lerFundamentos(x.fundamentosTabela ?? '').forEach((f, i) => out.push([`q${x.numero}.fundamento${i + 1}`, f.acordaoTrecho], [`q${x.numero}.ataque${i + 1}`, f.recursoTrecho]));
+  }
   for (const i of r.verificacao?.itens ?? []) out.push([`v${i.numero}.${i.conclusao}`, i.trecho]);
   return out.filter(([, v]) => v?.trim());
 }
@@ -111,7 +114,7 @@ function localizar({ texto, limpo, posicao }: TextoIndexado, busca: string): Arr
 // --- Peça e página de cada trecho ---------------------------------------------------------------------------
 
 /** Peças em que cada trecho deve estar, na ordem de procura; as demais vêm depois. */
-const DO_RECURSO = /\.(?:argumento|omissaoRecurso|fundamentacao|fatosRecurso|divergencia|topicoRelevancia)$/;
+const DO_RECURSO = /\.(?:argumento|omissaoRecurso|fundamentacao|fatosRecurso|divergencia|topicoRelevancia|ataque\d+)$/;
 export const pecaDoTrecho = (chave: string): PecaCitada => (DO_RECURSO.test(chave) ? 'recurso_especial' : 'acordao');
 
 /**

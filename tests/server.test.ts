@@ -223,7 +223,7 @@ describe('API HTTP', () => {
       if (/\/models\?/.test(String(url))) return new Response(JSON.stringify({ models: [] }), { status: 200 });
       const corpo = String(init?.body ?? '');
       sistemas.push(corpo);
-      const tipo = /Campos do formato: numero, norma/.test(corpo) ? 'requisitos' : /Campos do formato: numero, conclusao/.test(corpo) ? 'verificacao' : 'triagem';
+      const tipo = /fundamentosTabela: LISTA/.test(corpo) ? 'requisitos' : /Campos do formato: numero, conclusao/.test(corpo) ? 'verificacao' : 'triagem';
       urls.push(`${tipo} ${String(url)}`);
       const itens =
         tipo === 'requisitos'
@@ -258,12 +258,14 @@ describe('API HTTP', () => {
     expect(req.type).toBe('result');
     expect(req.requisitos[0]).toMatchObject({ numero: '1', fatos: 'provas' });
     // cache: todos os pedidos começam igual (instruções comuns + peças); só o fim (a tarefa) muda
+    // (a jurisprudência, ou o aviso de que não foi consultada, vem depois das peças)
     const inicioComum = (corpo: string) => {
       const b = JSON.parse(corpo);
-      return JSON.stringify([b.systemInstruction, b.contents[0].parts.slice(0, -1)]);
+      return JSON.stringify([b.systemInstruction, b.contents[0].parts.slice(0, -1).filter((x: { text?: string }) => !x.text?.startsWith('\nJURISPRUDÊNCIA DO STJ'))]);
     };
     const corpoDe = (t: string) => sistemas[urls.findIndex((u) => u.startsWith(t))]!;
     expect(inicioComum(corpoDe('triagem'))).toBe(inicioComum(corpoDe('requisitos')));
+    expect(JSON.parse(corpoDe('requisitos')).contents[0].parts.at(-2).text).toMatch(/^\nJURISPRUDÊNCIA DO STJ/);
     expect(JSON.parse(corpoDe('requisitos')).contents[0].parts.at(-1).text).toMatch(/^\n<TAREFA_[0-9A-F]{12}>/);
     // verificação do pedido 3: só itens de questões e conclusões conhecidas, valores normalizados
     const ver = (await linhas(await pj('/api/assistente/verificacao', { provider: 'gemini', instrucoes: 'Cuidado com o valor.', files, questoes: ini.questoes, requisitos: req.requisitos }))).at(-1);

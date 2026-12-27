@@ -17,6 +17,7 @@ import crypto from 'node:crypto';
 import { z } from 'zod';
 import {
   classificarNorma,
+  concluirFundamentos,
   completarPrompts,
   CONCLUSOES_REQUISITOS,
   conferirTemasNaBase,
@@ -161,12 +162,16 @@ export function textoTemasTriagem(c: TemaEncontrado[], atualizadaEm: string): st
   return [...regras, ...linhas].join('\n');
 }
 
+const AVISO_SEM_BASE =
+  '\nJURISPRUDÊNCIA DO STJ: a base de acórdãos não pôde ser consultada neste pedido. Isso não quer dizer que o STJ não tenha orientação. No campo "jurisprudencia", só responda "sim" ou "nao" com precedente do STJ citado no próprio acórdão recorrido; sem ele, responda "naoVerificado".';
+
 /** Acórdãos do STJ por questão (base de jurisprudência); sem a base ou se demorar, segue sem eles. */
 export async function jurisprudenciaDasQuestoes(
   questoes: Array<Pick<Questao, 'numero' | 'titulo' | 'argumento' | 'dispositivos' | 'temaSintese'>>,
   esperaMs = 10_000,
 ): Promise<{ partes: ParteEntrada[]; acordaosStj: Record<string, AcordaoEncontrado[]>; em?: string }> {
-  const vazio = { partes: [], acordaosStj: {} };
+  // a IA precisa saber que a pesquisa não ocorreu: sem isso, o silêncio parece falta de orientação
+  const vazio = { partes: [{ kind: 'text' as const, text: AVISO_SEM_BASE }], acordaosStj: {} };
   try {
     const busca = buscarJurisprudencia(
       questoes.map((q) => ({ numero: q.numero, dispositivos: q.dispositivos ?? '', texto: [q.titulo, q.argumento, q.temaSintese].filter(Boolean).join(' ') })),
@@ -175,7 +180,7 @@ export async function jurisprudenciaDasQuestoes(
     if (!r) return vazio;
     // no registro do exame, a ementa fica resumida (a íntegra está na Pesquisa e no inteiro teor)
     const acordaosStj = Object.fromEntries(Object.entries(r.porQuestao).map(([n, l]) => [n, l.map((a) => ({ ...a, ementa: a.ementa.slice(0, 1500) }))]));
-    return { partes: [{ kind: 'text', text: textoJurisprudencia(r.porQuestao, r.em) }], acordaosStj, em: r.em };
+    return { partes: [{ kind: 'text', text: textoJurisprudencia(r.porQuestao, r.em, questoes.map((q) => q.numero)) }], acordaosStj, em: r.em };
   } catch (e) {
     console.log(JSON.stringify({ severity: 'WARNING', evento: 'juris_stj_busca_falhou', erro: (e as Error).message?.slice(0, 200) }));
     return vazio;
@@ -183,23 +188,23 @@ export async function jurisprudenciaDasQuestoes(
 }
 
 /** Bloco dos acórdãos para o pedido 3 e a verificação (campos jurisprudencia e precedentes). */
-export function textoJurisprudencia(porQuestao: Record<string, AcordaoEncontrado[]>, em: string): string {
+export function textoJurisprudencia(porQuestao: Record<string, AcordaoEncontrado[]>, em: string, numeros: string[] = Object.keys(porQuestao)): string {
   const regras = [
     `\nJURISPRUDÊNCIA DO STJ (espelhos de acórdãos dos dados abertos do STJ, base de ${em.slice(0, 10)}). Não há pesquisa na web neste pedido.`,
     'Para cada questão, acórdãos recentes do STJ que aplicam os mesmos dispositivos legais indicados no recurso, escolhidos pelo sistema por coincidência de dispositivos e semelhança de texto: podem tratar de outra tese.',
-    'Use-os no campo "jurisprudencia" (Súmula 83/STJ): responda "sim" só se o acórdão recorrido decidiu a mesma questão jurídica no mesmo sentido de um desses acórdãos (ou de precedentes do STJ citados no próprio acórdão recorrido). Em "precedentes", cite só os que fundamentam a conclusão, com classe, número, órgão, relator e data, copiados daqui ou do acórdão recorrido; não invente precedentes.',
+    'Use-os no campo "jurisprudencia" (Súmula 83/STJ), comparando o RESULTADO do acórdão recorrido com o desses acórdãos, ou com o de precedentes do STJ citados no próprio acórdão recorrido, sobre a mesma questão jurídica. Se nenhum decidir a mesma questão, responda "naoVerificado". Em "precedentes", cite só os que fundamentam a conclusão, com classe, número, órgão, relator e data, copiados daqui ou do acórdão recorrido; não invente precedentes.',
     'Acórdão com "Atenção" não conheceu do recurso ou aplicou óbice de conhecimento: só vale para a Súmula 83/STJ se a ementa mostrar que a tese foi decidida mesmo assim.',
   ];
-  const blocos = Object.entries(porQuestao).map(([n, lista]) =>
+  const blocos = numeros.map((n) => [n, porQuestao[n] ?? []] as const).map(([n, lista]) =>
     [
-      `Questão ${n}:`,
+      lista.length ? `Questão ${n}:` : `Questão ${n}: a pesquisa não localizou acórdãos. Isso não quer dizer que o STJ não tenha orientação.`,
       ...lista.map(
         (a) =>
           `- ${a.processo}, ${a.orgao}, Rel. ${a.relator}, julgado em ${dataBr(a.data)}${a.dispositivos.length ? ` (aplica ${a.dispositivos.map(rotuloChave).join('; ')})` : ''}.${a.ressalva ? ` Atenção: ${a.ressalva}.` : ''} Ementa: ${a.ementa.slice(0, 700)}`,
       ),
     ].join('\n'),
   );
-  if (!blocos.length) return [...regras, '(Nenhum acórdão da base aplica os dispositivos indicados nas questões.)'].join('\n');
+  if (!Object.keys(porQuestao).length) return [...regras, '(Nenhum acórdão da base aplica os dispositivos indicados nas questões. Isso não quer dizer que o STJ não tenha orientação sobre elas.)'].join('\n');
   return [...regras, ...blocos].join('\n');
 }
 
@@ -349,7 +354,7 @@ export function porQuestao(itens: Requisitos[], questoes: Array<Pick<Questao, 'n
     const r = { ...achado, numero: q.numero };
     for (const c of CONCLUSOES_REQUISITOS) r[c] = normalizarValor(c, r[c]);
     if (!r.norma) r.norma = classificarNorma(q.dispositivos ?? '');
-    return r;
+    return concluirFundamentos(r);
   });
   if (faltam.length && log.length) log[log.length - 1]!.detalhe = `A IA não respondeu sobre ${faltam.length > 1 ? 'as questões' : 'a questão'} ${faltam.join(', ')}.`;
   return out;
