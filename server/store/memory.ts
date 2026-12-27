@@ -4,7 +4,7 @@ import path from 'node:path';
 import { chaveUnica, type AcessoRegistrado, type Caso, type EntradaHistorico, type RegistroDados } from '../../shared/registro';
 import type { Decisao } from '../../shared/decisoes';
 import { chaveBase } from '../../shared/precedentes';
-import { MAX_HISTORICO, resumoDe, type EntradaBaseNuvem, type Store, type Usuario } from './types';
+import { MAX_HISTORICO, resumoDe, type EntradaBaseNuvem, type PecasGuardadas, type Store, type Usuario } from './types';
 
 interface Dump {
   usuarios: Usuario[];
@@ -14,6 +14,7 @@ interface Dump {
   decisoes?: Decisao[];
   sistema?: Record<string, unknown>;
   acessos?: Record<string, AcessoRegistrado[]>;
+  pecas?: Record<string, { dados: string; em: string; expiraEm: string }>;
 }
 
 const clone = <T>(v: T): T => structuredClone(v);
@@ -31,6 +32,7 @@ export function criarStoreMemoria(arquivo?: string): Store {
   const arquivos = new Map<string, { dados: Buffer; em: string }>();
   const sistema = new Map<string, unknown>();
   const acessos = new Map<string, AcessoRegistrado[]>();
+  const pecas = new Map<string, PecasGuardadas>();
   // com persistência em arquivo, os arquivos do sistema ficam numa pasta ao lado do JSON
   const pastaArquivos = arquivo ? path.join(path.dirname(arquivo), 'arquivos') : null;
   const nomeSeguro = (nome: string) => nome.replace(/[^a-z0-9_.-]/gi, '_');
@@ -44,12 +46,13 @@ export function criarStoreMemoria(arquivo?: string): Store {
     (d.decisoes ?? []).forEach((x) => decisoes.set(x.id, x));
     Object.entries(d.sistema ?? {}).forEach(([k, v]) => sistema.set(k, v));
     Object.entries(d.acessos ?? {}).forEach(([k, v]) => acessos.set(k, v));
+    Object.entries(d.pecas ?? {}).forEach(([k, v]) => pecas.set(k, { ...v, dados: Buffer.from(v.dados, 'base64') }));
   }
 
   let fila: Promise<void> = Promise.resolve();
   const persistir = () => {
     if (!arquivo) return;
-    const dump: Dump = { usuarios: [...usuarios.values()], casos: [...casos.values()], historicos: Object.fromEntries(historicos), base: [...base.values()], decisoes: [...decisoes.values()], sistema: Object.fromEntries(sistema), acessos: Object.fromEntries(acessos) };
+    const dump: Dump = { usuarios: [...usuarios.values()], casos: [...casos.values()], historicos: Object.fromEntries(historicos), base: [...base.values()], decisoes: [...decisoes.values()], sistema: Object.fromEntries(sistema), acessos: Object.fromEntries(acessos), pecas: Object.fromEntries([...pecas].map(([k, v]) => [k, { ...v, dados: v.dados.toString('base64') }])) };
     const json = JSON.stringify(dump);
     fila = fila.then(async () => {
       await fs.promises.mkdir(path.dirname(arquivo), { recursive: true });
@@ -173,6 +176,29 @@ export function criarStoreMemoria(arquivo?: string): Store {
         await fs.promises.writeFile(path.join(pastaArquivos, nomeSeguro(nome)), dados, { mode: 0o600 });
         await fs.promises.writeFile(path.join(pastaArquivos, `${nomeSeguro(nome)}.em`), em, { mode: 0o600 });
       },
+    },
+    pecas: {
+      async ler(id, agora = new Date()) {
+        const p = pecas.get(id);
+        return p && p.expiraEm > agora.toISOString() ? { ...p, dados: Buffer.from(p.dados) } : null;
+      },
+      async gravar(id, p) {
+        pecas.set(id, { ...p, dados: Buffer.from(p.dados) });
+        persistir();
+      },
+      async excluir(id) {
+        if (pecas.delete(id)) persistir();
+      },
+      async limpar(agora = new Date()) {
+        const vencidas = [...pecas].filter(([, p]) => p.expiraEm <= agora.toISOString());
+        vencidas.forEach(([id]) => pecas.delete(id));
+        if (vencidas.length) persistir();
+        return vencidas.length;
+      },
+    },
+    async espaco() {
+      const somar = (l: Array<{ dados: Buffer }>) => ({ itens: l.length, bytes: l.reduce((t, x) => t + x.dados.length, 0) });
+      return { pecas: somar([...pecas.values()]), bases: somar([...arquivos.values()]) };
     },
     sistema: {
       async ler(nome) {

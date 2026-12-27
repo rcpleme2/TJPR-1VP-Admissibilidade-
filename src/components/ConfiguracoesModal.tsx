@@ -3,6 +3,7 @@ import { Download } from 'lucide-react';
 import { Abas, Botao, botao, campoArea, Modal } from './ui';
 import { URL_EXTENSAO, VERSAO_EXTENSAO } from '../lib/extensao';
 import { ChaveGeralAdmin } from './ChaveGeralAdmin';
+import { UsoAdmin } from './UsoAdmin';
 import { BasesStjAdmin } from './BasesStjAdmin';
 
 interface Props {
@@ -18,7 +19,7 @@ interface Props {
 }
 
 export const ConfiguracoesModal: React.FC<Props> = ({ onClose, onEsquecerChaves, motor, instrucoes, instrucoesPadrao, onInstrucoes, admin, onPoliticaAlterada }) => {
-  const [aba, setAba] = useState<'motor' | 'instrucoes' | 'extensao' | 'admin' | 'bases'>('motor');
+  const [aba, setAba] = useState<'motor' | 'instrucoes' | 'extensao' | 'admin' | 'uso' | 'bases'>('motor');
   const personalizado = Boolean(instrucoes.trim()) && instrucoes.trim() !== (instrucoesPadrao ?? '').trim();
   const texto = instrucoes || instrucoesPadrao || '';
 
@@ -39,13 +40,13 @@ export const ConfiguracoesModal: React.FC<Props> = ({ onClose, onEsquecerChaves,
             { id: 'motor', rotulo: 'Motor de IA' },
             { id: 'instrucoes', rotulo: personalizado ? 'Instruções (editadas)' : 'Instruções' },
             { id: 'extensao', rotulo: 'Extensão' },
-            ...(admin ? [{ id: 'admin' as const, rotulo: 'Chave geral' }, { id: 'bases' as const, rotulo: 'Bases do STJ' }] : []),
+            ...(admin ? [{ id: 'admin' as const, rotulo: 'Chave geral' }, { id: 'uso' as const, rotulo: 'Custos e espaço' }, { id: 'bases' as const, rotulo: 'Bases do STJ' }] : []),
           ]}
         />
       }
       rodape={
         <>
-          {aba === 'extensao' || aba === 'admin' || aba === 'bases' ? null : aba === 'motor' ? (
+          {aba === 'extensao' || aba === 'admin' || aba === 'uso' || aba === 'bases' ? null : aba === 'motor' ? (
             <Botao variante="discreto" onClick={onEsquecerChaves} className="mr-auto">
               Esquecer as chaves salvas
             </Botao>
@@ -62,6 +63,8 @@ export const ConfiguracoesModal: React.FC<Props> = ({ onClose, onEsquecerChaves,
     >
       {aba === 'admin' ? (
         <ChaveGeralAdmin onAlterado={() => onPoliticaAlterada?.()} />
+      ) : aba === 'uso' ? (
+        <UsoAdmin />
       ) : aba === 'bases' ? (
         <BasesStjAdmin />
       ) : aba === 'extensao' ? (

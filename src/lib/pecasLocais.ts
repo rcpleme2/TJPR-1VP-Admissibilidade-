@@ -1,6 +1,7 @@
 /**
- * Peças dos exames guardadas neste navegador (IndexedDB), para conferir o texto depois. Nunca vão ao servidor: em outro
- * computador ou navegador, elas não existem. Cada pessoa só vê as que ela mesma usou.
+ * Peças dos exames guardadas neste navegador (IndexedDB), para conferir o texto depois. Em outro computador ou
+ * navegador, elas não existem: lá só há o texto sem os nomes, que o servidor guarda por alguns dias (server/pecas).
+ * Cada pessoa só vê as que ela mesma usou.
  */
 import type { UploadedFileItem } from '../types/admissibility';
 

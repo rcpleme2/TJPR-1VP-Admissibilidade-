@@ -22,6 +22,8 @@ import type { Store } from './store';
 
 const DOC_CONFIG = 'chave-geral';
 const docUso = (mes: string) => `uso-chave-geral-${mes}`;
+/** Gasto com as chaves dos próprios usuários: só informa o administrador, sem limites. */
+const docUsoProprio = (mes: string) => `uso-chave-propria-${mes}`;
 export const mesAtual = (d = new Date()) => d.toISOString().slice(0, 7);
 /** Reserva por pedido (US$): o que se presume que um pedido pode custar, até a medição real. */
 export const RESERVA_USD = Number(process.env.CHAVE_GERAL_RESERVA_USD) || 0.5;
@@ -254,6 +256,38 @@ export function criarChaveGeral(store: Store) {
     });
   }
 
+  /** Soma ao mês o gasto feito com a chave do próprio usuário. */
+  async function somarProprio(usuario: string, usd: number, mes = mesAtual()): Promise<void> {
+    if (!Number.isFinite(usd) || usd <= 0) return;
+    await store.sistema.alterar(docUsoProprio(mes), (atual) => {
+      const u = lerUso(atual);
+      if (!u) return { resultado: undefined };
+      const p = u.porUsuario[usuario] ?? { usd: 0, pedidos: 0 };
+      u.total = arred(u.total + usd);
+      u.porUsuario[usuario] = { usd: arred(p.usd + usd), pedidos: p.pedidos + 1 };
+      return { valor: u, resultado: undefined };
+    });
+  }
+
+  /** Gasto do mês de todos os usuários (o administrador incluído), com a chave geral e com a própria. */
+  async function gastoDeTodos(usuarios: Array<{ id: string; nome: string }>, mes: string) {
+    const [geral, propria] = (await Promise.all([docUso(mes), docUsoProprio(mes)].map((d) => store.sistema.ler(d)))).map(lerUso);
+    const nomes = new Map(usuarios.map((u) => [u.id, u.nome]));
+    const ids = new Set([...nomes.keys(), ...Object.keys(geral?.porUsuario ?? {}), ...Object.keys(propria?.porUsuario ?? {})]);
+    const linhas = [...ids].map((id) => {
+      const g = geral?.porUsuario[id];
+      const p = propria?.porUsuario[id];
+      return { id, nome: nomes.get(id) ?? '(usuário removido)', geralUsd: g?.usd ?? 0, propriaUsd: p?.usd ?? 0, pedidos: (g?.pedidos ?? 0) + (p?.pedidos ?? 0) };
+    });
+    return {
+      mes,
+      ilegivel: !geral || !propria,
+      geralUsd: arred(geral?.total ?? 0),
+      propriaUsd: arred(propria?.total ?? 0),
+      usuarios: linhas.sort((a, b) => b.geralUsd + b.propriaUsd - (a.geralUsd + a.propriaUsd) || a.nome.localeCompare(b.nome, 'pt-BR')),
+    };
+  }
+
   /** Troca a reserva pelo custo medido. */
   async function liquidar(r: Reserva, usd: number): Promise<void> {
     await store.sistema.alterar(docUso(r.mes), (atual) => {
@@ -350,7 +384,7 @@ export function criarChaveGeral(store: Store) {
     cache = null;
   }
 
-  return { config, chave, provedores, niveisPermitidos, reservar, liquidar, ajustar, situacao, paraAdmin, alterar };
+  return { config, chave, provedores, niveisPermitidos, reservar, liquidar, ajustar, somarProprio, gastoDeTodos, situacao, paraAdmin, alterar };
 }
 
 export type ChaveGeral = ReturnType<typeof criarChaveGeral>;

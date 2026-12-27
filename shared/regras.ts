@@ -21,3 +21,6 @@ export const FAIXAS_SUMULAS = {
   /** Súmulas vinculantes: margem sobre as já editadas. */
   SV: { max: 75, exata: false },
 } as const;
+
+/** Dias em que o texto anonimizado das peças fica no servidor, contados do processamento. */
+export const DIAS_PECAS_SERVIDOR = 20;

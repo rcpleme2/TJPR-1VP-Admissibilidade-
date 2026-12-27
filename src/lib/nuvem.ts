@@ -46,6 +46,13 @@ export interface ChaveGeralAdmin {
   uso: { mes: string; totalUsd: number; reservadoUsd: number; porUsuario: Array<{ id: string; nome: string; usd: number; pedidos: number }> };
 }
 
+export interface UsoAdmin {
+  gasto: { mes: string; ilegivel: boolean; geralUsd: number; propriaUsd: number; usuarios: Array<{ id: string; nome: string; geralUsd: number; propriaUsd: number; pedidos: number }> };
+  espaco: { pecas: { itens: number; bytes: number }; bases: { itens: number; bytes: number }; local: string; guardaPecas: boolean; dias: number };
+}
+/** Texto anonimizado de uma peça, na ordem dos documentos do registro. */
+export type PecaNoServidor = { texto: string; paginas?: number };
+
 export type AlteracaoChaveGeral = Partial<{
   habilitada: boolean;
   limiteGeralUsd: number | null;
@@ -101,6 +108,7 @@ export interface ResultadoSumulas {
 }
 
 export const nuvem = {
+  uso: (mes: string) => req<UsoAdmin>('GET', `/api/admin/uso?mes=${mes}`),
   temasStj: (p: { q?: string; numero?: string; pendentes?: boolean }) =>
     req<{ atualizadaEm: string; temas: TemaEncontrado[] }>(
       'GET',
@@ -133,6 +141,8 @@ export const nuvem = {
     atualizar: async (id: string, baseVersao: number, dados: RegistroDados, status?: StatusCaso, incluirNoBanco?: boolean) =>
       req<{ caso: Caso }>('PUT', `/api/casos/${id}`, { baseVersao, dados: await paraServidor(dados, id), status, ...(incluirNoBanco ? { incluirNoBanco } : {}) }).then((r) => casoDaNuvem(r.caso)),
     excluir: (id: string) => req<{ ok: true }>('DELETE', `/api/casos/${id}`),
+    pecas: (id: string) => req<{ pecas: PecaNoServidor[] | null; expiraEm?: string }>('GET', `/api/casos/${id}/pecas`),
+    guardarPecas: (id: string, pecas: PecaNoServidor[]) => req<{ expiraEm: string }>('PUT', `/api/casos/${id}/pecas`, { pecas }),
     historico: (id: string) => req<{ historico: EntradaHistorico[] }>('GET', `/api/casos/${id}/historico`).then((r) => historicoDaNuvem(id, r.historico)),
     versao: (id: string, v: number) => req<{ dados: RegistroDados }>('GET', `/api/casos/${id}/historico/${v}`).then((r) => daNuvem(r.dados)),
   },

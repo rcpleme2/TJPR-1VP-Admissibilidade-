@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, CheckCircle2, ChevronRight, Copy, FileDown, Loader2, Plus, RotateCcw, ShieldAlert, ShieldCheck } from 'lucide-react';
 import {
+  CAMPOS_BASICOS,
+  type CampoBasico,
   chavesConferencia,
   CONCLUSOES,
   CONCLUSOES_REQUISITOS,
@@ -37,6 +39,9 @@ import { nuvem } from '../lib/nuvem';
 import { linkInteiroTeor, rotuloChave as rotuloDispositivo } from '../../shared/jurisprudenciaStj';
 import { dataBr, paraIso } from '../../shared/datas';
 import { pecaDoTrecho } from '../../shared/trechos';
+import { formatarUsd } from '../../shared/custos';
+import { CampoData } from './CampoData';
+import { SugestaoResultado } from './SugestaoResultado';
 import { AprovarAnalise } from './AprovarAnalise';
 import { AbrirTrecho, BotaoPecas, PecasPainel, type PecasDoExame } from './PecasPainel';
 import { Botao, campo, campoArea, campoSelect, dataHora, Folha, Marca, Nota, TituloSecao, type Tom } from './ui';
@@ -485,33 +490,14 @@ const Corrigido: React.FC<{
   ia: string;
   atual: string;
   rotulos?: Record<string, string>;
-}> = ({ ia, atual, rotulos }) =>
+  /** O valor inicial foi preenchido antes do envio, não pela IA. */
+  semIa?: boolean;
+}> = ({ ia, atual, rotulos, semIa }) =>
   ia.trim() !== atual.trim() ? (
-    <span className="text-[12px] text-ardosia" title={`A IA indicou: ${rotulos?.[ia] ?? (ia || 'vazio')}`}>
-      corrigido (a IA indicou: {rotulos?.[ia.trim()] ?? (ia.trim() || 'vazio')})
+    <span className="text-[12px] text-ardosia" title={`${semIa ? 'Antes do envio' : 'A IA indicou'}: ${rotulos?.[ia] ?? (ia || 'vazio')}`}>
+      corrigido ({semIa ? 'antes do envio' : 'a IA indicou'}: {rotulos?.[ia.trim()] ?? (ia.trim() || 'vazio')})
     </span>
   ) : null;
-
-/** Data mostrada e digitada em DD/MM/AAAA; no registro continua em AAAA-MM-DD. */
-function CampoData({ id, valor, onChange }: { id: string; valor: string; onChange: (v: string) => void }) {
-  const [texto, setTexto] = useState(dataBr(valor));
-  useEffect(() => setTexto(dataBr(valor)), [valor]);
-  return (
-    <input
-      id={id}
-      value={texto}
-      placeholder="DD/MM/AAAA"
-      inputMode="numeric"
-      onChange={(e) => setTexto(e.target.value)}
-      onBlur={() => {
-        const v = paraIso(texto);
-        if (v !== valor) onChange(v);
-        else setTexto(dataBr(valor));
-      }}
-      className={`${campo} num`}
-    />
-  );
-}
 
 function Selecao({ valor, opcoes, onChange, id }: { valor: string; opcoes: Record<string, string>; onChange: (v: string) => void; id: string }) {
   const conhecido = valor in opcoes;
@@ -677,6 +663,8 @@ export const AssistenteView: React.FC<Props> = ({
         </Botao>
       </div>
 
+      <SugestaoResultado r={r} />
+
       {alertaInjecao && (
         <div role="alert" className="border-l-2 border-obice bg-obice-fundo px-4 py-3 text-sm text-tinta">
           <p className="flex items-center gap-2 font-semibold text-obice">
@@ -705,10 +693,8 @@ export const AssistenteView: React.FC<Props> = ({
 
       {passo === 'prejudicial' && r.prejudicial && (
         <Folha className="p-6 sm:p-8" aria-labelledby="prej-titulo">
-          <p className="text-[13px] font-medium text-tinta-3">Questão prejudicial: {r.prejudicial.titulo.toLowerCase()}</p>
-          <h2 id="prej-titulo" className="mt-1 text-[24px] font-semibold leading-tight tracking-[-0.01em] text-toga">
-            Sugestão: {ROTULO_DESTINO[r.prejudicial.destino].toLowerCase()}{' '}
-            <span className="text-[16px] font-normal text-tinta-3">({r.prejudicial.fundamento})</span>
+          <h2 id="prej-titulo" className="text-[17px] font-semibold text-tinta">
+            Questão prejudicial: {r.prejudicial.titulo.toLowerCase()}
           </h2>
           <p className="mt-3 max-w-[70ch] text-[15px] leading-relaxed text-tinta">{r.prejudicial.justificativa || 'A IA não deu justificativa.'}</p>
           <Trecho texto={r.prejudicial.trecho} naoAchado={semTrecho.has(r.prejudicial.questoes.length ? `q${r.prejudicial.questoes[0]}.tema` : 'dados.decisao')} />
@@ -889,7 +875,10 @@ export const AssistenteView: React.FC<Props> = ({
                   ) : (
                     <input id={`d-${c.k}`} value={r.dados[c.k]} onChange={(e) => mudarDados(c.k, e.target.value)} className={campo} />
                   )}
-                  <Corrigido ia={DATAS.has(c.k) ? dataBr(r.ia.dados[c.k]) : r.ia.dados[c.k]} atual={DATAS.has(c.k) ? dataBr(r.dados[c.k]) : r.dados[c.k]} rotulos={c.opcoes} />
+                  {(CAMPOS_BASICOS as readonly string[]).includes(c.k) && r.informados?.includes(c.k as CampoBasico) && r.dados[c.k] === r.ia.dados[c.k] ? (
+                    <span className="text-[12px] text-tinta-3">Preenchido antes do envio, sem IA.</span>
+                  ) : null}
+                  <Corrigido semIa={r.informados?.includes(c.k as CampoBasico)} ia={DATAS.has(c.k) ? dataBr(r.ia.dados[c.k]) : r.ia.dados[c.k]} atual={DATAS.has(c.k) ? dataBr(r.dados[c.k]) : r.dados[c.k]} rotulos={c.opcoes} />
                   {c.k === 'decisao' && (
                     <>
                       {r.dados.decisaoJustificativa && <p className="mt-1.5 text-[13px] text-tinta-2">{r.dados.decisaoJustificativa}</p>}
@@ -1187,7 +1176,7 @@ export const AssistenteView: React.FC<Props> = ({
             <table className="w-full min-w-[36rem] text-left">
               <thead className="text-tinta-3">
                 <tr>
-                  {['Etapa', 'Início', 'Duração', 'Modelo', 'Tokens (entrada / saída)', 'Situação'].map((h) => (
+                  {['Etapa', 'Início', 'Duração', 'Modelo', 'Tokens (entrada / saída)', 'Custo', 'Situação'].map((h) => (
                     <th key={h} className="border-b border-linha-forte py-1.5 pr-3 font-medium">
                       {h}
                     </th>
@@ -1204,6 +1193,7 @@ export const AssistenteView: React.FC<Props> = ({
                     <td className="py-1.5 pr-3">
                       {l.entrada.toLocaleString('pt-BR')} / {l.saida.toLocaleString('pt-BR')}
                     </td>
+                    <td className="py-1.5 pr-3 whitespace-nowrap">{l.usd === null ? '–' : formatarUsd(l.usd)}</td>
                     <td className={`py-1.5 pr-3 ${l.ok && !l.detalhe ? 'text-ok' : 'text-atencao'}`}>
                       {l.ok ? (l.detalhe ? l.detalhe : 'ok') : `falhou: ${l.detalhe}`}
                     </td>

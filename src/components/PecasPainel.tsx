@@ -1,6 +1,8 @@
 import React, { createContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, FileText, X } from 'lucide-react';
 import { localizarNoTexto } from '../../shared/trechos';
+import { dataBr } from '../../shared/datas';
+import { DIAS_PECAS_SERVIDOR } from '../../shared/regras';
 import { DIAS_PECAS } from '../lib/pecasLocais';
 import type { UploadedFileItem } from '../types/admissibility';
 import { Botao, campo, dataHora, Nota } from './ui';
@@ -16,6 +18,10 @@ export interface PecasDoExame {
   /** Peças escolhidas de novo no computador (mesmos nomes). */
   onEscolher: (arquivos: File[]) => Promise<void>;
   onApagar: () => Promise<void>;
+  /** As peças abertas vieram do servidor (texto sem nomes): até quando ficam lá. */
+  doServidor?: string;
+  /** Os nomes não estão neste navegador: escolher os arquivos os refaz. */
+  semNomes?: boolean;
 }
 
 const Escaneado: React.FC<{ arquivo: File }> = ({ arquivo }) => {
@@ -37,7 +43,7 @@ export const PecasPainel: React.FC<
     pedido: { trecho: string; vez: number } | null;
     onFechar: () => void;
   }
-> = ({ files, naoGuardadas, onEscolher, onApagar, documentos, processadoEm, pedido, onFechar }) => {
+> = ({ files, naoGuardadas, onEscolher, onApagar, doServidor, semNomes, documentos, processadoEm, pedido, onFechar }) => {
   const [indice, setIndice] = useState(0);
   const [busca, setBusca] = useState('');
   const [atual, setAtual] = useState(0);
@@ -84,6 +90,29 @@ export const PecasPainel: React.FC<
   }, [texto, achados, n]);
   const andar = (d: number) => achados.length && setAtual((n + d + achados.length) % achados.length);
 
+  const escolher = (
+    <>
+      <input
+        ref={entrada}
+        type="file"
+        multiple
+        accept=".pdf,.md"
+        hidden
+        onChange={(e) => {
+          const l = [...(e.target.files ?? [])];
+          e.target.value = '';
+          setErro('');
+          if (l.length) onEscolher(l).catch((x: Error) => setErro(x.message));
+        }}
+      />
+      {erro && (
+        <p role="alert" className="mt-3 text-[13px] text-obice">
+          {erro}
+        </p>
+      )}
+    </>
+  );
+
   return (
     <aside aria-label="Peças do exame" className="painel-pecas fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-linha-forte bg-folha">
       <div className="flex items-center justify-between gap-3 border-b border-linha px-4 py-3">
@@ -96,7 +125,7 @@ export const PecasPainel: React.FC<
         <div className="overflow-y-auto p-4 text-sm text-tinta-2">
           <Nota tom="atencao">
             <strong className="block font-semibold text-tinta">Os arquivos deste exame não estão neste navegador.</strong>
-            Eles ficam salvos apenas no computador e no navegador em que ocorreu o primeiro processamento ({dataHora(processadoEm)}). O sistema não guarda as peças no servidor.
+            Eles ficam no computador em que ocorreu o primeiro processamento ({dataHora(processadoEm)}). O servidor guarda só o texto sem os nomes das partes, por até {DIAS_PECAS_SERVIDOR} dias, e não há cópia dele para este exame.
           </Nota>
           <p className="mt-4">Abra o registro naquele computador ou escolha aqui os mesmos arquivos, com os mesmos nomes:</p>
           <ul className="mt-1.5 list-disc break-words pl-5 text-[13px]">
@@ -107,24 +136,7 @@ export const PecasPainel: React.FC<
           <Botao className="mt-4" onClick={() => entrada.current?.click()}>
             Escolher os arquivos
           </Botao>
-          <input
-            ref={entrada}
-            type="file"
-            multiple
-            accept=".pdf,.md"
-            hidden
-            onChange={(e) => {
-              const l = [...(e.target.files ?? [])];
-              e.target.value = '';
-              setErro('');
-              if (l.length) onEscolher(l).catch((x: Error) => setErro(x.message));
-            }}
-          />
-          {erro && (
-            <p role="alert" className="mt-3 text-[13px] text-obice">
-              {erro}
-            </p>
-          )}
+          {escolher}
         </div>
       ) : (
         <>
@@ -165,12 +177,24 @@ export const PecasPainel: React.FC<
           <div className="min-h-0 flex-1 overflow-y-auto">
             {f.modo === 'pdf' && f.arquivo ? (
               <Escaneado arquivo={f.arquivo} />
+            ) : doServidor && !f.textPreview?.trim() ? (
+              <p className="px-4 py-4 text-sm text-tinta-2">Esta peça era um PDF digitalizado, sem texto. PDFs não são guardados no servidor.</p>
             ) : (
               <div className="whitespace-pre-wrap break-words px-4 py-4 text-[14px] leading-relaxed text-tinta">{partes}</div>
             )}
           </div>
           <div className="border-t border-linha px-4 py-2.5 text-[12px] text-tinta-3">
-            {naoGuardadas ? (
+            {doServidor ? (
+              <>
+                Texto sem os nomes das partes, guardado no servidor até {dataBr(doServidor)}.{' '}
+                {(semNomes || files.some((x) => !x.textPreview?.trim())) && (
+                  <button type="button" className="text-toga underline-offset-2 hover:underline" onClick={() => entrada.current?.click()}>
+                    {semNomes ? 'Escolher os arquivos para ver os nomes' : 'Escolher os arquivos'}
+                  </button>
+                )}
+                {escolher}
+              </>
+            ) : naoGuardadas ? (
               <span className="text-atencao">Este navegador não conseguiu salvar os arquivos: eles só ficam disponíveis enquanto o registro estiver aberto.</span>
             ) : (
               <>

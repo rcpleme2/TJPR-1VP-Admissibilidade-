@@ -142,7 +142,7 @@ export const AvaliacaoModal: React.FC<Props> = ({ onClose, impedimento, descrica
       <div className="space-y-6 text-sm">
         <section className="space-y-3">
           <p className="text-tinta-2">
-            Os casos são arquivos no seu computador, criados pelo botão “Guardar como caso de avaliação”, no fim de um exame conferido. As peças não ficam gravadas no servidor. De 20 a 30 casos variados dão uma medida confiável.
+            Os casos são arquivos no seu computador, criados pelo botão “Guardar como caso de avaliação”, no fim de um exame conferido. Os arquivos originais não ficam gravados no servidor. De 20 a 30 casos variados dão uma medida confiável.
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <Botao onClick={() => entrada.current?.click()} disabled={Boolean(andamento)}>

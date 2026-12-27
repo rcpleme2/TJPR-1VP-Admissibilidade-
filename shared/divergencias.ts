@@ -134,6 +134,8 @@ export function relatorioDivergencias(registros: RegistroParaRelatorio[]): Relat
     if (norm(r.minutaEditada)) minutas++;
 
     for (const c of CAMPOS_DADOS) {
+      // preenchido antes do envio, sem IA: não mede o acerto dela
+      if ((r.informados as string[] | undefined)?.includes(c.k)) continue;
       const just = c.k === 'decisao' ? r.ia.dados.decisaoJustificativa : undefined;
       contar(c, r.ia.dados[c.k], r.dados[c.k], Boolean(conf.dados), { casoId, processo, ...(just ? { justificativaIa: curto(norm(just), 400) } : {}) });
     }

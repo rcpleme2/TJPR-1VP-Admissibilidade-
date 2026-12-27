@@ -17,6 +17,7 @@ import crypto from 'node:crypto';
 import { z } from 'zod';
 import {
   arquivosNaoLidos,
+  CAMPOS_BASICOS,
   classificarNorma,
   completarPrompts,
   CONCLUSOES_REQUISITOS,
@@ -78,6 +79,8 @@ export const PedidoAssistenteSchema = z.object({
   files: AnalyzeRequestSchema.shape.files,
   /** Os textos vêm com marcas no lugar dos dados das pessoas (shared/anonimizacao). */
   anonimizado: z.boolean().optional(),
+  /** Só no início: campos dos dados do processo que o sistema já tem (a IA não precisa procurá-los). */
+  conhecidos: z.array(z.enum(CAMPOS_BASICOS)).max(10).optional(),
   /** Só no pedido 3 e na verificação: as questões a examinar. */
   questoes: z.array(QuestaoEntradaSchema).max(60).optional(),
   /** Só na verificação: as respostas do analista no pedido 3. */
@@ -326,7 +329,7 @@ export async function iniciarExame(p: PedidoAssistente, apiKey: string, etapa: (
   const log: LogEtapa[] = [];
   etapa('Enviando os dois pedidos ao mesmo tempo: dados do processo e triagem das questões…');
   const [rDados, rTriagem] = await Promise.allSettled([
-    pedir('dados', motorDados, sistema, [...partes, blocoTarefa(marca, montarTarefa('dados', prompts))], DadosSchema, log, etapa, chamar),
+    pedir('dados', motorDados, sistema, [...partes, blocoTarefa(marca, montarTarefa('dados', prompts, undefined, undefined, p.conhecidos))], DadosSchema, log, etapa, chamar),
     pedir('triagem', motorTriagem, sistema, [...partes, ...apoio.partes, blocoTarefa(marca, montarTarefa('triagem', prompts))], QuestaoIaSchema, log, etapa, chamar, comBase),
   ]);
   if (signal?.aborted) throw new ProviderError('Análise cancelada pelo usuário.', 499, false);

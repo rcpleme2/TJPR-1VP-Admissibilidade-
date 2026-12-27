@@ -1,4 +1,6 @@
-import { MAX_INSTRUCOES_ASSISTENTE } from '../../shared/assistente';
+import { MAX_INSTRUCOES_ASSISTENTE, type CampoBasico, type DadosBasicos } from '../../shared/assistente';
+import { DIAS_PECAS_SERVIDOR } from '../../shared/regras';
+import { DadosBasicosForm } from './DadosBasicosForm';
 import React, { useEffect, useRef, useState } from 'react';
 import { BarChart3, Check, EyeOff, FolderOpen, Loader2, Lock, Plus, Search, Trash2 } from 'lucide-react';
 import { LOTE_POR_PASTA } from '../../shared/regras';
@@ -32,6 +34,10 @@ interface DocumentUploadSectionProps {
   motor: { nome: string; pronto: boolean; pesquisa: boolean; estimativa?: string };
   onConfigurar: () => void;
   canAnalyze: boolean;
+  /** Dados do processo: os valores em uso, os que o sistema leu das peças e a correção da pessoa. */
+  basicos: DadosBasicos;
+  basicosLidos: DadosBasicos;
+  onBasico: (c: CampoBasico, v: string) => void;
   pendencias: string[];
   casos: CasoResumo[];
   buscaCasos: string;
@@ -76,6 +82,9 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
   motor,
   onConfigurar,
   canAnalyze,
+  basicos,
+  basicosLidos,
+  onBasico,
   pendencias,
   casos,
   buscaCasos,
@@ -334,6 +343,7 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
               A IA recebe o texto sem nomes nem documentos das pessoas.
             </p>
           )}
+          <DadosBasicosForm valores={basicos} lidos={basicosLidos} temPecas={files.some((f) => f.textPreview)} temEmbargos={files.some((f) => f.role === 'acordao_embargos')} onChange={onBasico} />
           {previa && <PreviaAnonimizacao files={files} notes={notes} onClose={() => setPrevia(false)} />}
 
           <div className="mt-10 space-y-8">
@@ -441,7 +451,7 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
         <div className="flex flex-col gap-3 border-b border-linha pb-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <TituloSecao id="registros-titulo">Registros da equipe</TituloSecao>
-            <p className="mt-1 text-[13px] text-tinta-3">Guardam apenas os dados extraídos e as revisões; os PDFs nunca são gravados.</p>
+            <p className="mt-1 text-[13px] text-tinta-3">Guardam os dados extraídos e as revisões e, por {DIAS_PECAS_SERVIDOR} dias, o texto das peças sem os nomes. Os PDFs nunca são gravados.</p>
             {onRelatorio && (
               <button type="button" onClick={onRelatorio} className="mt-1.5 inline-flex items-center gap-1.5 text-[13px] font-medium text-acento underline-offset-2 hover:underline">
                 <BarChart3 className="size-3.5" /> Relatório de divergências (IA × equipe)

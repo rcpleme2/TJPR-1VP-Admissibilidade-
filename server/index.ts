@@ -1,3 +1,5 @@
+import { guardaPecas, localDoBanco } from './pecas';
+import { DIAS_PECAS_SERVIDOR } from '../shared/regras';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -107,8 +109,13 @@ export function createApp(store: Store) {
   const { autenticar, exigirAdmin, exigirAjax, auth, usuarios } = criarAuth(store);
   const chaveGeral = criarChaveGeral(store);
   configurarNiveisPermitidos(() => chaveGeral.niveisPermitidos());
-  const rotas = criarRotasCasos(store);
+  const rotas = criarRotasCasos(store, auditar);
   app.use('/api', exigirAjax);
+  // durante a mudança do banco (scripts/migrar-brasil.sh), nada é gravado: o que entrasse no banco antigo se perderia
+  app.use('/api', (req, res, next) => {
+    if (process.env.MANUTENCAO !== '1' || req.method === 'GET' || req.path === '/auth/login') return next();
+    res.status(503).json({ error: 'O sistema está em manutenção por alguns minutos e não grava alterações agora. Tente de novo em instantes.', codigo: 'manutencao' });
+  });
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
@@ -308,6 +315,13 @@ export function createApp(store: Store) {
     res.json({ chaveGeral: await chaveGeral.paraAdmin(nomes) });
   });
 
+  /** Gasto de todos os usuários no mês e espaço ocupado pelos arquivos guardados. */
+  app.get('/api/admin/uso', autenticar, exigirAdmin, async (req: Request, res: Response) => {
+    const mes = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(req.query.mes ?? '')) ? String(req.query.mes) : mesAtual();
+    const [gasto, espaco] = await Promise.all([chaveGeral.gastoDeTodos(await store.usuarios.listar(), mes), store.espaco()]);
+    res.json({ gasto, espaco: { ...espaco, local: localDoBanco(), guardaPecas: guardaPecas(), dias: DIAS_PECAS_SERVIDOR } });
+  });
+
   type Chave = { chave: string; doUsuario: boolean; geral: boolean };
   /** Chave do usuário (cabeçalho) ou a geral, validada; ou a mensagem de erro. */
   const chaveDe = async (req: Request, cabecalho: string, provider: (typeof PROVEDORES)[number]): Promise<Chave | { erro: string }> => {
@@ -367,17 +381,19 @@ export function createApp(store: Store) {
     };
     try {
       const m = await medir(cota?.chaves ?? [], () => trabalho((mensagem) => enviar({ type: 'stage', mensagem }), abort.signal, aoCriarLote));
-      // a página fechou com um lote em curso: com a chave geral, lança um valor provisório, acertado quando o lote for retomado
+      // a página fechou com um lote em curso: lança um valor provisório (zero, com a chave da pessoa), acertado quando o lote for retomado
       let provisorio = 0;
-      if (cota && abort.signal.aborted && ultimoLote) {
+      if (abort.signal.aborted && ultimoLote) {
         await Promise.all(registros);
+        const valor = cota ? RESERVA_USD : 0;
         provisorio = await store.sistema.alterar(docLote(ultimoLote), (atual) => {
           const r = atual as RegistroLote | null;
           if (!r || r.cancelado || r.provisorio !== undefined) return { resultado: 0 };
-          return { valor: { ...r, provisorio: RESERVA_USD }, resultado: RESERVA_USD };
+          return { valor: { ...r, provisorio: valor }, resultado: valor };
         });
       }
       if (cota) await chaveGeral.liquidar(cota.reserva, m.usd + provisorio).catch(() => auditar({ evento: 'chave_geral_liquidacao_falhou', usuario: req.usuario!.id }));
+      await chaveGeral.somarProprio(req.usuario!.id, m.usdProprio).catch(() => auditar({ evento: 'gasto_proprio_nao_registrado', usuario: req.usuario!.id }));
       if (m.erro !== undefined) throw m.erro;
       enviar({ type: 'result', ...m.resultado! });
       auditar({ ...base, ok: true, ms: Date.now() - inicio, ...(cota ? { usdChaveGeral: Math.round(m.usd * 10000) / 10000 } : {}) });
@@ -417,6 +433,7 @@ export function createApp(store: Store) {
       return { valor: { ...x, acertado: true }, resultado: x };
     });
     if (r?.geral) await chaveGeral.ajustar(r.usuario, r.mes, usdReal - (r.provisorio ?? 0));
+    else if (r) await chaveGeral.somarProprio(r.usuario, usdReal, r.mes);
   };
 
   const invalido = (res: Response, e: z.ZodError) => res.status(400).json({ error: e.issues[0]?.message ?? 'Requisição inválida.' });
@@ -538,10 +555,10 @@ export function createApp(store: Store) {
       const s = await resultadoDoLote(chave, p.data.lote, r.modelo);
       if (s.situacao === 'processando') return res.json({ pronto: false, etapa: r.etapa, desde: r.em });
       if (s.situacao === 'falhou') {
-        if (r.geral) await acertarLote(p.data.lote, 0);
+        await acertarLote(p.data.lote, 0);
         return res.status(502).json({ error: `O lote não trouxe resposta: ${s.motivo}.`, definitivo: true });
       }
-      if (r.geral) await acertarLote(p.data.lote, s.resposta.usd ?? 0);
+      await acertarLote(p.data.lote, s.resposta.usd ?? 0);
       const resultado = resultadoRetomado(r.etapa, p.data.numeros, s.resposta.texto, { modelo: r.modelo, inicio: r.em, uso: s.resposta.uso, usd: s.resposta.usd });
       auditar({ evento: 'assistente_lote_retomado', usuario: req.usuario!.id, etapa: r.etapa, chaveGeral: r.geral });
       res.json({ pronto: true, etapa: r.etapa, ...resultado });
@@ -594,7 +611,7 @@ export function createApp(store: Store) {
       const { modelos, previstoUsd, ...lote } = m.resultado!;
       // chave geral: lança já o custo previsto, trocado pelo real quando o resultado é buscado
       const provisorio = previstoUsd ?? RESERVA_USD;
-      const doc: RegistroLote = { usuario: req.usuario!.id, geral: k.geral, modelo: Object.values(modelos)[0]!, modelos, etapa, em: new Date().toISOString(), mes: mesAtual(), ...(k.geral ? { provisorio } : {}) };
+      const doc: RegistroLote = { usuario: req.usuario!.id, geral: k.geral, modelo: Object.values(modelos)[0]!, modelos, etapa, em: new Date().toISOString(), mes: mesAtual(), provisorio: k.geral ? provisorio : 0 };
       try {
         await store.sistema.alterar(docLote(lote.id), () => ({ valor: doc, resultado: undefined }));
       } catch (e) {
@@ -629,7 +646,7 @@ export function createApp(store: Store) {
         const partes = await resultadosDoLote(chave, lote, modelos);
         if (!partes) return { lote, situacao: 'processando' };
         const lidas = Object.values(partes);
-        if (r.geral) await acertarLote(lote, lidas.reduce((t, x) => t + (x.situacao === 'pronto' ? (x.resposta.usd ?? 0) : 0), 0));
+        await acertarLote(lote, lidas.reduce((t, x) => t + (x.situacao === 'pronto' ? (x.resposta.usd ?? 0) : 0), 0));
         const ruim = lidas.find((x) => x.situacao === 'falhou');
         if (ruim?.situacao === 'falhou') return falhou(`O lote não trouxe resposta: ${ruim.motivo}.`);
         const resposta = (id: string) => (partes[id] as Extract<(typeof partes)[string], { situacao: 'pronto' }>).resposta;

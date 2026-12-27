@@ -109,8 +109,12 @@ Não é preciso `.env`: cada usuário escolhe o motor e cola a própria chave na
 Cada análise gera um **registro por processo** (chave: número CNJ, com dígito verificador validado) que a equipe compartilha.
 
 - **O que é gravado:** só os dados extraídos, calculados e cadastrados: partes e datas, recursos, checklist e anotações, diagnóstico, minuta
-  editada, entradas de prazo (intimação, feriados, interposição), verificação e conferência de precedentes. **Nunca** PDFs, texto integral das
-  peças nem base64: o schema descarta campos desconhecidos e o servidor impõe teto de 900 KB por registro.
+  editada, entradas de prazo (intimação, feriados, interposição), verificação e conferência de precedentes. **Nunca** PDFs nem base64: o schema descarta campos desconhecidos e o servidor impõe teto de 900 KB por registro.
+- **Peças anonimizadas** (`server/pecas.ts`): o texto enviado à IA, com as marcas no lugar dos nomes, fica no servidor por 20 dias contados do
+  processamento (`DIAS_PECAS_SERVIDOR`), inclusive nos registros restritos, e só para quem pode abrir o registro. Serve para reabrir as peças e
+  reprocessar em outro computador. PDF nunca é guardado (de peça digitalizada fica só o aviso), nem o nome do arquivo além do que já está no
+  registro. Vencido o prazo, o servidor recusa a leitura e apaga; no Firestore, a política de TTL apaga mesmo com o sistema parado. Só vale com o
+  banco no Brasil (`FIRESTORE_LOCAL=southamerica-…`): até a mudança, nada é guardado. O registro do exame não expira.
 - **Consistência:** os campos derivados (prazos e verificação de precedentes) são **recalculados no servidor** a cada gravação, com a base de
   súmulas compartilhada; controle de versão otimista (edição concorrente gera aviso de conflito, sem perder dados); um registro por processo;
   salvar sem alteração não cria versão.
@@ -118,7 +122,12 @@ Cada análise gera um **registro por processo** (chave: número CNJ, com dígito
 - **Usuários:** login por e-mail e senha (scrypt), sessão persistente em cookie HttpOnly/SameSite=Strict (400 dias, renovado a cada dia de uso; cai ao sair, trocar a senha ou desativar a conta), papéis `admin` e `assessor`, desativação de contas.
   Todos os usuários veem e editam os registros; excluir é do autor ou de um admin. Admin gerencia usuários em "Conta e usuários".
 - **Base de súmulas e temas:** compartilhada pela equipe (cadastros ficam com autor e data).
-- **Armazenamento:** `STORE=firestore` (Cloud Run; camada gratuita do Firestore), `STORE=file` (desenvolvimento, `DATA_DIR`) ou `memory` (testes).
+- **Banco no Brasil:** o local de um banco do Firestore não muda depois de criado. `scripts/migrar-brasil.sh` cria outro em São Paulo, copia,
+  confere e troca `FIRESTORE_DATABASE`; o antigo fica intacto até ser apagado à mão. Bancos com nome próprio não têm cota gratuita. O Cloud Run
+  e os provedores de IA continuam processando fora do país: a mudança é só do armazenamento.
+- **Custos e espaço** (Configurações, só administrador): gasto do mês de cada usuário com a chave geral e com a própria
+  (`uso-chave-propria-AAAA-MM`) e tamanho dos arquivos guardados.
+- **Armazenamento:** `STORE=firestore` (Cloud Run), `STORE=file` (desenvolvimento, `DATA_DIR`) ou `memory` (testes).
   Em desenvolvimento, se não houver usuários, cria-se `admin@local.test` com senha impressa no console.
 
 ## Base de temas do STJ (dados abertos)
@@ -283,6 +292,10 @@ Corpus Christi, recesso de 20/12 a 20/01, prazo em dobro e interrupção por emb
 
 ## Conversão de PDF em texto (menos tokens)
 
+**Dados do processo** (`shared/dadosBasicos.ts`): número, partes e data do julgamento são lidos do texto por regras, sem IA, e aparecem no painel de
+juntada com as datas de publicação no DJE, que a pessoa informa. O que estiver preenchido vale sobre a resposta da IA, que é instruída a não procurá-lo;
+o que ficar vazio a IA procura.
+
 Ao anexar, cada PDF é convertido no navegador (pdf.js) para Markdown enxuto com marcadores `[p. N]`: sem cabeçalhos/rodapés repetidos, linhas
 reunidas e hifenização desfeita. O card mostra páginas, tokens estimados e a economia sobre o PDF (estimativa grosseira; o consumo real varia por provedor).
 O texto pode ser revisado/editado antes do envio (corrigir extração, tarjar dados pessoais). Só o texto vai ao servidor; no modo texto o limite de 22 MB
@@ -302,7 +315,7 @@ A troca é feita no navegador, sem IA (`shared/anonimizacao.ts`). **O lote por p
 - **Travas:** o envio para se restar no texto um nome completo do mapa, CPF, CNPJ, OAB ou e-mail; o servidor confere de novo os identificadores e recusa o pedido (o log guarda só tipo e quantidade).
 - **Nomes de arquivo:** vão como "Acórdão recorrido 1", "Recurso especial 1".
 - **Registro:** o servidor guarda as marcas; só o número do processo fica real, porque identifica o registro. Os nomes ficam no IndexedDB do navegador que fez o exame (`src/lib/mapaNomes.ts`) e voltam na tela, na minuta e no Word. São apagados com o registro.
-- **Outro computador:** aparecem as marcas. Escolher as mesmas peças em "Ver peças" refaz os nomes, se a sequência das marcas conferir; senão, é preciso preencher Recorrente e Recorrido.
+- **Outro computador:** aparecem as marcas, também no texto das peças vindo do servidor. Escolher as mesmas peças em "Ver peças" refaz os nomes, se a sequência das marcas conferir; senão, é preciso preencher Recorrente e Recorrido.
 - **Registros antigos e do lote:** ficam como estão, até um novo pedido à IA feito neles pela tela do exame.
 
 ## Extensão do Chrome (painel lateral)

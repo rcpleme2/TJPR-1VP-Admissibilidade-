@@ -27,6 +27,7 @@ import { EntradasPrazoSchema } from '../shared/schema';
 import { relatorioDivergencias, type RegistroParaRelatorio } from '../shared/divergencias';
 import { aplicarEdicao, EdicaoDecisaoSchema, exameCompleto, filtrarDecisoes, FiltroDecisoesSchema, indiceDecisoes, montarDecisao, type Decisao } from '../shared/decisoes';
 import { alteracoesDetalhadas } from '../shared/trilha';
+import { criarLimpeza, gravarPecas, guardaPecas, identificadoresNasPecas, lerPecas, PecasSchema } from './pecas';
 import type { Store } from './store/types';
 
 /**
@@ -62,7 +63,9 @@ const MAX_RELATORIO = 2000;
 
 const ROTULO_STATUS: Record<string, string> = { em_analise: 'Em análise', revisado: 'Revisado', concluido: 'Concluído' };
 
-export function criarRotasCasos(store: Store) {
+export function criarRotasCasos(store: Store, avisar: (e: Record<string, unknown>) => void = () => {}) {
+  const limpar = criarLimpeza(store, avisar);
+  limpar();
   let cacheBase: { itens: EntradaBase[]; ate: number } | null = null;
   const baseCompartilhada = async () => {
     if (cacheBase && cacheBase.ate > Date.now()) return cacheBase.itens;
@@ -262,9 +265,37 @@ export function criarRotasCasos(store: Store) {
     if (req.usuario!.papel !== 'admin' && c.criadoPor.id !== req.usuario!.id) {
       return res.status(403).json({ error: 'Apenas o autor do registro ou um administrador pode excluí-lo.' });
     }
+    await store.pecas.excluir(req.params.id);
     await store.casos.excluir(req.params.id);
     cacheResumos = null;
     res.json({ ok: true });
+  });
+
+  // --- texto anonimizado das peças (server/pecas) ---
+  casos.put('/:id/pecas', async (req, res) => {
+    if (!guardaPecas()) return res.status(503).json({ error: 'O armazenamento das peças ainda não está ativo.', codigo: 'pecas_inativo' });
+    const p = PecasSchema.safeParse(req.body);
+    if (!p.success) return res.status(400).json({ error: 'Peças em formato inválido.' });
+    const c = await casoPermitido(req, res);
+    if (!c) return;
+    if (!ehAssistente(c.dados) || !c.dados.anonimizacao) return res.status(400).json({ error: 'Só o texto de exame anonimizado é guardado.' });
+    if (p.data.pecas.length !== c.dados.documentos.length) return res.status(400).json({ error: 'As peças não são as deste exame.' });
+    const tipos = identificadoresNasPecas(p.data.pecas);
+    if (tipos) {
+      avisar({ evento: 'pecas_nao_anonimizadas', ok: false, tipos });
+      return res.status(400).json({ error: `O texto das peças ainda traz ${Object.keys(tipos).join(', ')} e não foi guardado.` });
+    }
+    const r = await gravarPecas(store, c.id, p.data.pecas);
+    limpar();
+    avisar({ evento: 'pecas_guardadas', usuario: req.usuario!.id, pecas: p.data.pecas.length, bytes: r.bytes });
+    res.json({ expiraEm: r.expiraEm });
+  });
+  casos.get('/:id/pecas', async (req, res) => {
+    const c = await casoPermitido(req, res);
+    if (!c) return;
+    limpar();
+    const g = await lerPecas(store, c.id);
+    res.json(g ?? { pecas: null });
   });
 
   casos.get('/:id/historico', async (req, res) => {

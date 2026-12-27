@@ -7,8 +7,10 @@ import { EngineSettings, nomeMotor } from './components/EngineSettings';
 import { ConfiguracoesModal } from './components/ConfiguracoesModal';
 import { ENTRADAS_VAZIAS } from './components/PrazoForm';
 import { AssistenteView } from './components/AssistenteView';
+import { problemasDosBasicos } from './components/DadosBasicosForm';
+import { extrairDadosBasicos } from '../shared/dadosBasicos';
 import { ProcessandoExame } from './components/ProcessandoExame';
-import { comRequisitos, faltamRequisitos, passoAtual, questoesParaRequisitos, resultadoInicial, type ItemVerificacao, type LogEtapa, type Requisitos, type ResultadoAssistente } from '../shared/assistente';
+import { CAMPOS_BASICOS, comRequisitos, faltamRequisitos, passoAtual, questoesParaRequisitos, resultadoInicial, type DadosBasicos, type ItemVerificacao, type LogEtapa, type Requisitos, type ResultadoAssistente } from '../shared/assistente';
 import {
   AdmissibilityAnalysisResult,
   ChecklistStatus,
@@ -30,7 +32,7 @@ import { avancarTudo, SemAcessoPasta } from './lib/exameCopilot';
 import { baixarMinutaWord, baixarTextoWord } from './lib/exportWord';
 import { apagarDadosLocais, comPreferencias, lerChaves, lerConfig, lerInstrucoes, lerPrompts, preferenciasDe, salvarPrompts, salvarChaves, salvarConfig, salvarInstrucoes, type ConfigMotor } from './lib/storage';
 import { chavesDaExtensao, guardarChavesNaExtensao } from './lib/extensao';
-import { ErroApi, nuvem, type SituacaoChaveGeral, type UsuarioNuvem } from './lib/nuvem';
+import { ErroApi, nuvem, type PecaNoServidor, type SituacaoChaveGeral, type UsuarioNuvem } from './lib/nuvem';
 import { impedimentoAprovacao } from '../shared/decisoes';
 import { comNumero, ehAgente, ehAssistente, numeroDe, type AcessoCaso, type Caso, type CasoResumo, type RegistroDados, type StatusCaso } from '../shared/registro';
 import { semMarcadores, type ResultadoAgente } from '../shared/agente';
@@ -41,7 +43,7 @@ import type { ProcessoNaFila } from './lib/filaLote';
 import { origensDosTrechos, trechosNaoAchados } from '../shared/trechos';
 import { mesmoArquivo, mapaVazio, montarEnvio, enviadaComoImagem, restaurarResposta, SEM_ESCOLHAS, textosCanonicos, type EnvioAnonimo, type MapaExame } from './lib/envioAnonimo';
 import { apagarMapasDoCaso, definirUsuarioDosMapas, juntarMapa, lerMapa, mapaCarregado, mapasNaoGuardados, salvarMapa } from './lib/mapaNomes';
-import { comMarcasDoRegistro, temMarca } from '../shared/anonimizacao';
+import { comMarcasDoRegistro, criarVolta, temMarca } from '../shared/anonimizacao';
 import { PreviaAnonimizacao } from './components/PreviaAnonimizacao';
 import { apagarPecas, guardarPecas, lerPecasGuardadas, limparPecasAntigas } from './lib/pecasLocais';
 import { estimarCusto, formatarUsd, tokensDeTexto, TOKENS_POR_PAGINA_PDF } from '../shared/custos';
@@ -458,7 +460,8 @@ export default function App() {
     let antes: MapaExame | null = null;
     if (exame && doExame(r, exame)) {
       const m = (await lerMapa(exame)) ?? mapaVazio();
-      antes = { ...m, entradas: comMarcasDoRegistro(r, m.entradas) };
+      // as peças vindas do servidor sem o mapa dos nomes trazem marcas no próprio texto
+      antes = { ...m, entradas: comMarcasDoRegistro([r, files.map((f) => f.textPreview ?? '')], m.entradas) };
     }
     const { envio, suspeitas } = montarEnvio(files, instrucoes, antes?.escolhas ?? SEM_ESCOLHAS, antes);
     const novas = files.filter((f) => enviadaComoImagem(f) && !antes?.escaneados.includes(f.name));
@@ -474,6 +477,40 @@ export default function App() {
   const pecasDoExame = (r: Pick<ResultadoAssistente, 'documentos'>) => {
     const nomes = new Set(files.map((f) => f.name.slice(0, 300)));
     return files.length > 0 && r.documentos.length === files.length && r.documentos.every((d) => nomes.has(d.nome));
+  };
+
+  /** Peças do exame com conteúdo para enviar à IA (a digitalizada que veio do servidor não tem texto nem arquivo). */
+  const pecasProntas = (r: Pick<ResultadoAssistente, 'documentos'>) => pecasDoExame(r) && files.every((f) => f.textPreview?.trim() || enviadaComoImagem(f));
+
+  // --- texto anonimizado das peças no servidor, por 20 dias ---
+  /** As peças na tela vieram do servidor: até quando ficam lá. */
+  const [pecasDoServidor, setPecasDoServidor] = useState('');
+  /** Texto que acabou de ser enviado à IA, à espera do registro na nuvem. Só o processamento grava: abrir o registro não renova o prazo. */
+  const [pecasAGravar, setPecasAGravar] = useState<{ exame: string; pecas: PecaNoServidor[] } | null>(null);
+  const enfileirarPecas = (exame: string, e: EnvioAnonimo) => setPecasAGravar({ exame, pecas: e.files.map((f) => ({ texto: f.textPreview ?? '', ...(f.paginas ? { paginas: f.paginas } : {}) })) });
+  useEffect(() => {
+    if (!pecasAGravar || !registro || !assist?.anonimizacao || assist.meta.geradoEm !== pecasAGravar.exame || assist.documentos.length !== pecasAGravar.pecas.length) return;
+    let vale = true;
+    nuvem.casos.guardarPecas(registro.id, pecasAGravar.pecas).then(
+      () => vale && setPecasAGravar(null),
+      // registro ainda sem a marca de anonimizado: tenta de novo na próxima gravação; os demais erros não impedem o exame
+      (err) => vale && !(err instanceof ErroApi && err.status === 400) && setPecasAGravar(null),
+    );
+    return () => void (vale = false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pecasAGravar, registro?.id, registro?.versao, assist?.meta.geradoEm, Boolean(assist?.anonimizacao)]);
+  /** Peças do servidor, com os nomes se o mapa estiver neste navegador (senão, com as marcas). */
+  const buscarPecasNoServidor = async (id: string, r: RegistroDados): Promise<UploadedFileItem[]> => {
+    if (!ehAssistente(r) || !r.anonimizacao) return [];
+    const g = await nuvem.casos.pecas(id).catch(() => null);
+    if (!g?.pecas || g.pecas.length !== r.documentos.length) return [];
+    const volta = criarVolta((await lerMapa(r.meta.geradoEm))?.entradas ?? []);
+    setPecasDoServidor(g.expiraEm ?? '');
+    return g.pecas.map((p, i) => {
+      const texto = volta(p.texto);
+      const { nome, tipo } = r.documentos[i];
+      return { id: crypto.randomUUID(), name: nome, size: texto.length, role: tipo as UploadedFileItem['role'], label: nome.replace(/\.[^/.]+$/, ''), modo: 'texto' as const, textPreview: texto, caracteres: texto.length, ...(p.paginas ? { paginas: p.paginas } : {}) };
+    });
   };
 
   /** Lê de novo as peças do exame, escolhidas pela pessoa no computador. */
@@ -498,6 +535,7 @@ export default function App() {
         setAnalysisResult((prev) => (doExame(prev, exame) ? { ...restaurarResposta(prev, { mapa: { ...envio.mapa, escaneados: [] } }), documentos: prev.documentos.map((d, i) => ({ ...d, nome: pecas[i].name.slice(0, 300) })) } : prev));
       } else setErrorMessage('As peças foram abertas, mas os nomes não puderam ser refeitos com segurança (houve escolhas na conferência ou o texto das peças mudou). Preencha os campos Recorrente e Recorrido.');
     }
+    setPecasDoServidor('');
     setFiles(pecas);
   };
   const apagarPecasDaqui = async () => {
@@ -519,7 +557,7 @@ export default function App() {
     if (!assist) return;
     let pecas = files;
     if (escolhidos) pecas = await relerPecas(assist, escolhidos);
-    else if (!pecasDoExame(assist)) throw new Error('Os arquivos na tela não são as peças deste exame. Abra o registro de novo pela lista e escolha as peças.');
+    else if (!pecasProntas(assist)) throw new Error('Os arquivos na tela não são as peças deste exame. Abra o registro de novo pela lista e escolha as peças.');
     const { baixarCaso } = await import('./lib/avaliacao');
     await baixarCaso(assist, pecas);
   };
@@ -538,6 +576,17 @@ export default function App() {
     if (JSON.stringify([faltam, origens]) === JSON.stringify([assist.trechosNaoAchados, assist.origens])) return;
     setAnalysisResult((prev) => (prev && ehAssistente(prev) && prev.ia === assist.ia ? { ...prev, ...(faltam ? { trechosNaoAchados: faltam } : {}), origens } : prev));
   }, [assist?.ia, assist?.verificacao, assist?.documentos, files]);
+
+  // --- dados do processo no painel de juntada: lidos das peças pelo sistema, com as correções da pessoa ---
+  const [basicosCorrigidos, setBasicosCorrigidos] = useState<DadosBasicos>({});
+  const semResultado = !analysisResult;
+  const basicosLidos = useMemo(() => (semResultado ? extrairDadosBasicos(files.filter((f) => !f.extraindo).map((f) => ({ papel: f.role, texto: f.textPreview ?? '' }))) : {}), [files, semResultado]);
+  const basicos: DadosBasicos = { ...basicosLidos, ...basicosCorrigidos };
+  useEffect(() => {
+    // outro exame: as correções eram das peças retiradas
+    if (!files.length) setBasicosCorrigidos({});
+  }, [files.length]);
+  const conhecidosDe = (d: DadosBasicos) => CAMPOS_BASICOS.filter((c) => d[c]?.trim());
 
   const [exames, setExames] = useState<ExameCopilot[]>([]);
   const [pastaCopilot, setPastaCopilot] = useState<PastaCopilot | null>(null);
@@ -565,6 +614,8 @@ export default function App() {
     analistaCopilot && 'Escolher Claude, Gemini ou GPT como motor do analista nas configurações (o assistente usa a API)',
     semChaveAnalista && `Configurar a chave de API do ${nomeMotor(provider).nome}`,
     extraindo && 'Aguardar a leitura dos PDFs',
+    assist && files.some((f) => !f.extraindo && !f.textPreview?.trim() && !enviadaComoImagem(f)) && 'Escolher de novo os arquivos em “Ver peças”: há peça digitalizada, que não fica guardada no servidor',
+    ...(analysisResult ? [] : problemasDosBasicos(basicos)),
     bytesPdf > LIMITES.maxBytesTotal &&
       `Reduzir os PDFs enviados como arquivo: somam ${(bytesPdf / 1048576).toFixed(0)} MB (limite de ${(LIMITES.maxBytesTotal / 1048576).toFixed(0)} MB). Envie como texto os que têm camada de texto.`,
   ].filter((x): x is string => Boolean(x));
@@ -689,7 +740,7 @@ export default function App() {
   const rodarVerificacao = async (r: Pick<ResultadoAssistente, 'questoes' | 'meta' | 'documentos' | 'instrucoes'>, reqs: Requisitos[]) => {
     const exame = r.meta.geradoEm;
     if (!verificadorApi || !reqs.length) return;
-    if (!pecasDoExame(r)) return setVerEstado({});
+    if (!pecasProntas(r)) return setVerEstado({});
     if (!usaServidor(verificadorApi) && !chaves[verificadorApi]) return setVerEstado({ erro: `Configure a chave do ${nomeMotor(verificadorApi).nome} para o verificador conferir os demais requisitos.` });
     const nums = new Set(reqs.map((x) => x.numero));
     const qs = r.questoes.filter((q) => nums.has(q.numero));
@@ -747,7 +798,7 @@ export default function App() {
     const exame = r.meta.geradoEm;
     const qs = questoesParaRequisitos(r.questoes, r.decisaoPrejudicial === 'discordo');
     if (!qs.length) return;
-    if (!pecasDoExame(r)) return setReqEstado({});
+    if (!pecasProntas(r)) return setReqEstado({});
     const controller = new AbortController();
     reqAbortRef.current = controller;
     setReqEstado({ andamento: 'Pedido 3: examinando os demais requisitos…' });
@@ -782,6 +833,8 @@ export default function App() {
       });
       await juntarMapa(exame, anonimo.mapa);
       aplicarRequisitos(exame, resp);
+      // exame que só agora passou a ser anonimizado
+      if (naTela(exame) && !r.anonimizacao) enfileirarPecas(exame, anonimo);
       if (naTela(exame)) setReqEstado({});
       concluido = resp.requisitos;
     } catch (err) {
@@ -817,7 +870,7 @@ export default function App() {
         aplicarRequisitos(exame, r);
         setReqEstado({});
         // com os arquivos ainda na tela, a verificação segue; sem eles, fica o botão "Verificar agora" desabilitado
-        if (pecasDoExame(assist)) void rodarVerificacao(assist, r.requisitos);
+        if (pecasProntas(assist)) void rodarVerificacao(assist, r.requisitos);
       } else {
         aplicarVerificacao(exame, r);
         setVerEstado({});
@@ -929,6 +982,8 @@ export default function App() {
     const timeoutId = setTimeout(() => controller.abort(new DOMException('timeout', 'TimeoutError')), TIMEOUT_CLIENTE_MS);
     setReqEstado({});
     setVerEstado({});
+    // o que não veio da IA continua valendo, com as correções feitas depois
+    const informados: DadosBasicos = Object.fromEntries((base.informados ?? []).map((c) => [c, base.dados[c]]));
     setReproc({ exame, andamento: 'Retirando nomes e documentos das peças…' });
     try {
       const anonimo = await prepararEnvio(instrucoes, exame);
@@ -942,16 +997,18 @@ export default function App() {
         files,
         instrucoes,
         prompts,
+        conhecidos: conhecidosDe(informados),
         anonimo,
         signal: controller.signal,
         onStage: (m) => naTela(exame) && setReproc({ exame, andamento: m }),
       });
       if (!naTela(exame)) return;
-      const novo = resultadoInicial(r, base.documentos, instrucoes);
+      const novo = resultadoInicial(r, base.documentos, instrucoes, informados);
       // o registro continua com o número que já tinha
       const autos = base.dados.autos || novo.dados.autos;
       const data: ResultadoAssistente = { ...novo, dados: { ...novo.dados, autos }, ia: { ...novo.ia, dados: { ...novo.ia.dados, autos } }, anonimizacao: { resumo: anonimo.mapa.resumo } };
       await salvarMapa(data.meta.geradoEm, anonimo.mapa, registroRef.current?.id);
+      enfileirarPecas(data.meta.geradoEm, anonimo);
       setSecurityWarnings(r.avisosSeguranca ?? []);
       resultRef.current = data;
       setAnalysisResult(data);
@@ -1005,6 +1062,7 @@ export default function App() {
         files,
         instrucoes: notes,
         prompts,
+        conhecidos: conhecidosDe(basicos),
         anonimo,
         signal: controller.signal,
         onStage: (m) => {
@@ -1019,10 +1077,12 @@ export default function App() {
           r,
           files.map((f) => ({ nome: f.name.slice(0, 300), tipo: f.role, ...(f.paginas ? { paginas: f.paginas } : {}) })),
           notes,
+          basicos,
         ),
         anonimizacao: { resumo: anonimo.mapa.resumo },
       };
       await salvarMapa(data.meta.geradoEm, anonimo.mapa);
+      enfileirarPecas(data.meta.geradoEm, anonimo);
       setSecurityWarnings(r.avisosSeguranca ?? []);
       abrirResultado(data);
       criarRegistro(data);
@@ -1175,6 +1235,7 @@ export default function App() {
     setRegistro(null);
     setOrigemRegistro('inicio');
     pecasGuardadasRef.current = '';
+    setPecasDoServidor('');
     setPecasNaoGuardadas(false);
     setDuplicado(null);
     setAcessoAberto(false);
@@ -1242,7 +1303,9 @@ export default function App() {
     try {
       const c = await nuvem.casos.obter(id);
       // as peças na tela são de outro exame, ainda que com os mesmos nomes de arquivo: valem só as deste registro
-      const doCaso = pecas.length ? pecas : usuario ? await lerPecasGuardadas(usuario.id, id) : [];
+      const daqui = pecas.length ? pecas : usuario ? await lerPecasGuardadas(usuario.id, id) : [];
+      setPecasDoServidor('');
+      const doCaso = daqui.length ? daqui : await buscarPecasNoServidor(id, c.dados);
       adotarCaso(c);
       setOrigemRegistro(origem);
       pecasGuardadasRef.current = doCaso.length && !pecas.length ? id : '';
@@ -1396,6 +1459,9 @@ export default function App() {
             etapas={etapasInicio}
             onCancel={() => abortRef.current?.abort()}
             canAnalyze={!faltando}
+            basicos={basicos}
+            basicosLidos={basicosLidos}
+            onBasico={(c, v) => setBasicosCorrigidos((d) => ({ ...d, [c]: v }))}
             pendencias={pendencias}
             casos={casos}
             buscaCasos={buscaCasos}
@@ -1470,7 +1536,7 @@ export default function App() {
 
             {assist && nomesAusentes && (
               <Nota tom="atencao" className="my-4">
-                <strong className="font-semibold text-tinta">Os nomes das partes não estão neste navegador.</strong> Eles ficam guardados só onde o exame foi feito. Use “Ver peças” para escolher as mesmas peças e refazê-los, ou preencha os campos Recorrente e Recorrido.
+                <strong className="font-semibold text-tinta">Os nomes das partes não estão neste navegador.</strong> Eles ficam guardados só onde o exame foi feito. Use “Ver peças” para escolher os mesmos arquivos e refazê-los, ou preencha os campos Recorrente e Recorrido.
               </Nota>
             )}
             {assist?.anonimizacao && !nomesAusentes && mapasNaoGuardados() && (
@@ -1489,8 +1555,8 @@ export default function App() {
                 verificacao={verEstado}
                 verificador={verificadorApi ? nomeMotor(verificadorApi).nome : null}
                 onVerificar={() => rodarVerificacao(assist, assist.ia.requisitos ?? assist.requisitos ?? [])}
-                semArquivos={!pecasDoExame(assist)}
-                pecas={assist.meta?.provedor === 'exemplo' ? undefined : { files: pecasDoExame(assist) ? files : null, naoGuardadas: pecasNaoGuardadas, onEscolher: escolherPecas, onApagar: apagarPecasDaqui }}
+                semArquivos={!pecasProntas(assist)}
+                pecas={assist.meta?.provedor === 'exemplo' ? undefined : { files: pecasDoExame(assist) ? files : null, naoGuardadas: pecasNaoGuardadas, doServidor: pecasDoServidor || undefined, semNomes: nomesAusentes, onEscolher: escolherPecas, onApagar: apagarPecasDaqui }}
                 onWord={(t) => baixarTextoWord(t, numeroDe(assist))}
                 onNovoExame={handleReset}
                 onCasoAvaliacao={assist.meta?.provedor === 'exemplo' ? undefined : guardarCasoAvaliacao}

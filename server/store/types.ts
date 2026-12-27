@@ -37,6 +37,12 @@ export interface Montagem {
   alteracoes?: Alteracao[];
 }
 
+export interface PecasGuardadas {
+  dados: Buffer;
+  em: string;
+  expiraEm: string;
+}
+
 export interface Store {
   usuarios: {
     contar(): Promise<number>;
@@ -70,6 +76,18 @@ export interface Store {
     ler(nome: string): Promise<{ dados: Buffer; em: string } | null>;
     gravar(nome: string, dados: Buffer, em: string): Promise<void>;
   };
+  /**
+   * Texto sem os dados das pessoas das peças de cada exame (id = id do registro), compactado. Expira sozinho: `ler` não
+   * devolve o que venceu, `limpar` apaga, e no Firestore há ainda a política de TTL do campo `expiraEm`.
+   */
+  pecas: {
+    ler(id: string, agora?: Date): Promise<PecasGuardadas | null>;
+    gravar(id: string, p: PecasGuardadas): Promise<void>;
+    excluir(id: string): Promise<void>;
+    limpar(agora?: Date): Promise<number>;
+  };
+  /** Espaço ocupado pelos arquivos guardados (bytes gravados). */
+  espaco(): Promise<{ pecas: { itens: number; bytes: number }; bases: { itens: number; bytes: number } }>;
   /** Banco de decisões aprovadas (id = id do registro de origem). */
   decisoes: {
     listar(): Promise<Decisao[]>;

@@ -19,6 +19,7 @@ const pad = (n: number) => String(n).padStart(6, '0');
  *  casos/{id}/historico/{versão com 6 dígitos}  base/{hash da chave}
  *  decisoes/{id do registro}  (banco de decisões aprovadas; conteúdo em `dadosJson`, sem índice)
  *  arquivos/{nome} e arquivos/{nome}/partes/{6 dígitos}  (cópia da base de temas do STJ)
+ *  pecas/{id do registro} e pecas/{id}/pedacos/{6 dígitos}  (texto anonimizado das peças, compactado; `expiraEm` tem TTL)
  *  sistema/{nome}  (configuração pequena, ex.: chave geral cifrada e consumo do mês; conteúdo em `dadosJson`, sem índice)
  */
 /**
@@ -29,9 +30,9 @@ export const idArquivo = (nome: string) => nome.replace(/\//g, '__');
 
 const CAMPOS_RESUMO: Array<keyof CasoResumo> = ['id', 'numeroProcesso', 'materia', 'status', 'versao', 'criadoPor', 'criadoEm', 'atualizadoPor', 'atualizadoEm', 'recurso', 'acesso'];
 
-export async function criarStoreFirestore(projectId?: string): Promise<Store> {
-  const { Firestore } = await import('@google-cloud/firestore');
-  const db: Firestore = new Firestore({ projectId, ignoreUndefinedProperties: true });
+export async function criarStoreFirestore(projectId?: string, databaseId?: string): Promise<Store> {
+  const { Firestore, Timestamp } = await import('@google-cloud/firestore');
+  const db: Firestore = new Firestore({ projectId, ...(databaseId ? { databaseId } : {}), ignoreUndefinedProperties: true });
 
   const paraCaso = (d: FirebaseFirestore.DocumentData): Caso => {
     const { dadosJson, numeroNormalizado: _n, ...resto } = d;
@@ -43,6 +44,9 @@ export async function criarStoreFirestore(projectId?: string): Promise<Store> {
   };
   const gravavel = (c: Caso) => ({ ...resumoDe(c), numeroNormalizado: soDigitos(c.numeroProcesso), dadosJson: JSON.stringify(c.dados) });
   const histDoc = (c: Caso, resumo: string[], alteracoes?: Alteracao[]) => ({ versao: c.versao, por: c.atualizadoPor, em: c.atualizadoEm, resumo, ...(alteracoes?.length ? { alteracoes } : {}), dadosJson: JSON.stringify(c.dados) });
+
+  const PARTE = 900 * 1024;
+  const apagarPecas = async (ref: FirebaseFirestore.DocumentReference) => void (await db.recursiveDelete(ref));
 
   return {
     usuarios: {
@@ -190,7 +194,6 @@ export async function criarStoreFirestore(projectId?: string): Promise<Store> {
       },
       async gravar(nome, dados, em) {
         const ref = db.collection('arquivos').doc(idArquivo(nome));
-        const PARTE = 900 * 1024;
         const n = Math.max(1, Math.ceil(dados.length / PARTE));
         const existentes = await ref.collection('partes').get();
         const lote = db.batch();
@@ -199,6 +202,46 @@ export async function criarStoreFirestore(projectId?: string): Promise<Store> {
         lote.set(ref, { em, partes: n, tamanho: dados.length });
         await lote.commit();
       },
+    },
+    // cada pedaço leva o próprio `expiraEm`: a política de TTL não apaga subcoleções
+    pecas: {
+      async ler(id, agora = new Date()) {
+        const ref = db.collection('pecas').doc(id);
+        const meta = await ref.get();
+        if (!meta.exists) return null;
+        const { em, expiraEm, partes } = meta.data() as { em: string; expiraEm: FirebaseFirestore.Timestamp; partes: number };
+        if (expiraEm.toMillis() <= agora.getTime()) return null;
+        const docs = await ref.collection('pedacos').get();
+        // conta só os pedaços desta gravação; faltando algum, é como se não houvesse nada
+        const daqui = docs.docs.filter((d) => d.data().em === em);
+        if (daqui.length !== partes) return null;
+        return { dados: Buffer.concat(daqui.map((d) => Buffer.from(d.data().dados as Buffer))), em, expiraEm: expiraEm.toDate().toISOString() };
+      },
+      async gravar(id, p) {
+        const ref = db.collection('pecas').doc(id);
+        const n = Math.max(1, Math.ceil(p.dados.length / PARTE));
+        const expiraEm = Timestamp.fromDate(new Date(p.expiraEm));
+        const antigos = await ref.collection('pedacos').listDocuments();
+        const lote = db.batch();
+        for (let i = 0; i < n; i++) lote.set(ref.collection('pedacos').doc(pad(i)), { dados: p.dados.subarray(i * PARTE, (i + 1) * PARTE), em: p.em, expiraEm });
+        antigos.filter((d) => Number(d.id) >= n).forEach((d) => lote.delete(d));
+        lote.set(ref, { em: p.em, expiraEm, partes: n, tamanho: p.dados.length });
+        await lote.commit();
+      },
+      excluir: (id) => apagarPecas(db.collection('pecas').doc(id)),
+      async limpar(agora = new Date()) {
+        const q = await db.collection('pecas').where('expiraEm', '<=', Timestamp.fromDate(agora)).select().limit(200).get();
+        for (const d of q.docs) await apagarPecas(d.ref);
+        return q.size;
+      },
+    },
+    async espaco() {
+      const somar = async (colecao: string) => {
+        const q = await db.collection(colecao).select('tamanho').get();
+        return { itens: q.size, bytes: q.docs.reduce((t, d) => t + (Number(d.data().tamanho) || 0), 0) };
+      };
+      const [pecas, bases] = await Promise.all([somar('pecas'), somar('arquivos')]);
+      return { pecas, bases };
     },
     sistema: {
       async ler(nome) {
