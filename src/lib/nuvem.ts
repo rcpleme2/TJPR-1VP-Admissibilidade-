@@ -48,7 +48,7 @@ export interface ChaveGeralAdmin {
 
 export interface UsoAdmin {
   gasto: { mes: string; ilegivel: boolean; geralUsd: number; propriaUsd: number; usuarios: Array<{ id: string; nome: string; geralUsd: number; propriaUsd: number; pedidos: number }> };
-  espaco: { pecas: { itens: number; bytes: number }; bases: { itens: number; bytes: number }; local: string; guardaPecas: boolean; dias: number };
+  espaco: { pecas: { itens: number; bytes: number }; bases: { itens: number; bytes: number }; dias: number };
 }
 /** Texto anonimizado de uma peça, na ordem dos documentos do registro. */
 export type PecaNoServidor = { texto: string; paginas?: number };

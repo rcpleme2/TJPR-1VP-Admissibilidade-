@@ -1,7 +1,7 @@
 import type { AddressInfo } from 'node:net';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { CAMPOS_DADOS, CAMPOS_TRIAGEM, ResultadoAssistenteSchema } from '../shared/assistente';
-import { gravarPecas, guardaPecas, lerPecas } from '../server/pecas';
+import { gravarPecas, lerPecas } from '../server/pecas';
 import { criarStoreMemoria } from '../server/store/memory';
 
 process.env.SESSION_SECRET = 'segredo-de-teste-com-mais-de-32-caracteres!!';
@@ -15,11 +15,7 @@ const registro = (anonimizado: boolean) => {
   });
 };
 
-describe('prazo e local das peças no servidor', () => {
-  afterEach(() => {
-    delete process.env.STORE;
-    delete process.env.FIRESTORE_LOCAL;
-  });
+describe('prazo das peças no servidor', () => {
   it('guarda por 20 dias, recusa o vencido e apaga', async () => {
     const s = criarStoreMemoria();
     const em = new Date('2026-12-01T00:00:00Z');
@@ -31,17 +27,9 @@ describe('prazo e local das peças no servidor', () => {
     expect(await s.pecas.limpar(new Date('2026-12-21T00:00:00Z'))).toBe(1);
     expect((await s.espaco()).pecas).toEqual({ itens: 0, bytes: 0 });
   });
-  it('com o Firestore, só guarda com o banco no Brasil', () => {
-    process.env.STORE = 'firestore';
-    expect(guardaPecas()).toBe(false);
-    process.env.FIRESTORE_LOCAL = 'us-central1';
-    expect(guardaPecas()).toBe(false);
-    process.env.FIRESTORE_LOCAL = 'southamerica-east1';
-    expect(guardaPecas()).toBe(true);
-  });
 });
 
-describe('rotas das peças, do custo e da manutenção', () => {
+describe('rotas das peças e do custo', () => {
   let base = '';
   let admin = '';
   let assessor = '';
@@ -95,15 +83,6 @@ describe('rotas das peças, do custo e da manutenção', () => {
     expect(r.gasto.usuarios).toHaveLength(2);
     expect(r.gasto.usuarios[0]).toMatchObject({ nome: 'b@t.test', propriaUsd: 0.75, geralUsd: 1 });
     expect(r.gasto).toMatchObject({ propriaUsd: 0.75, geralUsd: 1, ilegivel: false });
-    expect(r.espaco).toMatchObject({ dias: 20, guardaPecas: true });
-  });
-  it('em manutenção, lê e não grava', async () => {
-    process.env.MANUTENCAO = '1';
-    try {
-      expect((await pedir('POST', '/api/casos', admin, { dados: registro(true) })).status).toBe(503);
-      expect((await pedir('GET', '/api/casos', admin)).status).toBe(200);
-    } finally {
-      delete process.env.MANUTENCAO;
-    }
+    expect(r.espaco).toMatchObject({ dias: 20 });
   });
 });

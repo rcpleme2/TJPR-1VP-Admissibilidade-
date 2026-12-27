@@ -78,7 +78,7 @@ export interface Store {
   };
   /**
    * Texto sem os dados das pessoas das peças de cada exame (id = id do registro), compactado. Expira sozinho: `ler` não
-   * devolve o que venceu, `limpar` apaga, e no Firestore há ainda a política de TTL do campo `expiraEm`.
+   * devolve o que venceu, `limpar` apaga.
    */
   pecas: {
     ler(id: string, agora?: Date): Promise<PecasGuardadas | null>;

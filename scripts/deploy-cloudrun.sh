@@ -12,16 +12,15 @@ gcloud config set project "$PROJECT_ID"
 gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
   secretmanager.googleapis.com firestore.googleapis.com
 
-# --- Firestore (modo nativo), em São Paulo -------------------------------------------------------------
-# Quem já mudou o banco para o Brasil (scripts/migrar-brasil.sh) continua nele.
-BANCO='(default)'
-if gcloud firestore databases describe --database=admissibilidade-br >/dev/null 2>&1; then
-  BANCO='admissibilidade-br'
-elif ! gcloud firestore databases describe --database='(default)' >/dev/null 2>&1; then
-  gcloud firestore databases create --database='(default)' --location=southamerica-east1 --type=firestore-native
+# --- Firestore (modo nativo) ---------------------------------------------------------------------
+if ! gcloud firestore databases describe --database='(default)' >/dev/null 2>&1; then
+  gcloud firestore databases create --database='(default)' --location="$REGION" --type=firestore-native
 fi
-LOCAL_BANCO="$(gcloud firestore databases describe --database="$BANCO" --format='value(locationId)')"
-./scripts/preparar-banco.sh "$BANCO" || true
+# Os dados extraídos ficam em campos de texto grandes: sem índice (o Firestore limita entradas de índice).
+gcloud firestore indexes fields update dadosJson --collection-group=casos --disable-indexes --database='(default)' || true
+gcloud firestore indexes fields update dadosJson --collection-group=historico --disable-indexes --database='(default)' || true
+gcloud firestore indexes fields update dadosJson --collection-group=decisoes --disable-indexes --database='(default)' || true
+gcloud firestore indexes fields update dadosJson --collection-group=sistema --disable-indexes --database='(default)' || true
 
 PROJECT_NUMBER="$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')"
 SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
@@ -71,7 +70,7 @@ gcloud run deploy "$SERVICE" \
   --concurrency 10 \
   --timeout 3600 \
   --set-secrets SESSION_SECRET=session-secret:latest,CHAVE_MESTRA=chave-mestra:latest,ADMIN_PASSWORD=admin-password:latest \
-  --set-env-vars NODE_ENV=production,STORE=firestore,ADMIN_EMAIL="$ADMIN_EMAIL",FIRESTORE_DATABASE="$BANCO",FIRESTORE_LOCAL="$LOCAL_BANCO"
+  --set-env-vars NODE_ENV=production,STORE=firestore,ADMIN_EMAIL="$ADMIN_EMAIL"
 
 echo
 echo "URL: $(gcloud run services describe "$SERVICE" --region "$REGION" --format='value(status.url)')"

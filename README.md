@@ -113,8 +113,8 @@ Cada análise gera um **registro por processo** (chave: número CNJ, com dígito
 - **Peças anonimizadas** (`server/pecas.ts`): o texto enviado à IA, com as marcas no lugar dos nomes, fica no servidor por 20 dias contados do
   processamento (`DIAS_PECAS_SERVIDOR`), inclusive nos registros restritos, e só para quem pode abrir o registro. Serve para reabrir as peças e
   reprocessar em outro computador. PDF nunca é guardado (de peça digitalizada fica só o aviso), nem o nome do arquivo além do que já está no
-  registro. Vencido o prazo, o servidor recusa a leitura e apaga; no Firestore, a política de TTL apaga mesmo com o sistema parado. Só vale com o
-  banco no Brasil (`FIRESTORE_LOCAL=southamerica-…`): até a mudança, nada é guardado. O registro do exame não expira.
+  registro. Vencido o prazo, o servidor recusa a leitura
+  e apaga: ao ligar e a cada hora de uso. O registro do exame não expira.
 - **Consistência:** os campos derivados (prazos e verificação de precedentes) são **recalculados no servidor** a cada gravação, com a base de
   súmulas compartilhada; controle de versão otimista (edição concorrente gera aviso de conflito, sem perder dados); um registro por processo;
   salvar sem alteração não cria versão.
@@ -122,12 +122,9 @@ Cada análise gera um **registro por processo** (chave: número CNJ, com dígito
 - **Usuários:** login por e-mail e senha (scrypt), sessão persistente em cookie HttpOnly/SameSite=Strict (400 dias, renovado a cada dia de uso; cai ao sair, trocar a senha ou desativar a conta), papéis `admin` e `assessor`, desativação de contas.
   Todos os usuários veem e editam os registros; excluir é do autor ou de um admin. Admin gerencia usuários em "Conta e usuários".
 - **Base de súmulas e temas:** compartilhada pela equipe (cadastros ficam com autor e data).
-- **Banco no Brasil:** o local de um banco do Firestore não muda depois de criado. `scripts/migrar-brasil.sh` cria outro em São Paulo, copia,
-  confere e troca `FIRESTORE_DATABASE`; o antigo fica intacto até ser apagado à mão. Bancos com nome próprio não têm cota gratuita. O Cloud Run
-  e os provedores de IA continuam processando fora do país: a mudança é só do armazenamento.
 - **Custos e espaço** (Configurações, só administrador): gasto do mês de cada usuário com a chave geral e com a própria
   (`uso-chave-propria-AAAA-MM`) e tamanho dos arquivos guardados.
-- **Armazenamento:** `STORE=firestore` (Cloud Run), `STORE=file` (desenvolvimento, `DATA_DIR`) ou `memory` (testes).
+- **Armazenamento:** `STORE=firestore` (Cloud Run; camada gratuita do Firestore), `STORE=file` (desenvolvimento, `DATA_DIR`) ou `memory` (testes).
   Em desenvolvimento, se não houver usuários, cria-se `admin@local.test` com senha impressa no console.
 
 ## Base de temas do STJ (dados abertos)

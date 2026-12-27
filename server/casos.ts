@@ -27,7 +27,7 @@ import { EntradasPrazoSchema } from '../shared/schema';
 import { relatorioDivergencias, type RegistroParaRelatorio } from '../shared/divergencias';
 import { aplicarEdicao, EdicaoDecisaoSchema, exameCompleto, filtrarDecisoes, FiltroDecisoesSchema, indiceDecisoes, montarDecisao, type Decisao } from '../shared/decisoes';
 import { alteracoesDetalhadas } from '../shared/trilha';
-import { criarLimpeza, gravarPecas, guardaPecas, identificadoresNasPecas, lerPecas, PecasSchema } from './pecas';
+import { criarLimpeza, gravarPecas, identificadoresNasPecas, lerPecas, PecasSchema } from './pecas';
 import type { Store } from './store/types';
 
 /**
@@ -273,7 +273,6 @@ export function criarRotasCasos(store: Store, avisar: (e: Record<string, unknown
 
   // --- texto anonimizado das peças (server/pecas) ---
   casos.put('/:id/pecas', async (req, res) => {
-    if (!guardaPecas()) return res.status(503).json({ error: 'O armazenamento das peças ainda não está ativo.', codigo: 'pecas_inativo' });
     const p = PecasSchema.safeParse(req.body);
     if (!p.success) return res.status(400).json({ error: 'Peças em formato inválido.' });
     const c = await casoPermitido(req, res);

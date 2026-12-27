@@ -21,12 +21,6 @@ export const PecasSchema = z.object({
 });
 export type Pecas = z.infer<typeof PecasSchema>['pecas'];
 
-/** Onde o banco está; vazio se não informado. */
-export const localDoBanco = () => (process.env.FIRESTORE_LOCAL ?? '').trim();
-const usaFirestore = () => (process.env.STORE || (process.env.NODE_ENV === 'production' ? 'firestore' : 'file')) === 'firestore';
-/** As peças só são guardadas com o banco no Brasil. Fora do Firestore (testes, desenvolvimento) o banco é local. */
-export const guardaPecas = () => !usaFirestore() || localDoBanco().startsWith('southamerica-');
-
 /** Tipos de identificador ainda presentes no texto (nunca os valores), ou null. */
 export function identificadoresNasPecas(pecas: Pecas): Record<string, number> | null {
   const r = identificadores(pecas.map((p) => p.texto).join('\n')) as Record<string, number>;
@@ -45,7 +39,7 @@ export async function lerPecas(store: Store, id: string, agora = new Date()): Pr
   return g ? { pecas: JSON.parse((await descompactar(g.dados)).toString('utf8')) as Pecas, expiraEm: g.expiraEm } : null;
 }
 
-/** Apaga o que venceu ao ligar e a cada hora de uso (a política de TTL do banco cobre o tempo em que o servidor está parado). */
+/** Apaga o que venceu ao ligar e a cada hora de uso. */
 export function criarLimpeza(store: Store, avisar: (e: Record<string, unknown>) => void) {
   let proxima = 0;
   return () => {

@@ -1,4 +1,3 @@
-import { guardaPecas, localDoBanco } from './pecas';
 import { DIAS_PECAS_SERVIDOR } from '../shared/regras';
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -111,11 +110,6 @@ export function createApp(store: Store) {
   configurarNiveisPermitidos(() => chaveGeral.niveisPermitidos());
   const rotas = criarRotasCasos(store, auditar);
   app.use('/api', exigirAjax);
-  // durante a mudança do banco (scripts/migrar-brasil.sh), nada é gravado: o que entrasse no banco antigo se perderia
-  app.use('/api', (req, res, next) => {
-    if (process.env.MANUTENCAO !== '1' || req.method === 'GET' || req.path === '/auth/login') return next();
-    res.status(503).json({ error: 'O sistema está em manutenção por alguns minutos e não grava alterações agora. Tente de novo em instantes.', codigo: 'manutencao' });
-  });
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
@@ -319,7 +313,7 @@ export function createApp(store: Store) {
   app.get('/api/admin/uso', autenticar, exigirAdmin, async (req: Request, res: Response) => {
     const mes = /^\d{4}-(0[1-9]|1[0-2])$/.test(String(req.query.mes ?? '')) ? String(req.query.mes) : mesAtual();
     const [gasto, espaco] = await Promise.all([chaveGeral.gastoDeTodos(await store.usuarios.listar(), mes), store.espaco()]);
-    res.json({ gasto, espaco: { ...espaco, local: localDoBanco(), guardaPecas: guardaPecas(), dias: DIAS_PECAS_SERVIDOR } });
+    res.json({ gasto, espaco: { ...espaco, dias: DIAS_PECAS_SERVIDOR } });
   });
 
   type Chave = { chave: string; doUsuario: boolean; geral: boolean };

@@ -19,7 +19,7 @@ const pad = (n: number) => String(n).padStart(6, '0');
  *  casos/{id}/historico/{versão com 6 dígitos}  base/{hash da chave}
  *  decisoes/{id do registro}  (banco de decisões aprovadas; conteúdo em `dadosJson`, sem índice)
  *  arquivos/{nome} e arquivos/{nome}/partes/{6 dígitos}  (cópia da base de temas do STJ)
- *  pecas/{id do registro} e pecas/{id}/pedacos/{6 dígitos}  (texto anonimizado das peças, compactado; `expiraEm` tem TTL)
+ *  pecas/{id do registro} e pecas/{id}/pedacos/{6 dígitos}  (texto anonimizado das peças, compactado, com validade em `expiraEm`)
  *  sistema/{nome}  (configuração pequena, ex.: chave geral cifrada e consumo do mês; conteúdo em `dadosJson`, sem índice)
  */
 /**
@@ -30,9 +30,9 @@ export const idArquivo = (nome: string) => nome.replace(/\//g, '__');
 
 const CAMPOS_RESUMO: Array<keyof CasoResumo> = ['id', 'numeroProcesso', 'materia', 'status', 'versao', 'criadoPor', 'criadoEm', 'atualizadoPor', 'atualizadoEm', 'recurso', 'acesso'];
 
-export async function criarStoreFirestore(projectId?: string, databaseId?: string): Promise<Store> {
+export async function criarStoreFirestore(projectId?: string): Promise<Store> {
   const { Firestore, Timestamp } = await import('@google-cloud/firestore');
-  const db: Firestore = new Firestore({ projectId, ...(databaseId ? { databaseId } : {}), ignoreUndefinedProperties: true });
+  const db: Firestore = new Firestore({ projectId, ignoreUndefinedProperties: true });
 
   const paraCaso = (d: FirebaseFirestore.DocumentData): Caso => {
     const { dadosJson, numeroNormalizado: _n, ...resto } = d;
@@ -203,7 +203,7 @@ export async function criarStoreFirestore(projectId?: string, databaseId?: strin
         await lote.commit();
       },
     },
-    // cada pedaço leva o próprio `expiraEm`: a política de TTL não apaga subcoleções
+    // cada pedaço leva o próprio `expiraEm`, para aceitar uma política de TTL do banco, se um dia for ligada
     pecas: {
       async ler(id, agora = new Date()) {
         const ref = db.collection('pecas').doc(id);

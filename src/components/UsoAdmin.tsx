@@ -88,10 +88,6 @@ export const UsoAdmin: React.FC = () => {
           <dd className="font-medium text-tinta sm:text-right">{tamanho(e.pecas.bytes + e.bases.bytes)}</dd>
         </dl>
         <p className="text-[12px] text-tinta-3">Tamanho dos arquivos compactados. Não inclui os registros dos exames, que são dados do banco. PDFs não são guardados.</p>
-        {!e.guardaPecas && (
-          <Nota tom="atencao">As peças ainda não estão sendo guardadas: o banco de dados não está configurado como localizado no Brasil. Execute a mudança para São Paulo (scripts/migrar-brasil.sh).</Nota>
-        )}
-        {e.local && <p className="text-[13px] text-tinta-2">Local do banco de dados: {e.local === 'southamerica-east1' ? 'São Paulo, Brasil' : e.local}.</p>}
       </section>
     </div>
   );
