@@ -348,11 +348,11 @@ export function nomeProprio(n: string): string {
     .join(' ');
 }
 
-/** Citação no padrão do manual de redação: "AgInt no AREsp 3.121.492, Rel. Min. Daniela Teixeira, Terceira Turma, julgado em 27.10.2026". */
+/** Citação no padrão do manual de redação: "AgInt no AREsp 3.121.492, Rel. Min. Daniela Teixeira, Terceira Turma, julgado em 27/10/2026". */
 export function citacaoAcordao(a: Pick<AcordaoEncontrado, 'processo' | 'relator' | 'orgao' | 'data' | 'publicacao'>): string {
   const data = dataBr(a.data);
   const pub = a.publicacao?.match(/^(\S+) (\d{2})\/(\d{2})\/(\d{4})$/);
-  return `${a.processo}, Rel. Min. ${nomeProprio(a.relator.replace(/^MIN(ISTR[OA])?\.?\s+/i, ''))}, ${a.orgao}${data ? `, julgado em ${data}` : ''}${pub ? `, ${pub[1]} de ${pub[2]}-${pub[3]}-${pub[4]}` : ''}`;
+  return `${a.processo}, Rel. Min. ${nomeProprio(a.relator.replace(/^MIN(ISTR[OA])?\.?\s+/i, ''))}, ${a.orgao}${data ? `, julgado em ${data}` : ''}${pub ? `, ${pub[1]} de ${pub[2]}/${pub[3]}/${pub[4]}` : ''}`;
 }
 
 /** Ementa seguida da referência entre parênteses, como se transcreve em decisão. */

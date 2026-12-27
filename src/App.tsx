@@ -8,7 +8,7 @@ import { ConfiguracoesModal } from './components/ConfiguracoesModal';
 import { ENTRADAS_VAZIAS } from './components/PrazoForm';
 import { AssistenteView } from './components/AssistenteView';
 import { ProcessandoExame } from './components/ProcessandoExame';
-import { comRequisitos, passoAtual, questoesParaRequisitos, resultadoInicial, type ItemVerificacao, type LogEtapa, type Requisitos, type ResultadoAssistente } from '../shared/assistente';
+import { comRequisitos, faltamRequisitos, passoAtual, questoesParaRequisitos, resultadoInicial, type ItemVerificacao, type LogEtapa, type Requisitos, type ResultadoAssistente } from '../shared/assistente';
 import {
   AdmissibilityAnalysisResult,
   ChecklistStatus,
@@ -38,7 +38,7 @@ import { consolidar } from '../shared/agenteChecagens';
 import { detectarInjecao } from '../shared/injecao';
 import { useFilaLote } from './lib/useFilaLote';
 import type { ProcessoNaFila } from './lib/filaLote';
-import { trechosNaoAchados } from '../shared/trechos';
+import { origensDosTrechos, trechosNaoAchados } from '../shared/trechos';
 import { mesmoArquivo, mapaVazio, montarEnvio, enviadaComoImagem, restaurarResposta, SEM_ESCOLHAS, textosCanonicos, type EnvioAnonimo, type MapaExame } from './lib/envioAnonimo';
 import { apagarMapasDoCaso, definirUsuarioDosMapas, juntarMapa, lerMapa, mapaCarregado, mapasNaoGuardados, salvarMapa } from './lib/mapaNomes';
 import { comMarcasDoRegistro, temMarca } from '../shared/anonimizacao';
@@ -78,6 +78,7 @@ const Carregando = () => (
   </p>
 );
 import { ArrowLeft, Download, Plus, X } from 'lucide-react';
+import { LOTE_POR_PASTA } from '../shared/regras';
 
 type Aba = 'dashboard' | 'checklist' | 'precedentes';
 /** O agente faz duas chamadas, com pesquisa nas fontes oficiais: pode levar vários minutos. */
@@ -299,6 +300,8 @@ export default function App() {
   const largarPedidos = () => {
     reqAbortRef.current?.abort();
     verAbortRef.current?.abort();
+    abortRef.current?.abort();
+    setReproc(null);
     setReqEstado({});
     setVerEstado({});
   };
@@ -448,7 +451,7 @@ export default function App() {
   definirUsuarioDosMapas(usuario?.id);
   const [conferencia, setConferencia] = useState<{ files: UploadedFileItem[]; notes: string; antes: MapaExame | null; concluir: (e: EnvioAnonimo | null) => void } | null>(null);
   /** Peças sem os dados das pessoas. Com dúvida ou peça sem texto, abre a conferência e espera; null = a pessoa desistiu. */
-  const prepararEnvio = async (exame?: string): Promise<EnvioAnonimo | null> => {
+  const prepararEnvio = async (instrucoes: string, exame?: string): Promise<EnvioAnonimo | null> => {
     // deixa a tela mostrar o andamento antes do cálculo
     await new Promise((ok) => setTimeout(ok, 30));
     const r = resultRef.current;
@@ -457,10 +460,10 @@ export default function App() {
       const m = (await lerMapa(exame)) ?? mapaVazio();
       antes = { ...m, entradas: comMarcasDoRegistro(r, m.entradas) };
     }
-    const { envio, suspeitas } = montarEnvio(files, notes, antes?.escolhas ?? SEM_ESCOLHAS, antes);
+    const { envio, suspeitas } = montarEnvio(files, instrucoes, antes?.escolhas ?? SEM_ESCOLHAS, antes);
     const novas = files.filter((f) => enviadaComoImagem(f) && !antes?.escaneados.includes(f.name));
     if (!suspeitas.length && !novas.length) return envio;
-    return new Promise((concluir) => setConferencia({ files, notes, antes, concluir: (e) => (setConferencia(null), concluir(e)) }));
+    return new Promise((concluir) => setConferencia({ files, notes: instrucoes, antes, concluir: (e) => (setConferencia(null), concluir(e)) }));
   };
   const CONFERENCIA_CANCELADA = 'Nada foi enviado: a conferência da anonimização foi fechada sem concluir.';
 
@@ -523,10 +526,17 @@ export default function App() {
 
   // Trechos citados pela IA: confere no navegador se aparecem no texto das peças (só quando todas têm texto e são deste exame).
   useEffect(() => {
-    if (!assist || !pecasDoExame(assist) || files.some((f) => f.extraindo || !f.textPreview?.trim())) return;
-    const faltam = trechosNaoAchados(assist, assist.anonimizacao ? textosCanonicos(files, mapaCarregado(assist.meta.geradoEm) ?? mapaVazio()) : files.map((f) => f.textPreview!));
-    if (JSON.stringify(faltam) === JSON.stringify(assist.trechosNaoAchados)) return;
-    setAnalysisResult((prev) => (prev && ehAssistente(prev) && prev.ia === assist.ia ? { ...prev, trechosNaoAchados: faltam } : prev));
+    // a análise aprovada não muda; peça sem texto (escaneada) fica com a página informada pela IA
+    if (!assist || assist.aprovacao || !pecasDoExame(assist) || files.some((f) => f.extraindo)) return;
+    const textos = assist.anonimizacao ? textosCanonicos(files, mapaCarregado(assist.meta.geradoEm) ?? mapaVazio()) : files.map((f) => f.textPreview ?? '');
+    const todas = files.every((f) => f.textPreview?.trim());
+    const faltam = todas ? trechosNaoAchados(assist, textos) : assist.trechosNaoAchados;
+    const origens = origensDosTrechos(
+      assist,
+      files.map((f, i) => ({ doc: assist.documentos.findIndex((d) => d.nome === f.name.slice(0, 300)), tipo: f.role, texto: textos[i] })),
+    );
+    if (JSON.stringify([faltam, origens]) === JSON.stringify([assist.trechosNaoAchados, assist.origens])) return;
+    setAnalysisResult((prev) => (prev && ehAssistente(prev) && prev.ia === assist.ia ? { ...prev, ...(faltam ? { trechosNaoAchados: faltam } : {}), origens } : prev));
   }, [assist?.ia, assist?.verificacao, assist?.documentos, files]);
 
   const [exames, setExames] = useState<ExameCopilot[]>([]);
@@ -658,9 +668,9 @@ export default function App() {
    * Envio anonimizado de um exame já aberto. Exame feito sem anonimização (lote, registro antigo) passa a ser gravado
    * com marcas a partir daqui.
    */
-  const anonimizarExame = async (exame: string, avisar: (e: { erro: string }) => void): Promise<EnvioAnonimo | null> => {
+  const anonimizarExame = async (exame: string, instrucoes: string, avisar: (e: { erro: string }) => void): Promise<EnvioAnonimo | null> => {
     try {
-      const e = await prepararEnvio(exame);
+      const e = await prepararEnvio(instrucoes, exame);
       if (!naTela(exame)) return null;
       if (!e) {
         avisar({ erro: CONFERENCIA_CANCELADA });
@@ -676,7 +686,7 @@ export default function App() {
   };
 
   /** Verificação independente do pedido 3: o verificador confere as respostas do analista (não as correções da pessoa). */
-  const rodarVerificacao = async (r: Pick<ResultadoAssistente, 'questoes' | 'meta' | 'documentos'>, reqs: Requisitos[]) => {
+  const rodarVerificacao = async (r: Pick<ResultadoAssistente, 'questoes' | 'meta' | 'documentos' | 'instrucoes'>, reqs: Requisitos[]) => {
     const exame = r.meta.geradoEm;
     if (!verificadorApi || !reqs.length) return;
     if (!pecasDoExame(r)) return setVerEstado({});
@@ -687,7 +697,7 @@ export default function App() {
     verAbortRef.current = controller;
     setVerEstado({ andamento: 'Verificação do pedido 3: enviando…' });
     setPedidoAtivo('verificacao');
-    const anonimo = await anonimizarExame(exame, setVerEstado);
+    const anonimo = await anonimizarExame(exame, r.instrucoes ?? '', setVerEstado);
     if (!anonimo || controller.signal.aborted) {
       verAbortRef.current = null;
       return setPedidoAtivo(null);
@@ -701,7 +711,7 @@ export default function App() {
         modelos: modelosEtapas(),
         apiKey: chaveDe(verificadorApi),
         files,
-        instrucoes: notes,
+        instrucoes: r.instrucoes ?? '',
         prompts,
         questoes: qs,
         requisitos: reqs,
@@ -743,7 +753,7 @@ export default function App() {
     setReqEstado({ andamento: 'Pedido 3: examinando os demais requisitos…' });
     setVerEstado({});
     setPedidoAtivo('requisitos');
-    const anonimo = await anonimizarExame(exame, setReqEstado);
+    const anonimo = await anonimizarExame(exame, r.instrucoes ?? '', setReqEstado);
     if (!anonimo || controller.signal.aborted) {
       reqAbortRef.current = null;
       return setPedidoAtivo(null);
@@ -758,7 +768,7 @@ export default function App() {
         modelos: modelosEtapas(),
         apiKey: chaveDe(provider),
         files,
-        instrucoes: notes,
+        instrucoes: r.instrucoes ?? '',
         prompts,
         questoes: qs,
         anonimo,
@@ -897,8 +907,67 @@ export default function App() {
     if (!assist) return;
     const novo: ResultadoAssistente = { ...assist, decisaoPrejudicial: d, minutaEditada: undefined };
     setAnalysisResult(novo);
-    if (d === 'discordo') rodarRequisitos(novo);
+    if (d === 'discordo' && faltamRequisitos(novo)) rodarRequisitos(novo);
   };
+
+  // --- reprocessar o registro aberto, com novas orientações ---
+  const [reproc, setReproc] = useState<{ exame: string; andamento?: string; erro?: string } | null>(null);
+  const reprocessar = async (instrucoes: string, tudo: boolean) => {
+    if (!assist || pedidoAtivo) return;
+    const base = assist;
+    const exame = base.meta.geradoEm;
+    if (faltando) return setReproc({ exame, erro: `${faltando}.` });
+    setReproc(null);
+    if (!tudo) {
+      // o exame só muda quando a resposta chega (comRequisitos); se falhar, fica como estava
+      const novo: ResultadoAssistente = { ...base, instrucoes: instrucoes || undefined };
+      setAnalysisResult(novo);
+      return rodarRequisitos(novo);
+    }
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const timeoutId = setTimeout(() => controller.abort(new DOMException('timeout', 'TimeoutError')), TIMEOUT_CLIENTE_MS);
+    setReqEstado({});
+    setVerEstado({});
+    setReproc({ exame, andamento: 'Retirando nomes e documentos das peças…' });
+    try {
+      const anonimo = await prepararEnvio(instrucoes, exame);
+      if (!naTela(exame)) return;
+      if (!anonimo) return setReproc({ exame, erro: CONFERENCIA_CANCELADA });
+      const r = await apiAssistente.inicio({
+        provider,
+        model: nivelDe(provider),
+        modelos: modelosEtapas(),
+        apiKey: chaveDe(provider),
+        files,
+        instrucoes,
+        prompts,
+        anonimo,
+        signal: controller.signal,
+        onStage: (m) => naTela(exame) && setReproc({ exame, andamento: m }),
+      });
+      if (!naTela(exame)) return;
+      const novo = resultadoInicial(r, base.documentos, instrucoes);
+      // o registro continua com o número que já tinha
+      const autos = base.dados.autos || novo.dados.autos;
+      const data: ResultadoAssistente = { ...novo, dados: { ...novo.dados, autos }, ia: { ...novo.ia, dados: { ...novo.ia.dados, autos } }, anonimizacao: { resumo: anonimo.mapa.resumo } };
+      await salvarMapa(data.meta.geradoEm, anonimo.mapa, registroRef.current?.id);
+      setSecurityWarnings(r.avisosSeguranca ?? []);
+      resultRef.current = data;
+      setAnalysisResult(data);
+      setReproc(null);
+      if (passoAtual(data) === 'requisitos') void rodarRequisitos(data);
+    } catch (err) {
+      const e = err as Error;
+      const tempo = e.name === 'TimeoutError' || controller.signal.reason?.name === 'TimeoutError';
+      if (naTela(exame)) setReproc({ exame, erro: tempo ? 'O reprocessamento excedeu o tempo limite.' : e.name === 'AbortError' ? 'Reprocessamento cancelado.' : e.message });
+    } finally {
+      clearTimeout(timeoutId);
+      if (abortRef.current === controller) abortRef.current = null;
+      setUsoVersao((v) => v + 1);
+    }
+  };
+  const reprocDaTela = assist && reproc?.exame === assist.meta.geradoEm ? reproc : null;
 
   const handleAnalyze = async () => {
     if (faltando) return setErrorMessage(faltando);
@@ -908,7 +977,7 @@ export default function App() {
     setEtapasInicio([]);
     let anonimo: EnvioAnonimo | null = null;
     try {
-      anonimo = await prepararEnvio();
+      anonimo = await prepararEnvio(notes);
       if (!anonimo) setErrorMessage(CONFERENCIA_CANCELADA);
     } catch (err) {
       setErrorMessage('Falha na anonimização, nada foi enviado: ' + (err as Error).message);
@@ -1119,7 +1188,7 @@ export default function App() {
     const dados = resultRef.current;
     const aberto = registroRef.current?.id;
     const porGravar = () => JSON.stringify(resultRef.current) !== baselineRef.current || registroRef.current?.status !== statusGravadoRef.current;
-    if (pedidoAtivo && !assist?.aguardando?.loteId && !window.confirm('Há um pedido à IA em andamento, que será cancelado. Voltar assim mesmo?')) return;
+    if ((pedidoAtivo || reprocDaTela?.andamento) && !assist?.aguardando?.loteId && !window.confirm('Há um pedido à IA em andamento, que será cancelado. Voltar assim mesmo?')) return;
     if (dados && dados.meta?.provedor !== 'exemplo') {
       if (aberto && salvamentoRef.current.estado !== 'conflito') {
         for (let i = 0; i < 50 && salvandoRef.current; i++) await new Promise((ok) => setTimeout(ok, 200));
@@ -1343,13 +1412,25 @@ export default function App() {
             onPrompts={() => setPromptsAberto(true)}
             onRelatorio={() => setRelatorioAberto(true)}
             loteEmCurso={filaLote.estado().processos.length}
-            onLote={() => {
+            onLote={!LOTE_POR_PASTA && !filaLote.estado().processos.length ? undefined : () => {
               setErrorMessage(null);
               setLoteAberto(true);
               window.scrollTo({ top: 0 });
             }}
             promptsAlterados={Object.keys(prompts).length}
           />
+          </>
+        ) : assist && reprocDaTela?.andamento ? (
+          <>
+            {botaoVoltar}
+            <ProcessandoExame
+              dados={assist}
+              etapa="inicio"
+              andamento={reprocDaTela.andamento}
+              verificador={verificadorApi ? nomeMotor(verificadorApi).nome : null}
+              onCancelar={() => abortRef.current?.abort()}
+              onNovoExame={handleReset}
+            />
           </>
         ) : assist && emProcesso ? (
           <>
@@ -1413,6 +1494,11 @@ export default function App() {
                 onWord={(t) => baixarTextoWord(t, numeroDe(assist))}
                 onNovoExame={handleReset}
                 onCasoAvaliacao={assist.meta?.provedor === 'exemplo' ? undefined : guardarCasoAvaliacao}
+                reprocessar={
+                  assist.meta?.provedor === 'exemplo'
+                    ? undefined
+                    : { erro: reprocDaTela?.erro, impedimento: registro?.status === 'concluido' ? 'O exame está concluído. Reabra-o para reprocessar.' : undefined, onReprocessar: (t, tudo) => void reprocessar(t, tudo) }
+                }
                 aprovacao={
                   assist.meta?.provedor === 'exemplo'
                     ? undefined

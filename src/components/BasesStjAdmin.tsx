@@ -5,7 +5,7 @@ import { definirSumulasStj } from '../../shared/sumulasStj';
 import { Ajuda, Botao, dataHora, Nota } from './ui';
 import { dataBr } from '../../shared/datas';
 
-const mesAno = (aaaammdd?: string) => (aaaammdd ? `${aaaammdd.slice(4, 6)}-${aaaammdd.slice(0, 4)}` : '');
+const mesAno = (aaaammdd?: string) => (aaaammdd ? `${aaaammdd.slice(4, 6)}/${aaaammdd.slice(0, 4)}` : '');
 /** "aaaa-mm-dd" (base que acompanha o sistema) ou data e hora (base atualizada pelo administrador). */
 const versao = (em: string) => (em.length <= 10 ? dataBr(em) : dataHora(em));
 const lista = (ns: number[]) => (ns.length > 12 ? `${ns.slice(0, 12).join(', ')} e mais ${ns.length - 12}` : ns.join(', '));

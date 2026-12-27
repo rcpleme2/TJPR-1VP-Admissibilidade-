@@ -75,7 +75,7 @@ export function conferirCorpo(corpo: { files: Array<{ name: string; textPreview?
 }
 
 const escapar = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const CAMPOS_ARQUIVO = ['documentosLidos', 'alertaArquivo', 'documento', 'arquivosNaoLidos'];
+const CAMPOS_ARQUIVO = ['documentosLidos', 'alertaArquivo', 'documento', 'arquivosNaoLidos', 'paginas'];
 
 /** Resposta da IA com os dados e os nomes de arquivo reais. Atualiza o mapa se houve peça sem texto. */
 export function restaurarResposta<T>(resp: T, envio: Pick<EnvioAnonimo, 'mapa'> & Partial<EnvioAnonimo>): T {

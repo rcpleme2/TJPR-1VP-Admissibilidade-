@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, CheckCircle2, ChevronRight, Copy, FileDown, Loader2, Plus, RotateCcw, ShieldAlert, ShieldCheck } from 'lucide-react';
 import {
   chavesConferencia,
@@ -21,6 +21,12 @@ import {
   ROTULO_DESTINO,
   type Conclusao,
   type Dados,
+  comRelevancia,
+  faltamRequisitos,
+  fontes,
+  MAX_INSTRUCOES_ASSISTENTE,
+  ordemConferencia,
+  relevancia,
   type ItemVerificacao,
   type Questao,
   type Requisitos,
@@ -30,6 +36,7 @@ import { impedimentoGabarito } from '../../shared/avaliacao';
 import { nuvem } from '../lib/nuvem';
 import { linkInteiroTeor, rotuloChave as rotuloDispositivo } from '../../shared/jurisprudenciaStj';
 import { dataBr, paraIso } from '../../shared/datas';
+import { pecaDoTrecho } from '../../shared/trechos';
 import { AprovarAnalise } from './AprovarAnalise';
 import { AbrirTrecho, BotaoPecas, PecasPainel, type PecasDoExame } from './PecasPainel';
 import { Botao, campo, campoArea, campoSelect, dataHora, Folha, Marca, Nota, TituloSecao, type Tom } from './ui';
@@ -54,6 +61,8 @@ interface Props {
   onWord: (texto: string) => void;
   onNovoExame: () => void;
   /** Aprovação da análise, ao fim da tela (ausente no caso de exemplo). */
+  /** Novo envio à IA no mesmo registro, com outras orientações (ausente no caso de exemplo). */
+  reprocessar?: { impedimento?: string; erro?: string; onReprocessar: (instrucoes: string, tudo: boolean) => void };
   aprovacao?: Omit<React.ComponentProps<typeof AprovarAnalise>, 'dados'>;
   /** Guarda o exame conferido como caso de avaliação (arquivo no computador); sem as peças na tela, pede os arquivos. */
   onCasoAvaliacao?: (arquivos: File[] | null) => Promise<void>;
@@ -186,12 +195,17 @@ const NotaVerificador: React.FC<{
   );
 };
 
-/** Trecho literal da peça, com o rótulo da origem. */
-const Trecho: React.FC<{ texto?: string; rotulo?: string; naoAchado?: boolean }> = ({ texto, rotulo, naoAchado }) => {
+/** Peça e página de um trecho, pela chave dele. */
+const FonteTrecho = createContext<(chave: string) => string>(() => '');
+
+/** Trecho literal da peça, com o rótulo e a origem (peça e página). */
+const Trecho: React.FC<{ texto?: string; rotulo?: string; naoAchado?: boolean; chave?: string }> = ({ texto, rotulo, naoAchado, chave }) => {
   const abrir = useContext(AbrirTrecho);
+  const fonte = useContext(FonteTrecho);
   return texto?.trim() ? (
     <blockquote className="mt-2 border-l-2 border-acento bg-bege px-3.5 py-2 text-[13px] leading-relaxed text-tinta-2">
       {rotulo && <span className="mb-0.5 block text-[12px] font-medium not-italic text-tinta-3">{rotulo}</span>}“{texto.trim()}”
+      {chave && !naoAchado && <span className="num mt-1 block text-[12px] text-tinta-3">{maiuscula(fonte(chave))}</span>}
       {naoAchado && <span className="mt-1 block text-[12px] text-atencao">Não localizado no texto dos arquivos. Confira na peça antes de citar.</span>}
       {abrir && !naoAchado && (
         <button type="button" onClick={() => abrir(texto)} className="mt-1 block text-[12px] font-medium text-toga underline-offset-2 hover:underline">
@@ -200,6 +214,94 @@ const Trecho: React.FC<{ texto?: string; rotulo?: string; naoAchado?: boolean }>
       )}
     </blockquote>
   ) : null;
+};
+const maiuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Omissão alegada: de um lado o que o recurso diz, do outro a passagem em que o acórdão tratou do ponto. */
+const Comparacao: React.FC<{ q: Questao; req: Requisitos; semTrecho: Set<string> }> = ({ q, req, semTrecho }) => {
+  const valor = req.omissao.trim();
+  // registros antigos não têm o trecho próprio da alegação: usa-se o do argumento da questão
+  const alegacao = req.omissaoRecursoTrecho.trim() ? 'omissaoRecurso' : 'argumento';
+  const textoAlegacao = req.omissaoRecursoTrecho.trim() || q.argumentoTrecho.trim();
+  const lado = (titulo: string, texto: string, chave: string, vazio: string) => (
+    <div className="min-w-0">
+      <p className="text-[13px] font-semibold text-tinta">{titulo}</p>
+      {texto ? <Trecho texto={texto} chave={chave} naoAchado={semTrecho.has(chave)} /> : <p className="mt-2 border-l-2 border-linha-forte px-3.5 py-2 text-[13px] text-tinta-3">{vazio}</p>}
+    </div>
+  );
+  return (
+    <div className="mt-3 grid gap-4 md:grid-cols-2">
+      {lado('Alegação (recurso)', textoAlegacao, `q${q.numero}.${alegacao}`, 'A IA não indicou o trecho do recurso.')}
+      {lado(
+        'Análise (acórdão)',
+        req.omissaoTrecho.trim(),
+        `q${q.numero}.omissao`,
+        valor === 'omisso' ? 'Segundo a IA, o ponto não foi analisado.' : 'A IA não indicou onde o ponto foi analisado. Confira no acórdão e no dos embargos.',
+      )}
+    </div>
+  );
+};
+
+/** Manda a IA examinar de novo, com outras orientações, no mesmo registro. */
+const Reprocessar: React.FC<{
+  r: ResultadoAssistente;
+  semArquivos: boolean;
+  soRequisitos: boolean;
+  impedimento?: string;
+  erro?: string;
+  onReprocessar: (instrucoes: string, tudo: boolean) => void;
+}> = ({ r, semArquivos, soRequisitos, impedimento, erro, onReprocessar }) => {
+  const [texto, setTexto] = useState(r.instrucoes ?? '');
+  const [tudo, setTudo] = useState(true);
+  const parado = impedimento ?? (semArquivos ? 'As peças não estão neste navegador. Abra “Ver peças” e escolha os arquivos para reprocessar.' : '');
+  const completo = tudo || !soRequisitos;
+  return (
+    <details open={erro ? true : undefined} className="border border-linha bg-folha px-5 py-3">
+      <summary className="cursor-pointer text-[14px] font-medium text-toga">Reprocessar com novas orientações</summary>
+      <div className="mt-3 max-w-[46rem] space-y-3 pb-2 text-sm text-tinta-2">
+        {erro && (
+          <p role="alert" className="text-obice">
+            {erro} O resultado anterior foi mantido.
+          </p>
+        )}
+        <div>
+          <label htmlFor="reproc-txt" className="mb-1 block text-[13px] font-medium text-tinta-3">
+            Orientações para a IA neste recurso
+          </label>
+          <textarea
+            id="reproc-txt"
+            rows={4}
+            maxLength={MAX_INSTRUCOES_ASSISTENTE}
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+            placeholder="Ex.: examine a prescrição como questão separada; confira se o acórdão dos embargos tratou da multa contratual."
+            className={`${campoArea} text-[14px]`}
+          />
+          <p className="num mt-1 text-[12px] text-tinta-3">
+            {texto.length} de {MAX_INSTRUCOES_ASSISTENTE} caracteres
+          </p>
+        </div>
+        <fieldset className="space-y-1.5">
+          <legend className="mb-1 text-[13px] font-medium text-tinta-3">O que examinar de novo</legend>
+          <label className="flex cursor-pointer items-start gap-2">
+            <input type="radio" name="reproc" className="mt-1" checked={completo} onChange={() => setTudo(true)} />
+            <span>Tudo: dados do processo, questões, temas e demais requisitos</span>
+          </label>
+          <label className={`flex items-start gap-2 ${soRequisitos ? 'cursor-pointer' : 'text-tinta-3'}`}>
+            <input type="radio" name="reproc" className="mt-1" disabled={!soRequisitos} checked={!completo} onChange={() => setTudo(false)} />
+            <span>Só os demais requisitos, com as questões e os temas como estão na tela</span>
+          </label>
+        </fieldset>
+        <p className="text-[13px] text-tinta-3">
+          {completo ? 'As correções e as conferências feitas neste registro serão substituídas.' : 'As correções e as conferências dos demais requisitos serão substituídas.'} A versão atual continua no histórico do registro. O reprocessamento é cobrado como um novo envio.
+        </p>
+        {parado && <p className="text-[13px] text-atencao">{parado}</p>}
+        <Botao variante="primario" disabled={Boolean(parado)} onClick={() => onReprocessar(texto.trim(), completo)}>
+          <RotateCcw className="size-4" /> Reprocessar
+        </Botao>
+      </div>
+    </details>
+  );
 };
 
 const Conferido: React.FC<{
@@ -327,7 +429,8 @@ const CAMPOS_DADOS_TELA: Array<{
   { k: 'recorrente', rotulo: 'Recorrente' },
   { k: 'recorrido', rotulo: 'Recorrido' },
   { k: 'alineas', rotulo: 'Alíneas (art. 105, III, da CF)' },
-  { k: 'dataAcordao', rotulo: 'Data do julgamento do acórdão (DD-MM-AAAA)' },
+  { k: 'dataAcordao', rotulo: 'Data do julgamento do acórdão (DD/MM/AAAA)' },
+  { k: 'publicacaoAcordao', rotulo: 'Publicação do acórdão recorrido (DD/MM/AAAA)' },
   {
     k: 'embargos',
     rotulo: 'Embargos de declaração',
@@ -339,6 +442,13 @@ const CAMPOS_DADOS_TELA: Array<{
       'acolhidos em parte': 'Acolhidos em parte',
       'não conhecidos': 'Não conhecidos',
     },
+  },
+  { k: 'publicacaoEmbargos', rotulo: 'Publicação do acórdão dos embargos (DD/MM/AAAA)' },
+  {
+    k: 'topicoRelevancia',
+    rotulo: 'Tópico de relevância da questão federal no recurso',
+    tipo: 'select',
+    opcoes: { '': 'Não informado', sim: 'Consta do recurso', nao: 'Não consta do recurso' },
   },
   {
     k: 'contrarrazoes',
@@ -368,6 +478,8 @@ const CAMPOS_DADOS_TELA: Array<{
   },
 ];
 
+const DATAS = new Set<keyof Dados>(['dataAcordao', 'publicacaoAcordao', 'publicacaoEmbargos']);
+
 /** Valor da IA diferente do atual: marca "corrigido". */
 const Corrigido: React.FC<{
   ia: string;
@@ -380,7 +492,7 @@ const Corrigido: React.FC<{
     </span>
   ) : null;
 
-/** Data mostrada e digitada em DD-MM-AAAA; no registro continua em AAAA-MM-DD. */
+/** Data mostrada e digitada em DD/MM/AAAA; no registro continua em AAAA-MM-DD. */
 function CampoData({ id, valor, onChange }: { id: string; valor: string; onChange: (v: string) => void }) {
   const [texto, setTexto] = useState(dataBr(valor));
   useEffect(() => setTexto(dataBr(valor)), [valor]);
@@ -388,7 +500,7 @@ function CampoData({ id, valor, onChange }: { id: string; valor: string; onChang
     <input
       id={id}
       value={texto}
-      placeholder="DD-MM-AAAA"
+      placeholder="DD/MM/AAAA"
       inputMode="numeric"
       onChange={(e) => setTexto(e.target.value)}
       onBlur={() => {
@@ -455,6 +567,7 @@ export const AssistenteView: React.FC<Props> = ({
   onNovoExame,
   onCasoAvaliacao,
   aprovacao,
+  reprocessar,
 }) => {
   const passo = passoAtual(r);
   const [pecasAbertas, setPecasAbertas] = useState(false);
@@ -494,7 +607,18 @@ export const AssistenteView: React.FC<Props> = ({
     else delete c[k];
     onChange({ ...r, conferidos: c });
   };
-  const mudarDados = (k: keyof Dados, v: string) => onChange({ ...r, dados: { ...r.dados, [k]: v } });
+  const mudarDados = (k: keyof Dados, v: string) => {
+    const novo = { ...r, dados: { ...r.dados, [k]: v } };
+    onChange(DATAS.has(k) || k === 'embargos' || k === 'topicoRelevancia' ? comRelevancia(novo) : novo);
+  };
+  const rel = relevancia(r.dados);
+  const fonte = useMemo(() => {
+    const f = fontes(r);
+    return (chave: string) => f(chave, pecaDoTrecho(chave));
+  }, [r]);
+  // admissíveis primeiro. A ordem é a de quando as respostas chegaram: os cartões não mudam de lugar durante a conferência
+  const ordem = useMemo(() => ordemConferencia(r), [r.meta.geradoEm, r.ia.requisitos]);
+  const questoes = [...r.questoes].sort((a, b) => ordem.indexOf(a.numero) - ordem.indexOf(b.numero));
   const mudarQuestao = (n: string, patch: Partial<Questao>) =>
     onChange({
       ...r,
@@ -530,6 +654,7 @@ export const AssistenteView: React.FC<Props> = ({
   const alertaInjecao = r.dados.alertaDescricao.trim();
 
   return (
+    <FonteTrecho.Provider value={fonte}>
     <AbrirTrecho.Provider value={abrirTrecho}>
     <div className="mt-6 space-y-7">
       {pecas && !pecasAbertas && <BotaoPecas onClick={() => setPecasAbertas(true)} />}
@@ -588,8 +713,8 @@ export const AssistenteView: React.FC<Props> = ({
           <p className="mt-3 max-w-[70ch] text-[15px] leading-relaxed text-tinta">{r.prejudicial.justificativa || 'A IA não deu justificativa.'}</p>
           <Trecho texto={r.prejudicial.trecho} naoAchado={semTrecho.has(r.prejudicial.questoes.length ? `q${r.prejudicial.questoes[0]}.tema` : 'dados.decisao')} />
           <p className="mt-4 max-w-[70ch] text-[13px] text-tinta-3">
-            Esta questão dispensa o exame dos demais requisitos. Se concordar, a minuta abaixo é a final (você pode editá-la). Se discordar, a IA examina os
-            demais requisitos de cada questão.
+            Esta questão dispensa o exame dos demais requisitos. Se concordar, a minuta abaixo é a final (você pode editá-la). Se discordar,{' '}
+            {faltamRequisitos(r) ? 'a IA examina os demais requisitos de cada questão.' : 'a conferência continua de onde estava, sem novo envio à IA.'}
           </p>
           <div className="mt-5 flex flex-wrap gap-2">
             <Botao variante="primario" onClick={() => onPrejudicial('concordo')}>
@@ -597,13 +722,13 @@ export const AssistenteView: React.FC<Props> = ({
             </Botao>
             <Botao
               onClick={() => onPrejudicial('discordo')}
-              disabled={semArquivos}
-              title={semArquivos ? 'Escolha os arquivos em “Ver peças” para continuar a análise' : undefined}
+              disabled={semArquivos && faltamRequisitos(r)}
+              title={semArquivos && faltamRequisitos(r) ? 'Escolha os arquivos em “Ver peças” para continuar a análise' : undefined}
             >
-              Discordo, continuar a análise dos demais requisitos
+              {faltamRequisitos(r) ? 'Discordo, continuar a análise dos demais requisitos' : 'Discordo, voltar à conferência'}
             </Botao>
           </div>
-          {semArquivos && (
+          {semArquivos && faltamRequisitos(r) && (
             <p className="mt-2 text-[13px] text-atencao">Para continuar a análise, escolha os arquivos em “Ver peças”: eles não estão neste navegador.</p>
           )}
           <div className="mt-7 border-t border-linha pt-5">
@@ -759,16 +884,25 @@ export const AssistenteView: React.FC<Props> = ({
                       onChange={(e) => mudarDados(c.k, e.target.value)}
                       className={`${campoArea} text-[14px]`}
                     />
-                  ) : c.k === 'dataAcordao' ? (
+                  ) : DATAS.has(c.k) ? (
                     <CampoData id={`d-${c.k}`} valor={r.dados[c.k]} onChange={(v) => mudarDados(c.k, v)} />
                   ) : (
                     <input id={`d-${c.k}`} value={r.dados[c.k]} onChange={(e) => mudarDados(c.k, e.target.value)} className={campo} />
                   )}
-                  <Corrigido ia={c.k === 'dataAcordao' ? dataBr(r.ia.dados[c.k]) : r.ia.dados[c.k]} atual={c.k === 'dataAcordao' ? dataBr(r.dados[c.k]) : r.dados[c.k]} rotulos={c.opcoes} />
+                  <Corrigido ia={DATAS.has(c.k) ? dataBr(r.ia.dados[c.k]) : r.ia.dados[c.k]} atual={DATAS.has(c.k) ? dataBr(r.dados[c.k]) : r.dados[c.k]} rotulos={c.opcoes} />
                   {c.k === 'decisao' && (
                     <>
                       {r.dados.decisaoJustificativa && <p className="mt-1.5 text-[13px] text-tinta-2">{r.dados.decisaoJustificativa}</p>}
-                      <Trecho texto={r.dados.decisaoTrecho} naoAchado={semTrecho.has('dados.decisao')} />
+                      <Trecho texto={r.dados.decisaoTrecho} chave="dados.decisao" naoAchado={semTrecho.has('dados.decisao')} />
+                    </>
+                  )}
+                  {c.k === 'topicoRelevancia' && (
+                    <>
+                      <p className={`mt-1.5 text-[13px] ${rel.exige === null || (rel.exige && r.dados.topicoRelevancia.trim() !== 'sim') ? 'text-atencao' : 'text-tinta-2'}`}>
+                        {rel.motivo}
+                        {rel.falta && r.decisaoPrejudicial === 'discordo' && ' Você discordou da inadmissão por esse motivo.'}
+                      </p>
+                      <Trecho texto={r.dados.topicoRelevanciaTrecho} chave="dados.topicoRelevancia" />
                     </>
                   )}
                 </div>
@@ -776,7 +910,7 @@ export const AssistenteView: React.FC<Props> = ({
             </div>
           </Folha>
 
-          {r.questoes.map((q) => {
+          {questoes.map((q) => {
             const req = reqs.get(q.numero);
             const des = desfechoQuestao(q, req, r.dados.alineas);
             const arrastada = des === 'INADMITIR' && r.questoes.some((x) => desfechoQuestao(x, reqs.get(x.numero), r.dados.alineas) === 'ADMITIR');
@@ -839,7 +973,7 @@ export const AssistenteView: React.FC<Props> = ({
                       />
                     </div>
                   </div>
-                  <Trecho texto={q.argumentoTrecho} naoAchado={semTrecho.has(`q${q.numero}.argumento`)} />
+                  <Trecho texto={q.argumentoTrecho} chave={`q${q.numero}.argumento`} naoAchado={semTrecho.has(`q${q.numero}.argumento`)} />
                 </header>
                 <ul className="divide-y divide-linha">
                   {conclusoes.map((c) => {
@@ -872,8 +1006,12 @@ export const AssistenteView: React.FC<Props> = ({
                         {(origem[`${c}Justificativa`] ?? '').trim() && (
                           <p className="mt-2 max-w-[75ch] text-[14px] leading-snug text-tinta-2">{origem[`${c}Justificativa`]}</p>
                         )}
-                        <Trecho texto={origem[`${c}Trecho`]} naoAchado={semTrecho.has(chave)} rotulo={c === 'fatos' && origem.fatosRecursoTrecho?.trim() ? 'Do acórdão' : undefined} />
-                        {c === 'fatos' && <Trecho texto={origem.fatosRecursoTrecho} naoAchado={semTrecho.has(`q${q.numero}.fatosRecurso`)} rotulo="Das razões recursais (o que exigiria nova valoração)" />}
+                        {c === 'omissao' ? (
+                          valor && req && <Comparacao q={q} req={req} semTrecho={semTrecho} />
+                        ) : (
+                          <Trecho texto={origem[`${c}Trecho`]} chave={chave} naoAchado={semTrecho.has(chave)} rotulo={c === 'fatos' && origem.fatosRecursoTrecho?.trim() ? 'Do acórdão' : undefined} />
+                        )}
+                        {c === 'fatos' && <Trecho texto={origem.fatosRecursoTrecho} chave={`q${q.numero}.fatosRecurso`} naoAchado={semTrecho.has(`q${q.numero}.fatosRecurso`)} rotulo="Das razões recursais (o que exigiria nova valoração)" />}
                         {c === 'tema' && (
                           <NotaBaseTema
                             item={temaBaseAtual(r, q)}
@@ -1030,6 +1168,18 @@ export const AssistenteView: React.FC<Props> = ({
 
       {onCasoAvaliacao && (passo === 'conferencia' || passo === 'minuta') && <GuardarCaso impedimento={impedimentoGabarito(r)} semArquivos={semArquivos} documentos={r.documentos.map((d) => d.nome)} onGuardar={onCasoAvaliacao} />}
 
+      {reprocessar && (
+        <Reprocessar
+          key={r.meta.geradoEm}
+          r={r}
+          semArquivos={semArquivos}
+          soRequisitos={Boolean(r.requisitos) && passo === 'conferencia'}
+          impedimento={reprocessar.impedimento}
+          erro={reprocessar.erro ?? (r.requisitos ? requisitos.erro : undefined)}
+          onReprocessar={reprocessar.onReprocessar}
+        />
+      )}
+
       {r.log.length > 0 && (
         <details className="border border-linha bg-folha px-5 py-3 text-[13px]">
           <summary className="cursor-pointer font-medium text-toga">Registro técnico das etapas</summary>
@@ -1068,5 +1218,6 @@ export const AssistenteView: React.FC<Props> = ({
       )}
     </div>
     </AbrirTrecho.Provider>
+    </FonteTrecho.Provider>
   );
 };

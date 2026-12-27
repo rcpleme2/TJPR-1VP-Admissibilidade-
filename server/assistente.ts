@@ -42,6 +42,7 @@ import {
   type Requisitos,
   type TemaBase,
 } from '../shared/assistente';
+import { dataBr } from '../shared/datas';
 import { AnalyzeRequestSchema, PROVEDORES } from '../shared/schema';
 import { rotuloChave, type AcordaoEncontrado } from '../shared/jurisprudenciaStj';
 import { buscarJurisprudencia } from './jurisprudenciaStj';
@@ -194,7 +195,7 @@ export function textoJurisprudencia(porQuestao: Record<string, AcordaoEncontrado
       `Questão ${n}:`,
       ...lista.map(
         (a) =>
-          `- ${a.processo}, ${a.orgao}, Rel. ${a.relator}, julgado em ${a.data}${a.dispositivos.length ? ` (aplica ${a.dispositivos.map(rotuloChave).join('; ')})` : ''}.${a.ressalva ? ` Atenção: ${a.ressalva}.` : ''} Ementa: ${a.ementa.slice(0, 700)}`,
+          `- ${a.processo}, ${a.orgao}, Rel. ${a.relator}, julgado em ${dataBr(a.data)}${a.dispositivos.length ? ` (aplica ${a.dispositivos.map(rotuloChave).join('; ')})` : ''}.${a.ressalva ? ` Atenção: ${a.ressalva}.` : ''} Ementa: ${a.ementa.slice(0, 700)}`,
       ),
     ].join('\n'),
   );

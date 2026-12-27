@@ -71,7 +71,7 @@ export const TechnicalGuideModal: React.FC<TechnicalGuideModalProps> = ({ isOpen
                 dominante do STJ), a relevância é presumida, mas o recorrente precisa demonstrar no tópico que o caso se enquadra (RISTJ, arts. 255-J e 255-K).
               </Regra>
               <Regra titulo="Marco temporal">
-                A exigência vale para recurso contra acórdão publicado a partir de {MARCO_RELEVANCIA_BR} (Lei 15.484/2026, art. 4º). Decide a data da publicação, não a da interposição.
+                A exigência vale para recurso contra acórdão publicado a partir de {MARCO_RELEVANCIA_BR} (Lei 15.484/2026, art. 4º). Conta a publicação do último acórdão, o dos embargos de declaração se houver, e não a data da interposição.
               </Regra>
               <Regra titulo="Quem decide a irrelevância">
                 Somente o STJ, por 2/3 do órgão competente. A Vice-Presidência verifica a existência formal e fundamentada do tópico e aplica temas já decididos (art. 1.030, I, c).

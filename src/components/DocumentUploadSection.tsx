@@ -1,6 +1,7 @@
 import { MAX_INSTRUCOES_ASSISTENTE } from '../../shared/assistente';
 import React, { useEffect, useRef, useState } from 'react';
 import { BarChart3, Check, EyeOff, FolderOpen, Loader2, Lock, Plus, Search, Trash2 } from 'lucide-react';
+import { LOTE_POR_PASTA } from '../../shared/regras';
 import { UploadedFileItem } from '../types/admissibility';
 import { LIMITES } from '../../shared/schema';
 import { rotuloRecurso, type CasoResumo } from '../../shared/registro';
@@ -260,7 +261,8 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
           <p className="mt-2 max-w-xl text-[15px] text-tinta-2">Anexe o acórdão recorrido, os recursos e, se houver, o acórdão dos embargos e as contrarrazões. As peças podem ser PDF ou .md e são lidas aqui no navegador antes do envio.</p>
           {onLote && (
             <button type="button" onClick={onLote} className="mt-2 inline-flex items-center gap-1.5 text-[13px] font-medium text-toga underline-offset-2 hover:underline">
-              <FolderOpen className="size-3.5" /> Vários processos de uma vez: lote por pasta{loteEmCurso > 0 && ` (${loteEmCurso} na lista)`}
+              <FolderOpen className="size-3.5" /> {LOTE_POR_PASTA ? 'Vários processos de uma vez: lote por pasta' : 'Ver o lote já enviado'}
+              {loteEmCurso > 0 && ` (${loteEmCurso} na lista)`}
             </button>
           )}
 

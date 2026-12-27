@@ -80,7 +80,7 @@ Tudo abaixo precisa ser confirmado online antes de ir para a minuta.
 - O STJ aplica a mesma lógica ao REsp. A exceção são os capítulos com negativa de seguimento pelo art. 1.030, I, que só se impugnam por agravo interno e não sobem por arrasto.
 
 **4.3 Requisitos do recurso como um todo**
-- REsp contra acórdão **publicado a partir de 3/9/2026**: tópico específico e fundamentado de relevância da questão federal (CF, art. 105, § 2º; CPC, art. 1.035-A, §§ 2º e 3º; RISTJ, arts. 255-B e 255-J, par. único). A presunção de relevância não dispensa o tópico. A origem verifica só a existência do tópico; não avalia se a questão é relevante.
+- REsp em que o **último acórdão** (o dos embargos de declaração, se houver) foi **publicado a partir de 3/9/2026**: tópico específico e fundamentado de relevância da questão federal (CF, art. 105, § 2º; CPC, art. 1.035-A, §§ 2º e 3º; RISTJ, arts. 255-B e 255-J, par. único). A presunção de relevância não dispensa o tópico. A origem verifica só a existência do tópico; não avalia se a questão é relevante.
 - RE: preliminar formal e fundamentada de repercussão geral (CPC, art. 1.035, § 2º; RISTF, art. 327; STF, AI 664.567 QO). A origem verifica só a existência; não avalia a RG.
 - Cabimento: decisão colegiada de última instância (Súmula 281/STF). REsp contra decisão monocrática de relator: Tema 1.423/STJ (confirmar situação e transcrever a tese; se julgado, aplicar negativa de seguimento pelo art. 1.030, I, “b”). Súmula 735/STF (acórdão que defere liminar); IRDR com tese fixada em abstrato (STJ, REsp 1.798.374).
 
@@ -236,7 +236,7 @@ Para cada recurso, verifique, sem refazer a análise de mérito:
 2. **Admissão:** existe pelo menos um capítulo `ADMISSIVEL`, e os requisitos do recurso como um todo (tópico de relevância, se exigível; preliminar de RG, no RE; cabimento) estão confirmados. Capítulos `NAO_ANALISADO_ARRASTO` são aceitáveis só se houver capítulo admitido.
 3. **Negativa de seguimento:** cada capítulo com `NEGATIVA_SEGUIMENTO` aponta tese, RG negada ou relevância recusada confirmada, e a afirmação de identidade entre a questão do caso e a da tese tem apoio em trecho do acórdão confirmado.
 4. **Sobrestamento/retratação:** o tema está confirmado como afetado/pendente (sobrestamento) ou como julgado com tese divergente do acórdão (retratação).
-5. **Corte temporal da relevância:** a data de publicação do acórdão (confirmada nos autos) é compatível com a exigência ou não do tópico de relevância (corte em 3/9/2026).
+5. **Corte temporal da relevância:** a data de publicação do último acórdão, o dos embargos se houver (confirmada nos autos), é compatível com a exigência ou não do tópico de relevância (corte em 3/9/2026).
 6. **Capítulos esquecidos:** compare a lista de capítulos com o recurso. Se houver questão autônoma no recurso que não aparece na lista, registre em `incoerencias` (em decisão de inadmissão, isso impede classificá-la como `SUSTENTADA`).
 
 Classifique cada providência: `SUSTENTADA`, `PARCIALMENTE_SUSTENTADA` ou `NAO_SUSTENTADA`, com o motivo em uma frase.
@@ -458,7 +458,7 @@ Saída             → revisão humana
    - `INADMITIR` / `INADMITIR_E_NEGAR_SEGUIMENTO`: nenhum capítulo pode ter resultado `ADMISSIVEL`, `NAO_ANALISADO_ARRASTO` ou `PENDENTE`; todo capítulo `INADMISSIVEL` precisa de ao menos um óbice com afirmação; todo `NEGATIVA_SEGUIMENTO` precisa de `tese_aplicada`.
    - `ADMITIR` / `ADMITIR_COM_NEGATIVA_PARCIAL`: `capitulo_que_justifica_admissao` preenchido e com resultado `ADMISSIVEL`; requisitos globais sem `AUSENTE`.
    - `NAO_ANALISADO_ARRASTO` só é aceito quando há capítulo `ADMISSIVEL`.
-   - REsp com `data_publicacao_acordao` ≥ 2026-09-03: `topico_relevancia` não pode ser `NAO_EXIGIVEL`.
+   - REsp com a última entre `data_publicacao_acordao` e `data_publicacao_acordao_embargos` ≥ 2026-09-03: `topico_relevancia` não pode ser `NAO_EXIGIVEL`.
    - Violação de qualquer regra → `incoerencia_estrutural` (a providência vira `INDEFINIDO` na consolidação).
 
 ### 4.5 Etapa 3 — verificador

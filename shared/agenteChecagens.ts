@@ -64,7 +64,8 @@ export const CORTE_RELEVANCIA = '2026-09-03';
 export function regrasEstruturais(a: Analise): ChecagensCodigo['incoerenciasEstruturais'] {
   const out: ChecagensCodigo['incoerenciasEstruturais'] = [];
   const ids = new Set(a.afirmacoes.map((x) => x.id));
-  const pub = dataIso(a.ficha?.data_publicacao_acordao);
+  // conta o último acórdão: o dos embargos de declaração, se houver
+  const pub = [a.ficha?.data_publicacao_acordao, a.ficha?.data_publicacao_acordao_embargos].map(dataIso).filter((x): x is string => Boolean(x)).sort().pop();
   for (const r of a.recursos) {
     const add = (regra: string) => out.push({ recurso_id: r.id, regra });
     const caps = r.capitulos;
@@ -88,7 +89,7 @@ export function regrasEstruturais(a: Analise): ChecagensCodigo['incoerenciasEstr
     }
     if (caps.some((c) => c.resultado === 'NAO_ANALISADO_ARRASTO') && !caps.some((c) => c.resultado === 'ADMISSIVEL')) add('Capítulo "sobe por arrasto" sem capítulo admissível.');
     if ((r.tipo === 'RESP' || r.tipo === 'RESP_ADESIVO') && pub && pub >= CORTE_RELEVANCIA && r.requisitos_globais?.topico_relevancia === 'NAO_EXIGIVEL') {
-      add(`Acórdão publicado em ${pub}, a partir de 3/9/2026: o tópico de relevância é exigível.`);
+      add(`Último acórdão publicado em ${pub}, a partir de 3/9/2026: o tópico de relevância é exigível.`);
     }
   }
   return out;

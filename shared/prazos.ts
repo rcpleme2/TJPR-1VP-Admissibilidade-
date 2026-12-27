@@ -19,7 +19,7 @@ export function iso(d: Date): string {
 
 export function formatBR(d: Date): string {
   const [y, m, day] = iso(d).split('-');
-  return `${day}-${m}-${y}`;
+  return `${day}/${m}/${y}`;
 }
 
 /** Extrai a primeira data dd/mm/aaaa (ou aaaa-mm-dd) de um texto. Retorna null se inexistente/inválida. */
@@ -236,20 +236,16 @@ export function verificarPrazos(out: ModelOutput, entradas: Partial<EntradasPraz
     avisos.push(`Considerados ${feriadosUsuario.length} dia(s) não útil(eis) informado(s) pelo usuário: ${feriadosUsuario.map(formatBR).join(', ')}.`);
   }
 
-  // marco da relevância: publicação do acórdão (informada pelo usuário prevalece sobre a extraída)
-  const dtAcordao = uAc ?? dtAcordaoExtraida;
-  const dtEmbargos = uEmb ?? dtEmbargosExtraida;
+  // marco da relevância: publicação do último acórdão, o dos embargos se houver (informada pelo usuário prevalece sobre a extraída)
+  const dtAcordao = [uAc ?? dtAcordaoExtraida, uEmb ?? dtEmbargosExtraida].reduce((a, b) => (b && (!a || b.getTime() > a.getTime()) ? b : a));
   const marco = parseData(MARCO_RELEVANCIA_ISO)!;
   let exigeCalc: boolean | null = null;
   let obsRel = '';
   if (dtAcordao) {
     exigeCalc = dtAcordao.getTime() >= marco.getTime();
     obsRel = exigeCalc
-      ? `Acórdão publicado em ${formatBR(dtAcordao)}, a partir de ${MARCO_RELEVANCIA_BR}: tópico de relevância exigido no REsp.`
-      : `Acórdão publicado em ${formatBR(dtAcordao)}, antes de ${MARCO_RELEVANCIA_BR}: tópico de relevância não exigido.`;
-    if (dtEmbargos && dtAcordao.getTime() < marco.getTime() && dtEmbargos.getTime() >= marco.getTime()) {
-      avisos.push(`Acórdão antes e embargos depois de ${MARCO_RELEVANCIA_BR}: situação limítrofe; confirme qual publicação define o marco da relevância.`);
-    }
+      ? `Último acórdão publicado em ${formatBR(dtAcordao)}, a partir de ${MARCO_RELEVANCIA_BR}: tópico de relevância exigido no REsp.`
+      : `Último acórdão publicado em ${formatBR(dtAcordao)}, antes de ${MARCO_RELEVANCIA_BR}: tópico de relevância não exigido.`;
   } else {
     obsRel = 'Sem data de publicação do acórdão: marco da relevância não calculado.';
   }

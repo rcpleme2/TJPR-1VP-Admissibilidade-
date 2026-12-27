@@ -4,7 +4,7 @@
  * O texto extraído de PDF tem quebras, hífens e espaços fora do lugar. Por isso a comparação ignora tudo o que não é letra
  * ou número e mede quanto do trecho aparece nas peças, em pedaços curtos, em vez de exigir a cópia exata.
  */
-import type { ResultadoAssistente } from './assistente';
+import type { PecaCitada, ResultadoAssistente } from './assistente';
 
 const TAMANHO = 14;
 const PASSO = 5;
@@ -57,8 +57,15 @@ export function trechosNaoAchados(r: Pick<ResultadoAssistente, 'ia' | 'verificac
  * longo não estiver inteiro (cortes, falha de leitura), devolve o primeiro pedaço dele que estiver.
  */
 export function localizarNoTexto(texto: string, busca: string): Array<[number, number]> {
-  const alvo = soLetras(busca);
-  if (alvo.length < 2) return [];
+  return localizar(indexar(texto), busca);
+}
+
+interface TextoIndexado {
+  texto: string;
+  limpo: string;
+  posicao: number[];
+}
+function indexar(texto: string): TextoIndexado {
   let limpo = '';
   const posicao: number[] = [];
   for (let i = 0; i < texto.length; i++) {
@@ -68,6 +75,12 @@ export function localizarNoTexto(texto: string, busca: string): Array<[number, n
       posicao.push(i);
     }
   }
+  return { texto, limpo, posicao };
+}
+
+function localizar({ texto, limpo, posicao }: TextoIndexado, busca: string): Array<[number, number]> {
+  const alvo = soLetras(busca);
+  if (alvo.length < 2) return [];
   const palavra = !/\s/.test(busca.trim());
   const achar = (t: string, todos: boolean) => {
     const out: Array<[number, number]> = [];
@@ -88,3 +101,56 @@ export function localizarNoTexto(texto: string, busca: string): Array<[number, n
   }
   return [];
 }
+
+// --- Peça e página de cada trecho ---------------------------------------------------------------------------
+
+/** Peças em que cada trecho deve estar, na ordem de procura; as demais vêm depois. */
+const DO_RECURSO = /\.(?:argumento|omissaoRecurso|fundamentacao|fatosRecurso|divergencia|topicoRelevancia)$/;
+export const pecaDoTrecho = (chave: string): PecaCitada => (DO_RECURSO.test(chave) ? 'recurso_especial' : 'acordao');
+
+/**
+ * Onde está cada trecho citado: índice do documento e página (pelo marcador "[p. N]" anterior). O trecho com cortes é
+ * procurado em pedaços e fica com a página que reunir mais deles. O que não for achado fica de fora.
+ */
+export function origensDosTrechos(r: Pick<ResultadoAssistente, 'ia' | 'verificacao'>, pecas: Array<{ doc: number; tipo: string; texto: string }>): NonNullable<ResultadoAssistente['origens']> {
+  const idx = pecas.map((p) => {
+    const t = indexar(p.texto);
+    const paginas = [...p.texto.matchAll(/\[p\. (\d+)\]/g)].map((m) => ({ em: m.index, n: Number(m[1]) }));
+    return { ...p, limpo: t.limpo, paginaEm: (i: number) => paginas.filter((x) => x.em <= t.posicao[i]).pop()?.n };
+  });
+  const out: NonNullable<ResultadoAssistente['origens']> = {};
+  const d = r.ia.dados;
+  const todos = [...trechosDoExame(r), ['dados.ementa', d.ementa] as [string, string], ['dados.topicoRelevancia', d.topicoRelevanciaTrecho] as [string, string]];
+  for (const [chave, trecho] of todos) {
+    const alvo = soLetras(trecho ?? '');
+    if (alvo.length < 20) continue;
+    const principal = pecaDoTrecho(chave);
+    const peso = (t: string) => (t === principal ? 0 : principal === 'acordao' && t === 'acordao_embargos' ? 1 : 2);
+    const ordem = [...idx].sort((a, b) => peso(a.tipo) - peso(b.tipo));
+    const inteiro = ordem.map((p) => ({ p, i: p.limpo.indexOf(alvo) })).find((x) => x.i >= 0);
+    if (inteiro) {
+      out[chave] = { doc: inteiro.p.doc, ...pagina(inteiro.p.paginaEm(inteiro.i)) };
+      continue;
+    }
+    // pedaços: cada um vota na peça e na página em que aparece
+    let melhor: { doc: number; pagina?: number; votos: number } | null = null;
+    let total = 0;
+    for (let i = 0; i + TAMANHO * 2 <= alvo.length; i += TAMANHO) total++;
+    for (const p of ordem) {
+      const votos = new Map<number | undefined, number>();
+      let soma = 0;
+      for (let i = 0; i + TAMANHO * 2 <= alvo.length; i += TAMANHO) {
+        const k = p.limpo.indexOf(alvo.slice(i, i + TAMANHO * 2));
+        if (k < 0) continue;
+        const n = p.paginaEm(k);
+        votos.set(n, (votos.get(n) ?? 0) + 1);
+        soma++;
+      }
+      const [n] = [...votos].sort((a, b) => b[1] - a[1])[0] ?? [undefined];
+      if (soma && soma / total >= MINIMO && (!melhor || soma > melhor.votos)) melhor = { doc: p.doc, votos: soma, ...pagina(n) };
+    }
+    if (melhor) out[chave] = { doc: melhor.doc, ...pagina(melhor.pagina) };
+  }
+  return out;
+}
+const pagina = (n?: number) => (n ? { pagina: n } : {});

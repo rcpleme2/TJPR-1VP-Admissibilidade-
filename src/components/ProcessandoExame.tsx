@@ -6,7 +6,7 @@ import { Botao, dataHora, Folha } from './ui';
 interface Props {
   dados: ResultadoAssistente;
   /** Etapa em curso e a última notícia dela. */
-  etapa: 'requisitos' | 'verificacao';
+  etapa: 'inicio' | 'requisitos' | 'verificacao';
   andamento?: string;
   /** Nome do motor verificador (null se não há verificação). */
   verificador: string | null;
@@ -26,10 +26,10 @@ export const ProcessandoExame: React.FC<Props> = ({ dados: r, etapa, andamento, 
     const t = setInterval(() => setAgora(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
-  const ag = r.aguardando;
+  const ag = etapa === 'inicio' ? undefined : r.aguardando;
   const etapas = [
-    { nome: 'Dados do processo', feita: true },
-    { nome: 'Triagem das questões e temas', feita: true },
+    { nome: 'Dados do processo', feita: etapa !== 'inicio' },
+    { nome: 'Triagem das questões e temas', feita: etapa !== 'inicio' },
     { nome: 'Demais requisitos de cada questão', feita: etapa === 'verificacao' },
     ...(verificador || etapa === 'verificacao' ? [{ nome: 'Verificação independente', feita: false }] : []),
   ];

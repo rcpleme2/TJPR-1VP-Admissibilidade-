@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronDown, FolderOpen, Loader2, X } from 'lucide-react';
+import { LOTE_POR_PASTA } from '../../shared/regras';
 import { custoPrevistoLote, formatarUsd } from '../../shared/custos';
 import { detectarInjecao } from '../../shared/injecao';
 import { extensaoAceita, montarProcessos, numerosCnj, organizarPasta, SEM_PROCESSO, type ItemLote, type PapelLote, type PecaLida, type ProcessoLote } from '../../shared/lotePasta';
@@ -231,6 +232,19 @@ export const LoteView: React.FC<Props> = ({ onClose, modelos, fila, onAbrir, sem
   );
 
   const pendentes = processos.filter((p) => p.impedimentos.length || p.duvida);
+  if (!LOTE_POR_PASTA)
+    return (
+      <div className="space-y-6">
+        <div>
+          <button type="button" onClick={onClose} className="-ml-1 inline-flex items-center gap-1.5 rounded px-1 text-[13px] text-tinta-3 hover:text-tinta">
+            <ArrowLeft className="size-3.5" /> Voltar
+          </button>
+          <h1 className="mt-3 font-serif text-[32px] font-semibold leading-[1.1] tracking-[-0.015em] text-tinta">Lote por pasta</h1>
+          <p className="mt-2 max-w-2xl text-[15px] text-tinta-2">O envio de vários processos de uma vez está desativado por enquanto. Os que já foram enviados continuam até o fim e podem ser abertos aqui. Se algum ficou sem as peças, retire-o da lista e faça o exame em “Novo exame”.</p>
+        </div>
+        <FilaLoteView fila={fila} estado={fila.estado()} onAbrir={onAbrir} />
+      </div>
+    );
   return (
     <div className="space-y-6">
       <div>

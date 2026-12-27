@@ -5,7 +5,9 @@
 
 /** Vigência da Lei 15.484/2026 e da Emenda Regimental STJ 55/2026 (relevância da questão federal). */
 export const MARCO_RELEVANCIA_ISO = '2026-09-03';
-export const MARCO_RELEVANCIA_BR = '03-09-2026';
+/** Lote por pasta (vários recursos de uma vez): desativado por enquanto. Com false, só se acompanha o que já foi enviado. */
+export const LOTE_POR_PASTA: boolean = false;
+export const MARCO_RELEVANCIA_BR = '03/09/2026';
 
 /** Prazo comum dos recursos (REsp/RE/agravos), em dias úteis (CPC, arts. 219 e 1.003, § 5º). */
 export const PRAZO_RECURSAL_DIAS_UTEIS = 15;

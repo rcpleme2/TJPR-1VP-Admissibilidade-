@@ -14,7 +14,12 @@ import {
   montarTarefa,
   normalizarValor,
   normalizarVerificacao,
+  comRelevancia,
+  comRequisitos,
+  fontes,
   obicesDaQuestao,
+  ordemConferencia,
+  relevancia,
   passoAtual,
   prejudicial,
   PROMPTS_PADRAO,
@@ -133,7 +138,11 @@ describe('óbices e desfecho por questão', () => {
     expect(omissao).toContain('não examinou');
     expect(omissao).toContain('admito o recurso especial');
     const misto = m([q('1', { tema: 'conforme', temaNum: '5' }), q('2'), q('3')], [completo('2'), completo('3', { fatos: 'provas' })]);
-    expect(misto).toContain('Admito-o quanto às demais questões');
+    expect(misto).toContain('admito o recurso especial quanto a "Questão 2" e "Questão 3" (art. 1.030, V, do CPC). Nego-lhe seguimento quanto a "Questão 1"');
+    // a admissível vem primeiro na fundamentação e na conferência
+    const fund = misto.split('II – FUNDAMENTAÇÃO')[1];
+    expect(fund.indexOf('"Questão 2"')).toBeLessThan(fund.indexOf('"Questão 1"'));
+    expect(ordemConferencia({ dados: base.dados, questoes: [q('1', { tema: 'conforme' }), q('2'), q('3')], requisitos: [completo('2', { fatos: 'provas' }), completo('3')] })).toEqual(['3', '1', '2']);
     expect(misto).toContain('dispensa-se o exame de admissibilidade da questão relativa a "Questão 3", que segue por arrastamento');
     expect(misto).not.toContain('Súmula nº 7 do STJ. ');
     expect(misto).not.toContain('Incide');
@@ -295,7 +304,7 @@ describe('minuta no padrão do manual', () => {
     const m = redigirMinuta(exemploAssistente());
     expect(m).not.toMatch(/\b(foi|foram) (rejeitad|acolhid|interpost|apresentad)/i);
     expect(m).not.toMatch(/e\/ou|\binclusive\b|\brestou\b/i);
-    expect(m).toContain('julgado em 14-08-2026');
+    expect(m).toContain('julgado em 14/08/2026');
   });
   it('a minuta só fica liberada quando tudo está conferido ou alterado', () => {
     const r = exemploAssistente();
@@ -331,5 +340,68 @@ describe('pedido anonimizado', () => {
     expect(identificadoresNoPedido(pedido(true, 'inscrito no CPF 012.345.678-90'))).toEqual({ CPF: 1 });
     expect(identificadoresNoPedido(pedido(true, '[RECORRENTE 1], CPF [CPF 1]'))).toBeNull();
     expect(identificadoresNoPedido(pedido(undefined, 'CPF 012.345.678-90'))).toBeNull();
+  });
+});
+
+describe('tópico de relevância: conta a publicação do último acórdão', () => {
+  const d = (x: Record<string, string>) => relevancia({ dataAcordao: '2026-08-14', topicoRelevancia: 'nao', ...x });
+  it('embargos publicados depois do marco exigem o tópico, ainda que o acórdão seja anterior', () => {
+    expect(d({ publicacaoAcordao: '2026-08-18', embargos: 'rejeitados', publicacaoEmbargos: '2026-09-03' })).toMatchObject({ exige: true, falta: true, data: '2026-09-03' });
+    expect(d({ publicacaoAcordao: '2026-08-18', embargos: 'rejeitados', publicacaoEmbargos: '2026-09-02' })).toMatchObject({ exige: false, falta: false });
+    expect(d({ publicacaoAcordao: '2026-08-18' })).toMatchObject({ exige: false });
+    expect(d({ publicacaoAcordao: '2026-09-10', topicoRelevancia: 'sim' })).toMatchObject({ exige: true, falta: false });
+  });
+  it('sem a data do último acórdão, não afirma nada, salvo se um ato anterior já passa do marco', () => {
+    expect(d({ publicacaoAcordao: '2026-08-18', embargos: 'rejeitados' }).exige).toBeNull();
+    expect(d({}).exige).toBeNull();
+    expect(d({ dataAcordao: '2026-09-05' })).toMatchObject({ exige: true, base: 'julgamento' });
+  });
+  it('a falta é prejudicial sugerida, depois das demais, e some se a data for corrigida', () => {
+    const r = exemploAssistente();
+    const sem = { ...r, dados: { ...r.dados, topicoRelevancia: 'nao' } };
+    expect(prejudicial(sem.dados, r.questoes)).toMatchObject({ regra: 6, destino: 'INADMITIR' });
+    expect(prejudicial(sem.dados, [q('1', { tema: 'afetado' })])?.regra).toBe(3);
+    const com = comRelevancia(sem);
+    expect(passoAtual(com)).toBe('prejudicial');
+    expect(ResultadoAssistenteSchema.safeParse(com).success).toBe(true);
+    expect(redigirMinuta({ ...com, decisaoPrejudicial: 'concordo' })).toContain('publicou-se em 22/09/2026');
+    expect(comRelevancia({ ...com, dados: { ...com.dados, publicacaoEmbargos: '2026-08-30' } }).prejudicial).toBeNull();
+  });
+});
+
+describe('citações com peça e página', () => {
+  it('toda transcrição da minuta traz a peça e a página', () => {
+    for (const r of [exemploAssistente(), soObices()]) {
+      const cit = redigirMinuta(r).split('\n\n').filter((p) => p.startsWith('"'));
+      expect(cit.length).toBeGreaterThan(1);
+      for (const c of cit) expect(c).toMatch(/" \((acórdão recorrido|acórdão dos embargos de declaração|recurso especial), p\. \d+\)\.$/);
+    }
+  });
+  it('vale o lugar achado pelo código; sem página, a minuta avisa; a aprovada antes não muda', () => {
+    const r = exemploAssistente();
+    expect(fontes({ ...r, origens: { 'q2.fatos': { doc: 1, pagina: 4 } } })('q2.fatos', 'acordao')).toBe('acórdão dos embargos de declaração, p. 4');
+    expect(fontes(r)('q2.naoExiste', 'acordao')).toBe('acórdão recorrido, página não identificada');
+    const antigo = { ...r, dados: { ...r.dados, paginas: '' }, aprovacao: { por: 'A', em: '2026-10-01T00:00:00.000Z' } };
+    expect(redigirMinuta(antigo)).not.toMatch(/página não identificada|\(acórdão recorrido/);
+  });
+  it('omissão enfrentada: a minuta mostra a alegação e a análise; registro antigo usa o trecho do argumento', () => {
+    const r = soObices();
+    const m = redigirMinuta(r);
+    expect(m.indexOf('nada disse sobre a alegação')).toBeLessThan(m.indexOf('foi expressamente analisada'));
+    expect(m).toContain('nada disse sobre a alegação');
+    const antigo = redigirMinuta({ ...r, requisitos: r.requisitos.map((x) => ({ ...x, omissaoRecursoTrecho: '' })) });
+    expect(antigo).toContain('silenciou sobre a culpa exclusiva');
+  });
+  it('prompts personalizados antigos recebem os campos novos', () => {
+    const p = { ...PROMPTS_PADRAO, requisitos: 'Examine {questoes}', dados: 'Leia' };
+    expect(montarTarefa('requisitos', p, [q('1')])).toContain('omissaoRecursoTrecho');
+    expect(montarTarefa('dados', p)).toContain('publicacaoEmbargos');
+    expect(montarTarefa('triagem', p)).toContain('CAMPO paginas');
+  });
+  it('requisitos refeitos: a conferência antiga deles não vale, a dos dados e do tema fica', () => {
+    const r = { ...exemploAssistente(), minutaEditada: 'x', conferidos: Object.fromEntries(['dados', 'q1.tema', 'q1.fatos'].map((k) => [k, { por: 'A', em: 'x' }])) };
+    const n = comRequisitos(r, { requisitos: r.requisitos!, log: [] });
+    expect(Object.keys(n.conferidos)).toEqual(['dados', 'q1.tema']);
+    expect(n.minutaEditada).toBeUndefined();
   });
 });
