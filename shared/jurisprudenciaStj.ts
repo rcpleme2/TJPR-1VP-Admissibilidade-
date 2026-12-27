@@ -192,20 +192,38 @@ export interface EntradaIndice {
   versao: string;
   registros: number;
   chaves: Record<string, number[]>;
+  /** Palavras da verbetação da ementa → registros. Falta nos índices anteriores à pesquisa por texto. */
+  termos?: Record<string, number[]>;
+  /** Número do processo de cada registro, na ordem. */
+  processos?: string[];
+}
+
+/** Verbetação da ementa: as palavras-chave antes do primeiro item numerado, em que o STJ indexa a questão jurídica. */
+export function verbetacao(ementa: string): string {
+  const m = ementa.search(/\s(?:1\s*[.)–-]|I\s*[.)–-])\s/);
+  return ementa.slice(0, m > 80 ? Math.min(m, 900) : 500);
 }
 
 export function entradaDoArquivo(a: ArquivoJurisprudencia, versao: string): EntradaIndice {
   const chaves: Record<string, number[]> = {};
+  // sem protótipo: "constructor" pode ser palavra de ementa
+  const palavras: Record<string, number[]> = Object.create(null);
   a.registros.forEach((r, i) => {
     for (const k of r[5]) (chaves[k] ??= []).push(i);
+    for (const t of new Set(termos(verbetacao(r[4])))) (palavras[t] ??= []).push(i);
   });
-  return { orgao: a.orgao, nome: a.nome, versao, registros: a.registros.length, chaves };
+  return { orgao: a.orgao, nome: a.nome, versao, registros: a.registros.length, chaves, termos: { ...palavras }, processos: a.registros.map((r) => r[1].replace(/\D/g, '')) };
 }
 
 /** Por chave, as referências (arquivo, registro) do mais recente ao mais antigo, sem teto: o filtro de órgão e período vem depois. */
 export interface IndiceJuris {
   entradas: EntradaIndice[];
   porChave: Map<string, Int32Array>;
+  porTermo: Map<string, Int32Array>;
+  /** Número do processo → registro mais recente. */
+  porProcesso: Map<string, number>;
+  /** Arquivos ainda sem o índice por palavras. */
+  semTexto: number;
   total: number;
 }
 
@@ -215,17 +233,29 @@ export const desempacotar = (v: number) => [v >>> 16, v & 0xffff] as const;
 export function montarIndice(entradas: EntradaIndice[]): IndiceJuris {
   // mais recentes primeiro (nome = aaaammdd)
   const ordem = entradas.map((e, i) => [e.nome, i] as const).sort((a, b) => (a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0));
-  const acumulado = new Map<string, number[]>();
-  for (const [, i] of ordem) {
-    for (const [k, regs] of Object.entries(entradas[i].chaves)) {
-      const l = acumulado.get(k) ?? [];
-      for (const r of regs) l.push(empacotar(i, r));
-      acumulado.set(k, l);
-    }
-  }
-  const porChave = new Map<string, Int32Array>();
-  for (const [k, l] of acumulado) porChave.set(k, Int32Array.from(l));
-  return { entradas, porChave, total: entradas.reduce((t, e) => t + e.registros, 0) };
+  const inverter = (campo: (e: EntradaIndice) => Record<string, number[]>) => {
+    const acumulado = new Map<string, number[]>();
+    for (const [, i] of ordem)
+      for (const [k, regs] of Object.entries(campo(entradas[i]))) {
+        const l = acumulado.get(k) ?? [];
+        for (const r of regs) l.push(empacotar(i, r));
+        acumulado.set(k, l);
+      }
+    const out = new Map<string, Int32Array>();
+    for (const [k, l] of acumulado) out.set(k, Int32Array.from(l));
+    return out;
+  };
+  const porProcesso = new Map<string, number>();
+  for (const [, i] of ordem) entradas[i].processos?.forEach((n, r) => n && !porProcesso.has(n) && porProcesso.set(n, empacotar(i, r)));
+  return {
+    // as listas por palavra e por processo já estão nos mapas: não ficam duas vezes na memória
+    entradas: entradas.map(({ termos: _t, processos: _p, ...e }) => e),
+    porChave: inverter((e) => e.chaves),
+    porTermo: inverter((e) => e.termos ?? {}),
+    porProcesso,
+    semTexto: entradas.filter((e) => !e.termos).length,
+    total: entradas.reduce((t, e) => t + e.registros, 0),
+  };
 }
 
 export interface AcordaoEncontrado {
@@ -287,6 +317,75 @@ export function candidatosPorDispositivos(ind: IndiceJuris, chaves: string[], li
     .map(([r]) => r);
 }
 
+/** Palavra presente em mais de um quinto dos acórdãos não distingue a questão. */
+const COMUM = 0.2;
+/** Peso dos artigos em relação às palavras (medido com a base real: melhor que só artigos ou só palavras). */
+const PESO_ARTIGOS = 0.3;
+
+/** Palavras da consulta com o peso de cada uma: quanto mais rara na base, maior. */
+export function pesosDaConsulta(ind: IndiceJuris, texto: string): Map<string, number> {
+  const N = Math.max(1, ind.total);
+  const out = new Map<string, number>();
+  for (const t of new Set(termos(texto))) {
+    const n = ind.porTermo.get(t)?.length ?? 0;
+    if (n && n <= Math.max(3, N * COMUM)) out.set(t, Math.log(1 + N / n));
+  }
+  return out;
+}
+
+/** Candidatos pela questão jurídica: palavras da verbetação somadas aos artigos em comum, do mais ao menos próximo. */
+export function candidatosPorQuestao(ind: IndiceJuris, chaves: string[], pesos: Map<string, number>, limite = 16): Array<{ ref: number; nota: number }> {
+  const N = Math.max(1, ind.total);
+  const pontos = new Map<number, number>();
+  for (const [t, peso] of pesos) for (const r of ind.porTermo.get(t) ?? []) pontos.set(r, (pontos.get(r) ?? 0) + peso);
+  let max = 0;
+  for (const v of pontos.values()) max = Math.max(max, v);
+  for (const [r, v] of pontos) pontos.set(r, v / max);
+  const uteis = chaves.filter((k) => !chaveGenerica(k)).map((k) => ({ k, peso: Math.log(1 + N / Math.max(1, ind.porChave.get(k)?.length ?? 0)) }));
+  const total = uteis.reduce((s, x) => s + x.peso, 0) || 1;
+  // sem palavras aproveitáveis, os artigos decidem sozinhos
+  const pesoArtigos = pontos.size ? PESO_ARTIGOS : 1;
+  for (const { k, peso } of uteis) for (const r of ind.porChave.get(k) ?? []) pontos.set(r, (pontos.get(r) ?? 0) + (pesoArtigos * peso) / total);
+  const nome = (r: number) => ind.entradas[desempacotar(r)[0]]?.nome ?? '';
+  return [...pontos]
+    .sort((a, b) => b[1] - a[1] || (nome(a[0]) < nome(b[0]) ? 1 : nome(a[0]) > nome(b[0]) ? -1 : 0))
+    .slice(0, limite)
+    .map(([ref, nota]) => ({ ref, nota }));
+}
+
+/** Nota final do candidato, com a ementa inteira: a parte da questão que ela cobre, mais a nota da busca. */
+export function notaPelaEmenta(ementa: string, pesos: Map<string, number>, notaBusca: number, maiorNota: number): { nota: number; cobertura: number } {
+  const ts = new Set(termos(ementa));
+  let [comum, total] = [0, 0];
+  for (const [t, p] of pesos) {
+    total += p;
+    if (ts.has(t)) comum += p;
+  }
+  const cobertura = total ? comum / total : 0;
+  return { cobertura, nota: cobertura + 0.5 * (notaBusca / (maiorNota || 1)) };
+}
+
+export const acordaoDoRegistro = (reg: RegistroAcordao, orgao: string, chavesQuestao: string[], ressalva = ressalvaDaEmenta(reg[4])): AcordaoEncontrado => ({
+  processo: reg[1],
+  orgao: ROTULO_ORGAO[orgao] ?? orgao,
+  relator: reg[2],
+  data: reg[3],
+  ementa: reg[4],
+  dispositivos: reg[5].filter((k) => chavesQuestao.includes(k)),
+  ...(reg[6] ? { registro: reg[6] } : {}),
+  ...(reg[7] ? { publicacao: reg[7] } : {}),
+  ...(ressalva ? { ressalva } : {}),
+});
+
+/** Tira as ementas repetidas (casos idênticos), mantendo a primeira. */
+export function semRepetidas<T>(xs: T[], ementa: (x: T) => string): T[] {
+  const vistos = new Set<string>();
+  return xs.filter((x) => {
+    const a = ementa(x).slice(0, 160).toLowerCase();
+    return !vistos.has(a) && Boolean(vistos.add(a));
+  });
+}
+
 /** Ordena os candidatos já carregados pela semelhança da ementa com a questão e tira as ementas repetidas. */
 export function escolherAcordaos(
   candidatos: Array<{ registro: RegistroAcordao; orgao: string; pontosChave: number }>,
@@ -305,26 +404,7 @@ export function escolherAcordaos(
     return { c, ressalva, nota: c.pontosChave + 6 * texto - (ressalva ? 1 : 0) };
   });
   pontuados.sort((a, b) => b.nota - a.nota || (a.c.registro[3] < b.c.registro[3] ? 1 : -1));
-  const vistos = new Set<string>();
-  const out: AcordaoEncontrado[] = [];
-  for (const { c, ressalva } of pontuados) {
-    const assinatura = c.registro[4].slice(0, 160).toLowerCase();
-    if (vistos.has(assinatura)) continue;
-    vistos.add(assinatura);
-    out.push({
-      processo: c.registro[1],
-      orgao: ROTULO_ORGAO[c.orgao] ?? c.orgao,
-      relator: c.registro[2],
-      data: c.registro[3],
-      ementa: c.registro[4],
-      dispositivos: c.registro[5].filter((k) => chavesQuestao.includes(k)),
-      ...(c.registro[6] ? { registro: c.registro[6] } : {}),
-      ...(c.registro[7] ? { publicacao: c.registro[7] } : {}),
-      ...(ressalva ? { ressalva } : {}),
-    });
-    if (out.length >= limite) break;
-  }
-  return out;
+  return semRepetidas(pontuados, (x) => x.c.registro[4]).slice(0, limite).map(({ c, ressalva }) => acordaoDoRegistro(c.registro, c.orgao, chavesQuestao, ressalva));
 }
 
 /** "CC:186" → "art. 186 do CC"; "L8245/1991:51" → "art. 51 da Lei 8.245/1991". */

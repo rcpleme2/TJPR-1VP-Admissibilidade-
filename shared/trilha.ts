@@ -60,6 +60,10 @@ const ROTULO_QUESTAO: Record<string, string> = {
   similitudeFatica: 'semelhança de fatos com o paradigma',
   solucaoDivergente: 'soluções opostas',
   motivoAdmissao: 'fundamentos da admissão',
+  objetoFato: 'fato posterior (perda de objeto)',
+  temasExaminados: 'relação com os precedentes citados',
+  termosBusca: 'termos da pesquisa de jurisprudência',
+  tipoProcesso: 'tipo de processo',
 };
 
 /** Rótulo e valores de um campo de questão/requisitos ("prequestionamento", "fatosJustificativa"…). */

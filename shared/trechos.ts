@@ -114,7 +114,7 @@ function localizar({ texto, limpo, posicao }: TextoIndexado, busca: string): Arr
 // --- Peça e página de cada trecho ---------------------------------------------------------------------------
 
 /** Peças em que cada trecho deve estar, na ordem de procura; as demais vêm depois. */
-const DO_RECURSO = /\.(?:argumento|omissaoRecurso|fundamentacao|fatosRecurso|divergencia|topicoRelevancia|ataque\d+)$/;
+const DO_RECURSO = /\.(?:argumento|objeto|omissaoRecurso|fundamentacao|fatosRecurso|divergencia|topicoRelevancia|ataque\d+)$/;
 export const pecaDoTrecho = (chave: string): PecaCitada => (DO_RECURSO.test(chave) ? 'recurso_especial' : 'acordao');
 
 /**

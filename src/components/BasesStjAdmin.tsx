@@ -113,6 +113,11 @@ export const BasesStjAdmin: React.FC = () => {
             ? `${j.acordaos.toLocaleString('pt-BR')} acórdãos de ${j.meses} meses (${j.arquivos} arquivos dos órgãos julgadores), o mais recente de ${mesAno(j.maisRecente)}. Atualizada em ${j.em ? dataHora(j.em) : '—'}.`
             : 'Ainda não carregada. A primeira carga leva alguns minutos; o exame funciona sem ela.'}
         </p>
+        {j.semTexto > 0 && (
+          <p className="text-sm text-atencao">
+            Falta montar o índice por palavras de {j.semTexto} arquivo(s). Até lá, a pesquisa de cada questão usa só os artigos. Clique em “Atualizar jurisprudência”: não é preciso baixar os arquivos de novo.
+          </p>
+        )}
         <div className="flex flex-wrap items-center gap-3">
           <Botao onClick={atualizarJurisprudencia} disabled={Boolean(juris.andamento) || j.atualizando}>
             {juris.andamento ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Atualizar jurisprudência

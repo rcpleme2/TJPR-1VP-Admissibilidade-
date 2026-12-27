@@ -16,6 +16,7 @@
 import crypto from 'node:crypto';
 import { z } from 'zod';
 import {
+  CHAVE_CITADOS,
   classificarNorma,
   concluirFundamentos,
   completarPrompts,
@@ -32,9 +33,11 @@ import {
   RequisitosSchema,
   respostaItens,
   ROTULO_TIPO,
+  type Citados,
   type ItemVerificacao,
   type LogEtapa,
   type Pedido,
+  type PesquisaStj,
   type Prompts,
   type Questao,
   type Requisitos,
@@ -43,7 +46,8 @@ import {
 import { dataBr } from '../shared/datas';
 import { AnalyzeRequestSchema, PROVEDORES } from '../shared/schema';
 import { rotuloChave, type AcordaoEncontrado } from '../shared/jurisprudenciaStj';
-import { buscarJurisprudencia } from './jurisprudenciaStj';
+import { precedentesCitados, recursosDoStjCitados, textoCitados } from '../shared/precedentesCitados';
+import { acordaosPorProcesso, buscarJurisprudencia } from './jurisprudenciaStj';
 import type { AlertaInjecao } from '../shared/injecao';
 import { identificadores } from '../shared/anonimizacao';
 import { custoUsd, tokensDeTexto, TOKENS_POR_PAGINA_PDF, USO_ZERO } from '../shared/custos';
@@ -135,11 +139,22 @@ export function partesDosArquivos(files: PedidoAssistente['files'], avisos: Aler
  * Temas do STJ da base oficial (dados abertos) parecidos com as peças, enviados junto com a triagem. Com a base
  * disponível, a triagem não pesquisa na web: a IA escolhe entre os candidatos e o código confere o número depois.
  */
-async function temasPreCarregados(files: PedidoAssistente['files']): Promise<{ partes: ParteEntrada[]; base: Awaited<ReturnType<typeof baseStj>> }> {
+async function temasPreCarregados(files: PedidoAssistente['files']): Promise<{ partes: ParteEntrada[]; base: Awaited<ReturnType<typeof baseStj>>; citados: Citados }> {
   const base = await baseStj(6000);
-  if (!base) return { partes: [], base: null };
+  const c0 = citadosNasPecas(files, base);
+  if (!base) return { partes: [c0.parte], base: null, citados: c0.citados };
   const c = candidatosStj({ files, notes: '' } as unknown as Parameters<typeof candidatosStj>[0], base.indice);
-  return { partes: [{ kind: 'text', text: textoTemasTriagem(c, base.atualizadaEm) }], base };
+  return { partes: [{ kind: 'text', text: textoTemasTriagem(c, base.atualizadaEm) }, c0.parte], base, citados: c0.citados };
+}
+
+/** Precedentes qualificados citados nas peças, com a situação oficial (código, sem IA), e o bloco que os leva à IA. */
+export function citadosNasPecas(files: PedidoAssistente['files'], base: Awaited<ReturnType<typeof baseStj>>): { citados: Citados; parte: ParteEntrada } {
+  const semTexto = files.filter((f) => !f.textPreview?.trim()).map((f) => f.name);
+  const itens = precedentesCitados(
+    files.map((f) => ({ tipo: f.role, texto: f.textPreview ?? '' })),
+    base ? { temas: base.indice.temas, outros: base.incidentes, paradigmas: base.paradigmas, em: base.atualizadaEm } : null,
+  );
+  return { citados: { itens, semTexto: semTexto.length }, parte: { kind: 'text', text: textoCitados(itens, semTexto) } };
 }
 
 /** Bloco dos candidatos para a triagem do assistente (campos tema, temaNum, temaTribunal e temaTese). */
@@ -157,7 +172,7 @@ export function textoTemasTriagem(c: TemaEncontrado[], atualizadaEm: string): st
   if (!c.length) return [...regras, '(Nenhum tema da base pareceu próximo das peças.)'].join('\n');
   const linhas = c.map(
     (t) =>
-      `- ${t.especie === 'relevancia' ? 'Tema de relevância' : 'Tema repetitivo'} ${t.numero}/STJ (${t.situacao}). Questão: ${t.questao.slice(0, 600)}${t.tese ? ` Tese: ${t.tese.slice(0, 900)}` : ''}`,
+      `- ${t.especie === 'relevancia' ? 'Tema de relevância' : 'Tema repetitivo'} ${t.numero}/STJ (${t.situacao}). Questão: ${t.questao.slice(0, 600)}${t.tese ? ` Tese: ${t.tese.slice(0, 900)}` : ''}${t.fase === 'pendente' && t.textoSuspensao ? ` Suspensão: ${t.textoSuspensao.slice(0, 250)}` : ''}`,
   );
   return [...regras, ...linhas].join('\n');
 }
@@ -167,20 +182,43 @@ const AVISO_SEM_BASE =
 
 /** Acórdãos do STJ por questão (base de jurisprudência); sem a base ou se demorar, segue sem eles. */
 export async function jurisprudenciaDasQuestoes(
-  questoes: Array<Pick<Questao, 'numero' | 'titulo' | 'argumento' | 'dispositivos' | 'temaSintese'>>,
-  esperaMs = 10_000,
-): Promise<{ partes: ParteEntrada[]; acordaosStj: Record<string, AcordaoEncontrado[]>; em?: string }> {
+  questoes: Array<Pick<Questao, 'numero' | 'titulo' | 'argumento' | 'dispositivos' | 'temaSintese'> & Partial<Pick<Questao, 'termosBusca' | 'tipoProcesso'>>>,
+  files: PedidoAssistente['files'] = [],
+  esperaMs = 15_000,
+): Promise<{ partes: ParteEntrada[]; acordaosStj: Record<string, AcordaoEncontrado[]>; em?: string; pesquisaStj?: PesquisaStj }> {
   // a IA precisa saber que a pesquisa não ocorreu: sem isso, o silêncio parece falta de orientação
   const vazio = { partes: [{ kind: 'text' as const, text: AVISO_SEM_BASE }], acordaosStj: {} };
   try {
-    const busca = buscarJurisprudencia(
-      questoes.map((q) => ({ numero: q.numero, dispositivos: q.dispositivos ?? '', texto: [q.titulo, q.argumento, q.temaSintese].filter(Boolean).join(' ') })),
-    );
+    // as marcas da anonimização não são palavras da questão
+    const limpo = (s = '') => s.replace(/\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim();
+    const citados = recursosDoStjCitados(files.map((f) => ({ tipo: f.role, texto: f.textPreview ?? '' }))).slice(0, 60);
+    const busca = Promise.all([
+      buscarJurisprudencia(
+        questoes.map((q) => ({ numero: q.numero, dispositivos: q.dispositivos ?? '', texto: limpo([q.titulo, q.argumento, q.temaSintese, q.termosBusca, q.tipoProcesso].filter(Boolean).join(' ')) })),
+      ),
+      acordaosPorProcesso(citados.map((c) => c.numero)),
+    ]).then(([b, c]) => b && { ...b, porProcesso: c.achados });
     const r = await Promise.race([busca, new Promise<null>((ok) => setTimeout(() => ok(null), esperaMs).unref?.())]);
     if (!r) return vazio;
     // no registro do exame, a ementa fica resumida (a íntegra está na Pesquisa e no inteiro teor)
-    const acordaosStj = Object.fromEntries(Object.entries(r.porQuestao).map(([n, l]) => [n, l.map((a) => ({ ...a, ementa: a.ementa.slice(0, 1500) }))]));
-    return { partes: [{ kind: 'text', text: textoJurisprudencia(r.porQuestao, r.em, questoes.map((q) => q.numero)) }], acordaosStj, em: r.em };
+    const daPeca = [...r.porProcesso.values()];
+    const acordaosStj = Object.fromEntries(
+      [...Object.entries(r.porQuestao), ...(daPeca.length ? [[CHAVE_CITADOS, daPeca] as const] : [])].map(([n, l]) => [n, l.map((a) => ({ ...a, ementa: a.ementa.slice(0, 1500) }))]),
+    );
+    const pesquisaStj: PesquisaStj = {
+      porTexto: r.porTexto,
+      desde: r.desde,
+      ate: r.ate,
+      acordaos: r.acordaos,
+      questoes: Object.fromEntries(
+        questoes.map((q) => [
+          q.numero,
+          { artigos: (r.artigos[q.numero] ?? []).slice(0, 40).map(rotuloChave), termos: limpo(q.termosBusca).slice(0, 400), tipoProcesso: limpo(q.tipoProcesso).slice(0, 120), achados: r.porQuestao[q.numero]?.length ?? 0 },
+        ]),
+      ),
+      citados: citados.map((c) => ({ processo: c.rotulo, achado: r.porProcesso.has(c.numero) })),
+    };
+    return { partes: [{ kind: 'text', text: textoJurisprudencia(r.porQuestao, r.em, questoes.map((q) => q.numero), pesquisaStj, daPeca) }], acordaosStj, em: r.em, pesquisaStj };
   } catch (e) {
     console.log(JSON.stringify({ severity: 'WARNING', evento: 'juris_stj_busca_falhou', erro: (e as Error).message?.slice(0, 200) }));
     return vazio;
@@ -188,25 +226,30 @@ export async function jurisprudenciaDasQuestoes(
 }
 
 /** Bloco dos acórdãos para o pedido 3 e a verificação (campos jurisprudencia e precedentes). */
-export function textoJurisprudencia(porQuestao: Record<string, AcordaoEncontrado[]>, em: string, numeros: string[] = Object.keys(porQuestao)): string {
+export function textoJurisprudencia(porQuestao: Record<string, AcordaoEncontrado[]>, em: string, numeros: string[] = Object.keys(porQuestao), pesquisa?: PesquisaStj, daPeca: AcordaoEncontrado[] = []): string {
   const regras = [
     `\nJURISPRUDÊNCIA DO STJ (espelhos de acórdãos dos dados abertos do STJ, base de ${em.slice(0, 10)}). Não há pesquisa na web neste pedido.`,
-    'Para cada questão, acórdãos recentes do STJ que aplicam os mesmos dispositivos legais indicados no recurso, escolhidos pelo sistema por coincidência de dispositivos e semelhança de texto: podem tratar de outra tese.',
+    `Para cada questão, acórdãos escolhidos pelo sistema por coincidência de ${pesquisa && !pesquisa.porTexto ? 'dispositivos' : 'palavras da questão jurídica e de dispositivos'}: podem tratar de outra tese.${pesquisa ? ` A base cobre os acórdãos publicados de ${mesAno(pesquisa.desde)} a ${mesAno(pesquisa.ate)}: orientação mais antiga pode não aparecer.` : ''}`,
     'Use-os no campo "jurisprudencia" (Súmula 83/STJ), comparando o RESULTADO do acórdão recorrido com o desses acórdãos, ou com o de precedentes do STJ citados no próprio acórdão recorrido, sobre a mesma questão jurídica. Se nenhum decidir a mesma questão, responda "naoVerificado". Em "precedentes", cite só os que fundamentam a conclusão, com classe, número, órgão, relator e data, copiados daqui ou do acórdão recorrido; não invente precedentes.',
     'Acórdão com "Atenção" não conheceu do recurso ou aplicou óbice de conhecimento: só vale para a Súmula 83/STJ se a ementa mostrar que a tese foi decidida mesmo assim.',
+  ];
+  const linha = (a: AcordaoEncontrado) =>
+    `- ${a.processo}, ${a.orgao}, Rel. ${a.relator}, julgado em ${dataBr(a.data)}${a.dispositivos.length ? ` (aplica ${a.dispositivos.map(rotuloChave).join('; ')})` : ''}.${a.ressalva ? ` Atenção: ${a.ressalva}.` : ''} Ementa: ${a.ementa.slice(0, 700)}`;
+  const naoAchados = pesquisa?.citados.filter((c) => !c.achado).map((c) => c.processo) ?? [];
+  const citados = [
+    ...(daPeca.length ? ['Julgados do STJ citados nas peças e localizados na base (confira se decidiram o que a peça afirma):', ...daPeca.map(linha)] : []),
+    ...(naoAchados.length ? [`Julgados do STJ citados nas peças e NÃO localizados na base (o conteúdo não foi conferido): ${naoAchados.slice(0, 30).join('; ')}.`] : []),
   ];
   const blocos = numeros.map((n) => [n, porQuestao[n] ?? []] as const).map(([n, lista]) =>
     [
       lista.length ? `Questão ${n}:` : `Questão ${n}: a pesquisa não localizou acórdãos. Isso não quer dizer que o STJ não tenha orientação.`,
-      ...lista.map(
-        (a) =>
-          `- ${a.processo}, ${a.orgao}, Rel. ${a.relator}, julgado em ${dataBr(a.data)}${a.dispositivos.length ? ` (aplica ${a.dispositivos.map(rotuloChave).join('; ')})` : ''}.${a.ressalva ? ` Atenção: ${a.ressalva}.` : ''} Ementa: ${a.ementa.slice(0, 700)}`,
-      ),
+      ...lista.map(linha),
     ].join('\n'),
   );
-  if (!Object.keys(porQuestao).length) return [...regras, '(Nenhum acórdão da base aplica os dispositivos indicados nas questões. Isso não quer dizer que o STJ não tenha orientação sobre elas.)'].join('\n');
-  return [...regras, ...blocos].join('\n');
+  if (!Object.keys(porQuestao).length) return [...regras, '(A pesquisa não localizou acórdãos sobre as questões. Isso não quer dizer que o STJ não tenha orientação sobre elas.)', ...citados].join('\n');
+  return [...regras, ...blocos, ...citados].join('\n');
 }
+const mesAno = (m: string) => m.split('-').reverse().join('/');
 
 const PESQUISA: Record<Pedido, Pesquisa> = {
   // sem a base de temas do STJ (falha no download), a triagem no Claude confere os temas nos sites oficiais
@@ -308,6 +351,8 @@ export interface ResultadoInicio {
   avisosSeguranca: AlertaInjecao[];
   temasBase: TemaBase[];
   baseTemasEm?: string;
+  /** Precedentes citados nas peças; ausente no lote por pasta, cujo resultado é lido sem as peças. */
+  citados?: Citados;
 }
 
 /** Triagem das questões e dos temas, sempre por envio direto. Os dados do processo são lidos no navegador, sem IA. */
@@ -333,6 +378,7 @@ export async function iniciarExame(p: PedidoAssistente, apiKey: string, etapa: (
     avisosSeguranca: avisos,
     temasBase: conferidos.temasBase,
     ...(apoio.base ? { baseTemasEm: apoio.base.atualizadaEm } : {}),
+    citados: apoio.citados,
   };
 }
 
@@ -371,22 +417,22 @@ export async function examinarRequisitos(
   signal?: AbortSignal,
   chamar: Chamar = chamarModelo,
   aoCriarLote?: (id: string, modelo: string) => void,
-): Promise<{ requisitos: Requisitos[]; log: LogEtapa[]; motor: { provedor: string; modelo: string }; acordaosStj?: Record<string, AcordaoEncontrado[]>; baseJurisEm?: string }> {
+): Promise<{ requisitos: Requisitos[]; log: LogEtapa[]; motor: { provedor: string; modelo: string }; acordaosStj?: Record<string, AcordaoEncontrado[]>; baseJurisEm?: string; pesquisaStj?: PesquisaStj }> {
   validarArquivos(p.files);
   const questoes = p.questoes ?? [];
   if (!questoes.length) throw new ProviderError('Nenhuma questão para examinar.', 400, false);
-  const juris = await jurisprudenciaDasQuestoes(questoes);
+  const juris = await jurisprudenciaDasQuestoes(questoes, p.files);
   const motor = retomavel(await resolverMotor(p.provider, p.modelos?.requisitos ?? p.model, apiKey, signal, p.lote ?? LOTE_PADRAO), aoCriarLote);
   const prompts = completarPrompts(p.prompts);
   const marca = marcaDoExame(p.files);
-  const partes = [...partesDosArquivos(p.files, []), ...juris.partes, blocoTarefa(marca, montarTarefa('requisitos', prompts, questoes))];
+  const partes = [...partesDosArquivos(p.files, []), citadosNasPecas(p.files, await baseStj(6000)).parte, ...juris.partes, blocoTarefa(marca, montarTarefa('requisitos', prompts, questoes))];
   const log: LogEtapa[] = [];
   const itens = await pedir('requisitos', motor, montarSistemaComum(prompts, p.instrucoes, marca, p.anonimizado), partes, RequisitosSchema, log, etapa, chamar);
   return {
     requisitos: porQuestao(itens, questoes, log),
     log,
     motor: { provedor: motor.provider, modelo: motor.model },
-    ...(juris.em ? { acordaosStj: juris.acordaosStj, baseJurisEm: juris.em } : {}),
+    ...(juris.em ? { acordaosStj: juris.acordaosStj, baseJurisEm: juris.em, pesquisaStj: juris.pesquisaStj } : {}),
   };
 }
 
@@ -409,8 +455,8 @@ export async function verificarRequisitos(
   const motor = retomavel(await resolverMotor(p.provider, p.modelos?.requisitos ?? p.model, apiKey, signal, p.lote ?? LOTE_PADRAO), aoCriarLote);
   const prompts = completarPrompts(p.prompts);
   const marca = marcaDoExame(p.files);
-  const juris = await jurisprudenciaDasQuestoes(questoes);
-  const partes = [...partesDosArquivos(p.files, []), ...juris.partes, blocoTarefa(marca, montarTarefa('verificacao', prompts, questoes, respostas))];
+  const juris = await jurisprudenciaDasQuestoes(questoes, p.files);
+  const partes = [...partesDosArquivos(p.files, []), citadosNasPecas(p.files, await baseStj(6000)).parte, ...juris.partes, blocoTarefa(marca, montarTarefa('verificacao', prompts, questoes, respostas))];
   const log: LogEtapa[] = [];
   const brutos = await pedir('verificacao', motor, montarSistemaComum(prompts, p.instrucoes, marca, p.anonimizado), partes, ItemVerificacaoIaSchema, log, etapa, chamar);
   const itens = normalizarVerificacao(brutos as Array<Record<string, string>>, questoes.map((q) => q.numero));
@@ -486,17 +532,17 @@ export async function loteInicio(p: PedidoAssistente, apiKey: string): Promise<L
 }
 
 /** Pedido 3 de um processo, em lote. */
-export async function loteRequisitos(p: PedidoAssistente, apiKey: string): Promise<LoteCriado & { acordaosStj?: Record<string, AcordaoEncontrado[]>; baseJurisEm?: string }> {
+export async function loteRequisitos(p: PedidoAssistente, apiKey: string): Promise<LoteCriado & { acordaosStj?: Record<string, AcordaoEncontrado[]>; baseJurisEm?: string; pesquisaStj?: PesquisaStj }> {
   validarArquivos(p.files);
   const questoes = p.questoes ?? [];
   if (!questoes.length) throw new ProviderError('Nenhuma questão para examinar.', 400, false);
   const motor = await resolverMotor('claude', p.modelos?.requisitos ?? p.model, apiKey, undefined, true);
-  const juris = await jurisprudenciaDasQuestoes(questoes);
+  const juris = await jurisprudenciaDasQuestoes(questoes, p.files);
   const prompts = completarPrompts(p.prompts);
   const marca = marcaDoExame(p.files);
-  const partes = [...partesDosArquivos(p.files, []), ...juris.partes, blocoTarefa(marca, montarTarefa('requisitos', prompts, questoes))];
+  const partes = [...partesDosArquivos(p.files, []), citadosNasPecas(p.files, await baseStj(6000)).parte, ...juris.partes, blocoTarefa(marca, montarTarefa('requisitos', prompts, questoes))];
   const id = await criarLote(apiKey, [{ id: 'pedido', model: motor.model, system: montarSistemaComum(prompts, p.instrucoes, marca, p.anonimizado), partes, esforco: PESQUISA.requisitos.esforco }]);
-  return { id, modelos: { pedido: motor.model }, previstoUsd: preverCusto(p.files, [motor.model]), ...(juris.em ? { acordaosStj: juris.acordaosStj, baseJurisEm: juris.em } : {}) };
+  return { id, modelos: { pedido: motor.model }, previstoUsd: preverCusto(p.files, [motor.model]), ...(juris.em ? { acordaosStj: juris.acordaosStj, baseJurisEm: juris.em, pesquisaStj: juris.pesquisaStj } : {}) };
 }
 
 /** Interpreta o lote da triagem. */

@@ -751,7 +751,7 @@ export function ampliarMapa(m: MapaTroca, resposta: { recorrente?: string; recor
 }
 
 /** Registro do exame: o que não passa pela troca. O número do processo identifica o registro; as bases do STJ são públicas. */
-const FORA_DA_TROCA = new Set(['autos', 'meta', 'log', 'aguardando', 'aprovacao', 'conferidos', 'motor', 'temasBase', 'acordaosStj', 'trechosNaoAchados', 'origens', 'anonimizacao', 'informados', 'numero', 'tipo']);
+const FORA_DA_TROCA = new Set(['autos', 'meta', 'log', 'aguardando', 'aprovacao', 'conferidos', 'motor', 'temasBase', 'acordaosStj', 'pesquisaStj', 'citados', 'trechosNaoAchados', 'origens', 'anonimizacao', 'informados', 'numero', 'tipo']);
 
 type ComPartes = { dados: { recorrente: string; recorrido: string } };
 

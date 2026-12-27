@@ -3,7 +3,7 @@ import type { Nivel } from '../../shared/modelos';
 import type { AlertaInjecao } from '../../shared/injecao';
 import type { EntradasPrazo, Provedor, UploadedFileItem } from '../types/admissibility';
 import type { RegistroDados } from '../../shared/registro';
-import type { ItemVerificacao, LogEtapa, Prompts, Questao, Requisitos, TemaBase, AcordaoStj } from '../../shared/assistente';
+import type { ItemVerificacao, LogEtapa, Prompts, Questao, Requisitos, TemaBase, AcordaoStj, Citados, PesquisaStj } from '../../shared/assistente';
 
 function arquivoParaBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -238,6 +238,7 @@ export const assistente = {
       avisosSeguranca?: AlertaInjecao[];
       temasBase?: TemaBase[];
       baseTemasEm?: string;
+      citados?: Citados;
     },
   /** Pedido 3, só para as questões indicadas. */
   requisitos: async (p: ParametrosAssistente) =>
@@ -247,6 +248,7 @@ export const assistente = {
       motor: { provedor: string; modelo: string };
       acordaosStj?: Record<string, AcordaoStj[]>;
       baseJurisEm?: string;
+      pesquisaStj?: PesquisaStj;
     },
   /** Verificação do pedido 3 pelo motor do verificador. */
   verificacao: async (p: ParametrosAssistente) =>
@@ -294,6 +296,7 @@ export interface RespostaPasta {
   id: string;
   acordaosStj?: Record<string, AcordaoStj[]>;
   baseJurisEm?: string;
+  pesquisaStj?: PesquisaStj;
 }
 /** falhou: não adianta consultar de novo; erro: tentar depois. O formato do resultado depende da etapa do lote. */
 export type SituacaoPasta =

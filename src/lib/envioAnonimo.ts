@@ -82,7 +82,7 @@ export function restaurarResposta<T>(resp: T, envio: Pick<EnvioAnonimo, 'mapa'> 
   const { mapa, arquivos = {} } = envio;
   if (mapa.escaneados.length) {
     const textos: string[] = [];
-    nosTextos(resp, (s) => (s.length > 3 && textos.push(s), s), new Set(['log', 'motor', 'temasBase', 'acordaosStj', ...CAMPOS_ARQUIVO]));
+    nosTextos(resp, (s) => (s.length > 3 && textos.push(s), s), new Set(['log', 'motor', 'temasBase', 'acordaosStj', 'pesquisaStj', 'citados', ...CAMPOS_ARQUIVO]));
     const d = (resp as { dados?: { recorrente?: string; recorrido?: string } }).dados;
     Object.assign(mapa, ampliarMapa(mapa, { recorrente: d?.recorrente, recorrido: d?.recorrido, textos }, mapa.escolhas.manter));
   }
@@ -99,7 +99,7 @@ export function restaurarResposta<T>(resp: T, envio: Pick<EnvioAnonimo, 'mapa'> 
       : Array.isArray(v)
         ? v.map((x) => andar(x, k))
         : v && typeof v === 'object'
-          ? Object.fromEntries(Object.entries(v).map(([c, x]) => [c, ['log', 'motor', 'temasBase', 'acordaosStj'].includes(c) ? x : andar(x, c)]))
+          ? Object.fromEntries(Object.entries(v).map(([c, x]) => [c, ['log', 'motor', 'temasBase', 'acordaosStj', 'pesquisaStj', 'citados'].includes(c) ? x : andar(x, c)]))
           : v;
   return andar(resp) as T;
 }

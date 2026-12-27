@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import {
   chavesDasReferencias,
   chavesDoTexto,
@@ -184,8 +184,61 @@ describe('base no servidor (portal de dados abertos simulado)', () => {
     await expect(pesquisarJurisprudencia({ dispositivos: 'dano moral' })).rejects.toThrow(/ao menos um dispositivo/);
   });
 
+  it('pesquisa pela questão jurídica, também sem artigo de mérito, e traz os julgados citados nas peças', async () => {
+    const store = criarStoreMemoria();
+    configurarJurisprudenciaStj(store);
+    const outra = (n: string) => espelho(n, `${n}00000`, `TRIBUTÁRIO. TAXA DE LIXO ${n}. LANÇAMENTO. Art. 150 do CTN. Cobrança regular.`);
+    vi.stubGlobal('fetch', portal({ '20261130.json': [espelho('a', '2345678', EMENTA_DANO), espelho('b', '3456789', EMENTA_LOCACAO), ...['4', '5', '6', '7'].map(outra)] }));
+    await atualizarJurisprudencia();
+    const q = (x: object) => ({ numero: '1', titulo: 'Renovação do contrato', argumento: 'o prazo foi cumprido', temaSintese: '', dispositivos: '', ...x });
+    // artigo de outra matéria: a questão jurídica prevalece sobre a coincidência de artigo
+    const porTexto = await buscarJurisprudencia([{ numero: '1', dispositivos: 'art. 1.022 do CPC', texto: 'locação comercial ação renovatória prazo decadencial' }]);
+    expect(porTexto!.porQuestao['1']!.map((a) => a.processo)).toEqual(['AgInt no AREsp 3.456.789']);
+    expect(porTexto!.porTexto).toBe(true);
+    // assunto que não está na base: nada, em vez de acórdão sem relação
+    expect((await buscarJurisprudencia([{ numero: '1', dispositivos: '', texto: 'usucapião de imóvel rural' }]))!.porQuestao).toEqual({});
+
+    const pecas = [{ name: 'r', role: 'recurso_especial', mimeType: 'text/plain', textPreview: 'cita o AREsp 2.345.678/SP e o REsp 2.999.999/SP' }] as never;
+    const j = await jurisprudenciaDasQuestoes([q({ termosBusca: 'locação comercial; ação renovatória; [RECORRENTE 1]', tipoProcesso: 'ação renovatória', dispositivos: 'art. 51 da Lei 8.245/91' })], pecas);
+    expect(j.acordaosStj.citados!.map((a) => a.processo)).toEqual(['AgInt no AREsp 2.345.678']);
+    expect(j.pesquisaStj).toMatchObject({
+      porTexto: true, desde: '2026-11', ate: '2026-11',
+      questoes: { '1': { artigos: ['art. 51 da Lei 8.245/1991'], termos: 'locação comercial; ação renovatória;', tipoProcesso: 'ação renovatória', achados: 1 } },
+      citados: [{ processo: 'AREsp 2.345.678', achado: true }, { processo: 'REsp 2.999.999', achado: false }],
+    });
+    const texto = (j.partes[0] as { text: string }).text;
+    expect(texto).toMatch(/citados nas peças e localizados na base[\s\S]*2\.345\.678/);
+    expect(texto).toMatch(/NÃO localizados na base.*REsp 2\.999\.999/);
+    expect(texto).toContain('de 11/2026 a 11/2026');
+  });
+
+  it('índice antigo, sem palavras: pesquisa pelos artigos, diz isso, e a atualização o completa sem baixar de novo', async () => {
+    const store = criarStoreMemoria();
+    configurarJurisprudenciaStj(store);
+    const f = portal({ '20261130.json': [espelho('a', '1', EMENTA_DANO), espelho('b', '2', EMENTA_LOCACAO)] });
+    vi.stubGlobal('fetch', f);
+    await atualizarJurisprudencia();
+    const nome = 'juris-stj/indice.json.gz';
+    const g = JSON.parse(gunzipSync((await store.arquivos.ler(nome))!.dados).toString());
+    for (const e of g.entradas) {
+      delete e.termos;
+      delete e.processos;
+    }
+    await store.arquivos.gravar(nome, gzipSync(JSON.stringify(g)), g.em);
+    configurarJurisprudenciaStj(store);
+    const q = [{ numero: '1', dispositivos: 'art. 186 do CC', texto: 'dano moral' }];
+    const b = await buscarJurisprudencia(q);
+    expect(b).toMatchObject({ porTexto: false });
+    expect(b!.porQuestao['1']).toHaveLength(1);
+    f.mockClear();
+    const r = await atualizarJurisprudencia();
+    expect(r).toMatchObject({ processados: 1, pendentes: 0, situacao: { semTexto: 0 } });
+    expect(f.mock.calls.some(([u]) => String(u).endsWith('.json'))).toBe(false);
+    expect((await buscarJurisprudencia(q))!.porTexto).toBe(true);
+  });
+
   it('sem acórdão pertinente, o bloco diz isso', () => {
-    expect(textoJurisprudencia({}, '2026-12-01T00:00:00Z')).toContain('Nenhum acórdão da base');
+    expect(textoJurisprudencia({}, '2026-12-01T00:00:00Z')).toContain('não localizou acórdãos');
   });
 });
 

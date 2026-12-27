@@ -16,7 +16,7 @@ const DispositivoSchema = z.object({
   inciso: z.string().max(8).optional(),
   alinea: z.string().max(2).optional(),
 });
-const DESTINOS = ['ADMITIR', 'INADMITIR', 'NEGAR_SEGUIMENTO', 'SOBRESTAR', 'RETRATACAO'] as const;
+const DESTINOS = ['ADMITIR', 'INADMITIR', 'NEGAR_SEGUIMENTO', 'SOBRESTAR', 'RETRATACAO', 'PREJUDICADO'] as const;
 
 export const QuestaoDecisaoSchema = z.object({
   numero: z.string().max(10),
@@ -43,7 +43,7 @@ export const DecisaoSchema = z.object({
   alineas: z.string().max(40),
   decisaoRecorrida: z.string().max(40),
   resultado: z.string().max(200),
-  desfechos: z.array(z.enum(DESTINOS)).max(5),
+  desfechos: z.array(z.enum(DESTINOS)).max(6),
   prejudicial: z.object({ titulo: z.string().max(200), destino: z.enum(DESTINOS), fundamento: z.string().max(200) }).nullable(),
   questoes: z.array(QuestaoDecisaoSchema).max(60),
   sumulas: z.array(z.string().max(40)).max(60),
@@ -130,7 +130,7 @@ export function montarDecisao(casoId: string, numeroProcesso: string, r: Resulta
     const proprio = pre ? pre.destino : desfechoQuestao(q, req, r.dados.alineas);
     // com outra questão admitida, a que tem óbice segue por arrastamento: a decisão não aplica o óbice
     const arrastada = admitido && proprio === 'INADMITIR';
-    const desfecho = arrastada ? 'ADMITIR' : proprio;
+    const desfecho = arrastada ? 'ADMITIR' : proprio === 'PREJUDICADA' ? 'PREJUDICADO' : proprio;
     if (desfecho === 'NAO_EXAMINADA' || desfecho === 'VERIFICAR') throw new Error('Exame incompleto: a decisão não pode entrar no banco.');
     const trib = tribunalTema(q);
     const fundamentos = pre

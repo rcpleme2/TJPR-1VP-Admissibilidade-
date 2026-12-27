@@ -96,7 +96,7 @@ const DADOS: Array<[keyof Dados, string]> = [
   ['embargos', 'Embargos de declaração'],
   ['contrarrazoes', 'Contrarrazões'],
 ];
-const ROTULO_DESFECHO = { NEGAR_SEGUIMENTO: 'negar seguimento', INADMITIR: 'inadmitir', ADMITIR: 'admitir', NAO_EXAMINADA: 'sem resposta válida', VERIFICAR: 'exige verificação humana' } as const;
+const ROTULO_DESFECHO = { NEGAR_SEGUIMENTO: 'negar seguimento', INADMITIR: 'inadmitir', ADMITIR: 'admitir', PREJUDICADA: 'perda de objeto', NAO_EXAMINADA: 'sem resposta válida', VERIFICAR: 'exige verificação humana' } as const;
 
 /** Tema de cada questão, sem depender da ordem nem da divisão: "1076/conforme". */
 const temas = (qs: Array<Pick<Questao, 'tema' | 'temaNum'>>) =>
@@ -109,12 +109,12 @@ export const questoesDoPedido3 = (c: CasoAvaliacao): Questao[] => {
 };
 
 /** Fontes do exame medido: com elas, o resultado segue a regra da tela (requisito não demonstrado exige verificação humana). */
-export type FontesMedicao = Pick<ExameParaSituacao, 'trechosNaoAchados' | 'temasBase' | 'baseTemasEm' | 'acordaosStj' | 'baseJurisEm'>;
+export type FontesMedicao = Pick<ExameParaSituacao, 'trechosNaoAchados' | 'temasBase' | 'baseTemasEm' | 'acordaosStj' | 'baseJurisEm' | 'citados'>;
 
 /** Fontes de uma medição; os trechos só são conferidos se todas as peças do caso tiverem texto. */
 export function fontesMedidas(
   c: CasoAvaliacao,
-  ini: Pick<FontesMedicao, 'temasBase' | 'baseTemasEm'> & { questoes: Questao[] },
+  ini: Pick<FontesMedicao, 'temasBase' | 'baseTemasEm' | 'citados'> & { questoes: Questao[] },
   req: (Pick<FontesMedicao, 'acordaosStj' | 'baseJurisEm'> & { requisitos: Requisitos[] }) | null,
 ): FontesMedicao {
   const textos = c.arquivos.map((a) => a.textPreview ?? '');
@@ -122,6 +122,7 @@ export function fontesMedidas(
   return {
     temasBase: ini.temasBase,
     baseTemasEm: ini.baseTemasEm,
+    citados: ini.citados,
     acordaosStj: req?.acordaosStj,
     baseJurisEm: req?.baseJurisEm,
     ...(textos.every((t) => t.trim()) ? { trechosNaoAchados: trechosNaoAchados({ ia }, textos) } : {}),
@@ -142,7 +143,7 @@ export function compararCaso(c: CasoAvaliacao, o: { dados: Dados; questoes: Ques
     const onde = `Questão ${q.numero}`;
     for (const k of CONCLUSOES_REQUISITOS) {
       const ve = normalizarValor(k, e[k]);
-      if (k === 'norma' && !ve) continue; // exames anteriores a este requisito
+      if ((k === 'norma' || k === 'objeto') && !ve) continue; // exames anteriores a este requisito
       const vo = normalizarValor(k, r?.[k] ?? '');
       const nome = (v: string) => (CONCLUSOES[k].valores as Record<string, string>)[v] ?? (v === NAO_VERIFICADO ? 'não verificado' : v || 'sem resposta');
       out.push({ chave: `requisitos.${k}`, rotulo: CONCLUSOES[k].rotulo, onde, esperado: nome(ve), obtido: nome(vo), ok: ve === vo });

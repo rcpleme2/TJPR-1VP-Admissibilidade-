@@ -30,6 +30,8 @@ export function exemploAssistente(): ResultadoAssistente {
       argumentoTrecho: 'o v. acórdão, mesmo provocado por embargos de declaração, silenciou sobre a culpa exclusiva da vítima',
       paginas: 'argumentoTrecho: recurso-especial.pdf, p. 9',
       dispositivos: 'art. 489, § 1º, IV, do Código de Processo Civil; art. 1.022, II, do Código de Processo Civil',
+      termosBusca: 'negativa de prestação jurisdicional; omissão; culpa exclusiva da vítima',
+      tipoProcesso: 'ação de indenização',
       tema: 'nao',
       temaJustificativa: 'Não há tema repetitivo sobre a alegada omissão no caso concreto.',
     },
@@ -39,6 +41,8 @@ export function exemploAssistente(): ResultadoAssistente {
       argumentoTrecho: 'a prova testemunhal demonstra que a recorrida freou bruscamente, sem qualquer motivo aparente',
       paginas: 'argumentoTrecho: recurso-especial.pdf, p. 12',
       dispositivos: 'art. 186 do Código Civil; art. 945 do Código Civil',
+      termosBusca: 'responsabilidade civil; acidente de trânsito; colisão traseira; presunção de culpa',
+      tipoProcesso: 'ação de indenização',
       tema: 'nao',
       temaJustificativa: 'A controvérsia é sobre a culpa no caso concreto, sem tema que a resolva.',
     },
@@ -48,6 +52,8 @@ export function exemploAssistente(): ResultadoAssistente {
       argumentoTrecho: 'tratando-se de responsabilidade extracontratual, os juros moratórios fluem a partir do evento danoso',
       paginas: 'argumentoTrecho: recurso-especial.pdf, p. 16',
       dispositivos: 'art. 398 do Código Civil; art. 405 do Código Civil',
+      termosBusca: 'juros de mora; termo inicial; responsabilidade extracontratual; evento danoso',
+      tipoProcesso: 'ação de indenização',
       tema: 'nao',
       temaSintese: 'os juros de mora sobre a indenização incidem a partir da citação',
       temaJustificativa: 'Não foi localizado tema repetitivo pendente ou julgado que resolva a questão nos termos postos.',
@@ -56,6 +62,8 @@ export function exemploAssistente(): ResultadoAssistente {
   const requisitos = [
     {
       numero: '1',
+      objeto: 'subsiste',
+      objetoJustificativa: 'O recurso pede novo julgamento dos embargos de declaração, providência que ainda pode ser determinada.',
       norma: 'federal',
       omissao: 'enfrentou',
       omissaoJustificativa: 'O acórdão dos embargos examinou a alegação de culpa exclusiva e a afastou com base na prova dos autos.',
@@ -73,6 +81,8 @@ export function exemploAssistente(): ResultadoAssistente {
     },
     {
       numero: '2',
+      objeto: 'subsiste',
+      objetoJustificativa: 'O recurso pede o afastamento da condenação, que continua em vigor.',
       norma: 'federal',
       omissao: '',
       fundamentacao: 'sim',
@@ -89,6 +99,8 @@ export function exemploAssistente(): ResultadoAssistente {
     },
     {
       numero: '3',
+      objeto: 'subsiste',
+      objetoJustificativa: 'O recurso pede a mudança do termo inicial dos juros, com efeito direto sobre o valor devido.',
       norma: 'federal',
       omissao: '',
       fundamentacao: 'sim',
@@ -134,6 +146,7 @@ export function exemploAssistente(): ResultadoAssistente {
     conferidos: {},
     // peças fictícias: os trechos do exemplo valem como localizados
     trechosNaoAchados: [],
+    citados: { itens: [], semTexto: 0 },
     arquivosNaoLidos: [],
     log: [
       { etapa: 'Triagem das questões', inicio: '2026-12-10T13:02:11.000Z', segundos: 64, modelo: 'exemplo', ok: true, detalhe: '', entrada: 43800, saida: 1700, usd: null },

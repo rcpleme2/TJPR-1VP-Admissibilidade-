@@ -14,8 +14,8 @@ interface Props {
 }
 
 const VAZIO: FiltroDecisoes = { dispositivo: '', lei: '', artigo: '', paragrafo: '', inciso: '', alinea: '', q: '', sumula: '', tema: '', desfecho: '', orgao: '', de: '', ate: '' };
-const TOM: Record<Destino, Tom> = { ADMITIR: 'ok', INADMITIR: 'obice', NEGAR_SEGUIMENTO: 'obice', SOBRESTAR: 'atencao', RETRATACAO: 'atencao' };
-const tomResultado = (d: Decisao): Tom => (d.desfechos.includes('ADMITIR') ? 'ok' : d.desfechos.some((x) => x === 'SOBRESTAR' || x === 'RETRATACAO') ? 'atencao' : 'obice');
+const TOM: Record<Destino, Tom> = { ADMITIR: 'ok', INADMITIR: 'obice', NEGAR_SEGUIMENTO: 'obice', SOBRESTAR: 'atencao', RETRATACAO: 'atencao', PREJUDICADO: 'atencao' };
+const tomResultado = (d: Decisao): Tom => (d.desfechos.includes('ADMITIR') ? 'ok' : d.desfechos.some((x) => x === 'SOBRESTAR' || x === 'RETRATACAO' || x === 'PREJUDICADO') ? 'atencao' : 'obice');
 const milhar = (t: string) => {
   // "1046/STF" → "1.046/STF"; os do STJ vêm só com o número
   const [n = '', trib] = t.split('/');

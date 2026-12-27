@@ -197,7 +197,7 @@ export function criarFila(s: ServicosFila) {
           await s.atualizarCaso(c.id, c.versao, {
             ...d,
             aguardando: { etapa: 'requisitos', desde: new Date().toISOString(), lote: true, loteId: r.id, numeros },
-            ...(r.baseJurisEm ? { acordaosStj: r.acordaosStj ?? {}, baseJurisEm: r.baseJurisEm } : {}),
+            ...(r.baseJurisEm ? { acordaosStj: r.acordaosStj ?? {}, baseJurisEm: r.baseJurisEm, pesquisaStj: r.pesquisaStj } : {}),
           });
           break;
         } catch {

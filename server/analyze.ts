@@ -77,8 +77,8 @@ export function enriquecer(out: ModelOutput, meta: AdmissibilityAnalysisResult['
 }
 
 /** Tamanho (caracteres) de cada trecho do recurso buscado sozinho e total de temas enviados à IA. */
-const TRECHO = 3500;
-const MAX_CANDIDATOS = 40;
+const TRECHO = 1500;
+const MAX_CANDIDATOS = 60;
 
 /**
  * Temas do STJ parecidos com a matéria: busca na base oficial pelo texto do recurso e do acórdão (e pelos temas citados
@@ -95,20 +95,18 @@ export function candidatosStj(req: AnalyzeRequest, indice: IndiceTemas): TemaEnc
     if (t) add({ ...t, pontuacao: 0 });
   }
   const termosConsulta = prepararConsulta(indice, consulta);
-  buscarTemas(indice, termosConsulta, { limite: 25, fases: ['pendente', 'julgado'] }).forEach(add);
+  buscarTemas(indice, termosConsulta, { limite: 12, fases: ['pendente', 'julgado'] }).forEach(add);
   buscarTemas(indice, termosConsulta, { limite: 5, fases: ['pendente'] }).forEach(add);
-  // um capítulo curto some na soma das peças: cada trecho das razões é buscado também sozinho, e entram os mais bem colocados
+  // um capítulo curto some na soma das peças: cada trecho das razões é buscado sozinho, e vale a melhor nota de cada tema.
+  // Somar as posições premiava o assunto que se repete na peça inteira e escondia o capítulo que trata de outra matéria.
   const recurso = req.files.filter((f) => f.role === 'recurso_especial' && f.textPreview).map((f) => f.textPreview!).join('\n').slice(0, 400_000);
-  const votos = new Map<TemaEncontrado, number>();
-  const vistos = new Map<string, TemaEncontrado>();
+  const melhores = new Map<string, TemaEncontrado>();
   for (let i = 0; i < recurso.length; i += TRECHO / 2)
-    buscarTemas(indice, recurso.slice(i, i + TRECHO), { limite: 4, fases: ['pendente', 'julgado'] }).forEach((t, pos) => {
+    for (const t of buscarTemas(indice, recurso.slice(i, i + TRECHO), { limite: 8, fases: ['pendente', 'julgado'] })) {
       const k = `${t.especie}${t.numero}`;
-      const x = vistos.get(k) ?? t;
-      vistos.set(k, x);
-      votos.set(x, (votos.get(x) ?? 0) + 1 / (pos + 1));
-    });
-  [...votos].sort((a, b) => b[1] - a[1]).forEach(([t]) => out.size < MAX_CANDIDATOS && add(t));
+      if (t.pontuacao > (melhores.get(k)?.pontuacao ?? 0)) melhores.set(k, t);
+    }
+  [...melhores.values()].sort((a, b) => b.pontuacao - a.pontuacao).forEach((t) => out.size < MAX_CANDIDATOS && add(t));
   return [...out.values()].slice(0, MAX_CANDIDATOS);
 }
 

@@ -6,8 +6,14 @@ import {
   chavesPendentes,
   desfechoNoExame,
   faltasDaQuestao,
+  lerTemasExaminados,
+  MAX_PROMPT,
+  montarTarefa,
   prejudicialNova,
+  PROMPTS_PADRAO,
+  QuestaoIaSchema,
   questaoQueSustenta,
+  redigirMinuta,
   resultadoProposto,
   situacaoRequisitos,
   sugestao,
@@ -30,6 +36,7 @@ const demonstrado = (numero = '1', x: Partial<Requisitos> = {}) =>
   ({
     ...vazio(CAMPOS_REQUISITOS),
     numero,
+    objeto: 'subsiste', objetoJustificativa: 'j',
     norma: 'federal',
     fundamentacaoComando: 'o art. 413 manda reduzir a multa excessiva',
     fundamentacao: 'sim', fundamentacaoJustificativa: 'j', fundamentacaoTrecho: 't',
@@ -47,7 +54,7 @@ const exame = (questoes: Questao[], requisitos: Requisitos[], x: Partial<Resulta
     versao: 3, documentos: [], arquivosNaoLidos: [], log: [], conferidos: {}, prejudicial: null, meta: { provedor: 'x', modelo: 'x', geradoEm: '' },
     dados: { ...vazio(CAMPOS_DADOS), decisao: 'acordao', alineas: '"a"' },
     questoes, requisitos, ia: { dados: {}, questoes, requisitos },
-    trechosNaoAchados: [], baseTemasEm: '2026-12-01',
+    trechosNaoAchados: [], baseTemasEm: '2026-12-01', citados: { itens: [], semTexto: 0 },
     acordaosStj: Object.fromEntries(questoes.map((q) => [q.numero, [acordao('REsp 1.234.567/SP')]])),
     ...x,
   }) as unknown as ResultadoAssistente;
@@ -195,5 +202,97 @@ describe('medição e trechos', () => {
     expect(trechoAchado('O contrato previa multa de dez por cento sobre o saldo devedor', peca)).toBe(true);
     expect(trechoAchado('O contrato previa multa de dez por cento sobre o saldo, mas o juiz a reduziu de ofício para três', peca)).toBe(false);
     expect(trechoAchado('O contrato previa multa de dez por cento [...] conforme reconheceu a própria recorrente em juízo', peca)).toBe(false);
+  });
+});
+
+const citado = (x: Record<string, unknown> = {}) => ({
+  rotulo: 'Tema 8.001/STJ', especie: 'tema', tribunal: 'STJ', numero: '8001', paradigmas: [], citadoEm: [{ tipo: 'recurso_especial' }], encontrado: true, situacao: 'Afetado', fase: 'pendente',
+  julgamento: '', questao: '', tese: '', suspensao: 'determinada', textoSuspensao: '', observacoes: '', fonte: 'base', em: '2026-12-01', ...x,
+});
+const comCitados = (...itens: unknown[]) => ({ citados: { itens, semTexto: 0 } }) as unknown as Partial<ResultadoAssistente>;
+const JULGADO = { situacao: 'Acórdão Publicado', fase: 'julgado', julgamento: '2026-05-20' };
+
+describe('"não há tema" exige o exame de cada precedente citado', () => {
+  const faltas = (x: Partial<ResultadoAssistente>, q: Partial<Questao> = {}) => estado(um({}, x, q), 'tema').faltas.join('; ');
+  it('precedente citado e não examinado: não verificado', () => {
+    expect(faltas(comCitados(citado()))).toMatch(/falta dizer se têm relação.*Tema 8\.001\/STJ/);
+    expect(des(um({}, comCitados(citado())))).toBe('VERIFICAR');
+    expect(des(um({}, comCitados(citado()), { temasExaminados: 'Tema 8001/STJ | nenhuma | outra matéria' }))).toBe('ADMITIR');
+  });
+  it('basta ter sido examinado em alguma questão', () => {
+    const r = exame([questao('1', { temasExaminados: 'Tema 8.001 | argumento | reforço' }), questao('2')], [demonstrado('1'), demonstrado('2')], comCitados(citado()));
+    expect([des(r, 0), des(r, 1)]).toEqual(['ADMITIR', 'ADMITIR']);
+  });
+  it('peça em imagem, exame antigo e contradição: não verificado', () => {
+    expect(faltas({ citados: { itens: [], semTexto: 1 } })).toMatch(/enviada como imagem/);
+    expect(faltas({ citados: undefined })).toMatch(/não foram examinados um a um/);
+    expect(faltas(comCitados(citado()), { temasExaminados: 'Tema 8.001/STJ | mérito | mesma questão' })).toMatch(/contradição: consta que não há tema/);
+  });
+  it('tema indicado diverge do que a IA diz resolver a questão', () => {
+    const r = um({}, { ...comCitados(citado()), temasBase: [{ questao: '1', tribunal: 'STJ', numero: '8002', encontrado: true, situacao: '', aviso: '' }] }, { tema: 'conforme', temaNum: '8002', temaTrecho: 't', temasExaminados: 'Tema 8.001/STJ | merito | j' });
+    expect(estado(r, 'tema').faltas.join()).toMatch(/contradição: a questão indica o Tema 8002/);
+  });
+});
+
+describe('perda de objeto como conclusão própria', () => {
+  const PARA_SUSPENDER = { temasExaminados: 'Tema 8.001/STJ | suspensao | pede o sobrestamento' };
+  const PERDEU = { objeto: 'perdeu', objetoFato: 'O tema invocado já foi julgado', objetoJustificativa: 'Não há mais suspensão a aguardar' };
+  it('tema invocado para suspender e já julgado contradiz "subsiste", mesmo havendo óbice', () => {
+    const r = um({}, comCitados(citado(JULGADO)), PARA_SUSPENDER);
+    expect(estado(r, 'objeto').faltas.join()).toMatch(/já foi julgado em 20\/05\/2026.*perdeu o objeto/);
+    expect(des(r)).toBe('VERIFICAR');
+    expect(des(um({ fatos: 'provas' }, comCitados(citado(JULGADO)), PARA_SUSPENDER))).toBe('VERIFICAR');
+  });
+  it('tema pendente com ordem de suspensão: o pedido subsiste (controle inverso)', () => {
+    expect(des(um({}, comCitados(citado()), PARA_SUSPENDER))).toBe('ADMITIR');
+    expect(des(um({}, comCitados(citado({ suspensao: 'nao_determinada' })), PARA_SUSPENDER))).toBe('VERIFICAR');
+  });
+  it('tema julgado que não foi invocado para suspender não indica perda de objeto', () => {
+    expect(des(um({}, comCitados(citado(JULGADO)), { temasExaminados: 'Tema 8.001/STJ | argumento | reforço' }))).toBe('ADMITIR');
+  });
+  it('precedente sem fonte oficial: não verificado', () => {
+    const r = um({}, comCitados(citado({ rotulo: 'IRDR 99/TJPR', especie: 'irdr', tribunal: 'TJPR', numero: '99', encontrado: null, situacao: '', fase: '' })), { temasExaminados: 'IRDR 99/TJPR | suspensao | j' });
+    expect(estado(r, 'objeto').faltas.join()).toMatch(/IRDR 99\/TJPR.*não foi verificada/);
+  });
+  it('"perdeu" só vale com a situação oficial ou o trecho da peça', () => {
+    const oficial = um(PERDEU, comCitados(citado(JULGADO)), PARA_SUSPENDER);
+    expect(des(oficial)).toBe('PREJUDICADA');
+    expect(resultadoProposto(oficial)).toBe('Julgar prejudicado');
+    expect(sugestao(oficial)!.motivos[0]!.texto).toMatch(/perda de objeto: O tema invocado/);
+    expect(des(um(PERDEU))).toBe('VERIFICAR');
+    expect(des(um({ ...PERDEU, objetoTrecho: 't' }))).toBe('PREJUDICADA');
+    expect(des(um({ ...PERDEU, objetoFato: '' }, comCitados(citado(JULGADO)), PARA_SUSPENDER))).toBe('VERIFICAR');
+  });
+  it('sem resposta sobre o objeto: não verificado, salvo análise já aprovada', () => {
+    expect(des(um({ objeto: '' }))).toBe('VERIFICAR');
+    expect(chavesPendentes(um({ objeto: '' }))).toContain('q1.objeto');
+    const antiga = um({}, { aprovacao: { por: 'x', em: '2026-01-01' }, citados: undefined });
+    delete (antiga.requisitos![0] as Record<string, unknown>).objeto;
+    expect(des(antiga)).toBe('ADMITIR');
+    expect(chavesPendentes({ ...antiga, conferidos: {} })).not.toContain('q1.objeto');
+  });
+  it('a questão prejudicada não arrasta nem é arrastada, e tem dispositivo próprio', () => {
+    const misto = (outra: Partial<Requisitos>) => exame([questao('1'), questao('2')], [demonstrado('1', { ...PERDEU, objetoTrecho: 't' }), demonstrado('2', outra)]);
+    const adm = redigirMinuta(misto({}));
+    expect(adm).toContain('admito o recurso especial quanto a "Questão 2"');
+    expect(adm).toContain('Julgo-o prejudicado quanto a "Questão 1", pela perda superveniente do objeto (art. 932, III, do CPC).');
+    expect(adm).not.toContain('arrastamento');
+    expect(resultadoProposto(misto({}))).toBe('Admitir e julgar prejudicado em parte');
+    expect(redigirMinuta(misto({ fatos: 'provas' }))).toContain('inadmito o recurso especial quanto a "Questão 2"');
+    expect(redigirMinuta(um({ ...PERDEU, objetoTrecho: 't' }))).toContain('julgo prejudicado o recurso especial');
+  });
+});
+
+describe('campos novos no pedido à IA', () => {
+  it('vão também para quem usa prompt personalizado antigo', () => {
+    expect(montarTarefa('triagem', { ...PROMPTS_PADRAO, triagem: 'Divida o recurso em questões.' })).toContain('temasExaminados: LISTA');
+    expect(montarTarefa('requisitos', { ...PROMPTS_PADRAO, requisitos: 'Examine. fundamentosTabela' }, [questao()])).toContain('objetoFato');
+    expect(montarTarefa('triagem', PROMPTS_PADRAO).match(/temasExaminados: LISTA/g)).toHaveLength(1);
+    for (const p of Object.values(PROMPTS_PADRAO)) expect(p.length).toBeLessThanOrEqual(MAX_PROMPT);
+  });
+  it('a lista de precedentes vira tabela do registro e volta igual', () => {
+    const q = QuestaoIaSchema.parse({ temasExaminados: [{ precedente: 'Tema 8.001/STJ', relacao: 'Suspensão', justificativa: 'a | b' }] });
+    expect(lerTemasExaminados(q.temasExaminados)).toEqual([{ precedente: 'Tema 8.001/STJ', relacao: 'suspensao', justificativa: 'a / b' }]);
+    expect(lerTemasExaminados(undefined)).toEqual([]);
   });
 });

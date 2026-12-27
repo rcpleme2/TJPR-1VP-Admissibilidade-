@@ -1,17 +1,20 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, CheckCircle2, ChevronRight, Copy, FileDown, Loader2, Plus, RotateCcw, ShieldAlert, ShieldCheck } from 'lucide-react';
 import {
+  CHAVE_CITADOS,
   chavesConferencia,
   CONCLUSOES,
   CONCLUSOES_REQUISITOS,
   cotejoIncompleto,
   desfechoNoExame,
   lerFundamentos,
+  lerTemasExaminados,
   NAO_VERIFICADO,
   PERGUNTAS,
   prejudicialNova,
   questaoQueSustenta,
   ROTULO_ESTADO,
+  ROTULO_RELACAO,
   situacaoRequisitos,
   type SituacaoRequisito,
   obicesDaQuestao,
@@ -25,6 +28,8 @@ import {
   tribunalTema,
   type TemaBase,
   type AcordaoStj,
+  type Citados,
+  type PesquisaStj,
   rotuloChave,
   ROTULO_DESTINO,
   type Conclusao,
@@ -43,6 +48,7 @@ import {
 import { impedimentoGabarito } from '../../shared/avaliacao';
 import { nuvem } from '../lib/nuvem';
 import { linkInteiroTeor, rotuloChave as rotuloDispositivo } from '../../shared/jurisprudenciaStj';
+import { mesmoCitado, ondeCitado, semFonteOficial, situacaoCitado } from '../../shared/precedentesCitados';
 import { dataBr, paraIso } from '../../shared/datas';
 import { pecaDoTrecho } from '../../shared/trechos';
 import { formatarUsd } from '../../shared/custos';
@@ -85,6 +91,7 @@ const TOM_DESFECHO: Record<string, Tom> = {
   NEGAR_SEGUIMENTO: 'obice',
   SOBRESTAR: 'atencao',
   RETRATACAO: 'atencao',
+  PREJUDICADA: 'atencao',
   NAO_EXAMINADA: 'atencao',
   VERIFICAR: 'atencao',
 };
@@ -94,7 +101,7 @@ const NotaSituacao: React.FC<{ s?: SituacaoRequisito; fonte?: string }> = ({ s, 
   !s || s.estado === 'nao_se_aplica' ? null : (
     <p className={`mt-2 max-w-[75ch] text-[13px] ${s.estado === 'nao_verificado' ? 'text-atencao' : 'text-tinta-3'}`}>
       <span className="font-medium">
-        {s.conclusao === 'tema' && s.estado !== 'nao_verificado' ? 'Verificado' : ROTULO_ESTADO[s.estado]}
+        {s.estado === 'nao_verificado' ? ROTULO_ESTADO[s.estado] : s.conclusao === 'tema' ? 'Verificado' : s.conclusao === 'objeto' ? (s.estado === 'obice' ? 'Perda de objeto demonstrada' : 'Pedido ainda útil') : ROTULO_ESTADO[s.estado]}
         {s.humano ? ' (conferido por pessoa)' : ''}
         {s.faltas.length ? ': ' : '.'}
       </span>
@@ -150,13 +157,13 @@ const NotaBaseTema: React.FC<{ item?: TemaBase; em?: string; temTema: boolean; s
 };
 
 /** Acórdãos do STJ (base de jurisprudência dos dados abertos) que o pedido 3 recebeu para a Súmula 83/STJ. */
-const AcordaosStj: React.FC<{ lista?: AcordaoStj[]; em?: string }> = ({ lista, em }) => {
+const AcordaosStj: React.FC<{ lista?: AcordaoStj[]; em?: string; titulo?: string }> = ({ lista, em, titulo }) => {
   if (!em) return null;
-  if (!lista?.length) return <p className="mt-2 text-[13px] text-tinta-3">Nenhum acórdão da base do STJ aplica os dispositivos indicados nesta questão.</p>;
+  if (!lista?.length) return titulo ? null : <p className="mt-2 text-[13px] text-tinta-3">A pesquisa não localizou acórdãos do STJ sobre esta questão. Isso não quer dizer que o STJ não tenha orientação.</p>;
   return (
     <details className="mt-2 text-[13px]">
       <summary className="cursor-pointer text-tinta-2">
-        {lista.length} acórdão(s) do STJ com os mesmos dispositivos, enviados à IA (base de {dataBr(em)})
+        {lista.length} {titulo ?? 'acórdão(s) do STJ localizados na pesquisa e enviados à IA'} (base de {dataBr(em)})
       </summary>
       <ul className="mt-2 space-y-2">
         {lista.map((a) => (
@@ -176,6 +183,85 @@ const AcordaosStj: React.FC<{ lista?: AcordaoStj[]; em?: string }> = ({ lista, e
         ))}
       </ul>
     </details>
+  );
+};
+
+/** O que se pesquisou na base do STJ para esta questão. */
+const NotaPesquisa: React.FC<{ p?: PesquisaStj; numero: string }> = ({ p, numero }) => {
+  const q = p?.questoes[numero];
+  if (!p || !q) return null;
+  const mes = (m: string) => m.split('-').reverse().join('/');
+  const fora = p.citados.filter((c) => !c.achado).map((c) => c.processo);
+  return (
+    <div className="mt-2 max-w-[80ch] text-[13px] leading-snug text-tinta-3">
+      <p>
+        <span className="font-medium">Pesquisado:</span> {p.porTexto ? `título e argumento da questão${q.termos ? `; termos: ${q.termos}` : ''}${q.tipoProcesso ? `; tipo de processo: ${q.tipoProcesso}` : ''}; ` : ''}
+        artigos: {q.artigos.join('; ') || 'nenhum de mérito'}. Base: {p.acordaos.toLocaleString('pt-BR')} acórdãos publicados de {mes(p.desde)} a {mes(p.ate)}.
+      </p>
+      {!p.porTexto && <p className="text-atencao">A pesquisa foi só pelos artigos: falta montar o índice por palavras (Configurações, atualizar a base de jurisprudência).</p>}
+      {fora.length > 0 && <p>Julgados do STJ citados nas peças que não estão na base (conteúdo não verificado): {fora.join('; ')}.</p>}
+    </div>
+  );
+};
+
+/** Precedentes qualificados citados nas peças, com a situação oficial e a relação de cada um com o recurso. */
+const PrecedentesCitados: React.FC<{ citados?: Citados; questoes: Questao[] }> = ({ citados, questoes }) => {
+  if (!citados) return null;
+  const { itens, semTexto } = citados;
+  return (
+    <Folha className="p-6" aria-labelledby="citados-titulo">
+      <h2 id="citados-titulo" className="text-[17px] font-semibold text-tinta">
+        Temas e precedentes citados nas peças
+      </h2>
+      <p className="mt-1 max-w-[75ch] text-[13px] text-tinta-3">
+        Localizados pelo sistema no texto das peças, inclusive nas transcrições. A situação vem da base oficial; a relação com cada questão é indicada pela IA.
+      </p>
+      {semTexto > 0 && (
+        <p className="mt-2 text-[13px] text-atencao">
+          {semTexto === 1 ? 'Uma peça foi enviada como imagem: nela' : `${semTexto} peças foram enviadas como imagem: nelas`} o sistema não pôde procurar. Confira se há outros precedentes citados.
+        </p>
+      )}
+      {!itens.length ? (
+        <p className="mt-3 text-[14px] text-tinta-2">Nenhum tema, incidente ou recurso paradigma foi localizado no texto das peças.</p>
+      ) : (
+        <ul className="mt-3 divide-y divide-linha">
+          {itens.map((t) => {
+            const relacoes = questoes.flatMap((q) => lerTemasExaminados(q.temasExaminados).filter((e) => mesmoCitado(t, e.precedente)).map((e) => ({ ...e, numero: q.numero })));
+            const uteis = relacoes.some((e) => e.relacao !== 'nenhuma') ? relacoes.filter((e) => e.relacao !== 'nenhuma') : relacoes.slice(0, 1);
+            return (
+              <li key={`${t.especie}${t.tribunal}${t.numero}`} className="py-3 text-[13px] leading-snug">
+                <p className="text-[14px] font-medium text-tinta">
+                  {t.rotulo}
+                  {t.paradigmas.length > 0 && <span className="font-normal text-tinta-3"> · {t.paradigmas.join(', ')}</span>}
+                </p>
+                <p className={semFonteOficial(t) ? 'text-atencao' : 'text-tinta-2'}>
+                  {maiuscula(situacaoCitado(t))}.{t.fonte ? ` Fonte: ${t.fonte}, versão de ${dataBr(t.em)}.` : ''}
+                </p>
+                <p className="text-tinta-3">Citado em: {ondeCitado(t)}.</p>
+                {uteis.map((e) => (
+                  <p key={e.numero} className="text-tinta-2">
+                    {e.relacao === 'nenhuma' ? 'Sem relação com o recurso' : `Questão ${e.numero}: ${ROTULO_RELACAO[e.relacao]}`}
+                    {e.justificativa ? `. ${e.justificativa}` : ''}
+                  </p>
+                ))}
+                {!relacoes.length && <p className="text-atencao">A IA não disse se tem relação com o recurso: confira.</p>}
+                {(t.tese || t.questao || t.textoSuspensao || t.observacoes) && (
+                  <details className="mt-1">
+                    <summary className="cursor-pointer text-tinta-2">Texto oficial</summary>
+                    <div className="mt-1 max-w-[80ch] space-y-1 border-l-2 border-linha pl-3 text-tinta-2">
+                      {t.questao && <p>Questão: {t.questao}</p>}
+                      {t.tese && <p>Tese: {t.tese}</p>}
+                      {t.textoSuspensao && <p>{t.fase === 'julgado' ? 'Suspensão até o julgamento' : 'Alcance da suspensão'}: {t.textoSuspensao}</p>}
+                      {t.observacoes && <p>Delimitação e observações: {t.observacoes}</p>}
+                    </div>
+                  </details>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Folha>
   );
 };
 
@@ -571,6 +657,7 @@ function Selecao({ valor, opcoes, onChange, id }: { valor: string; opcoes: Recor
 
 /** Campos extras de cada conclusão (editáveis). */
 const EXTRAS: Partial<Record<Conclusao, Array<{ k: string; rotulo: string; area?: boolean }>>> = {
+  objeto: [{ k: 'objetoFato', rotulo: 'Fato posterior que esvaziou o pedido (só na perda de objeto)', area: true }],
   tema: [
     { k: 'temaNum', rotulo: 'Número do tema' },
     { k: 'temaTribunal', rotulo: 'Tribunal do tema (STJ ou STF)' },
@@ -977,6 +1064,8 @@ export const AssistenteView: React.FC<Props> = ({
             </div>
           </Folha>
 
+          <PrecedentesCitados citados={r.citados} questoes={r.questoes} />
+
           {questoes.map((q) => {
             const req = reqs.get(q.numero);
             const des = desfechoNoExame(r, q);
@@ -984,7 +1073,7 @@ export const AssistenteView: React.FC<Props> = ({
             const arrastada = des === 'INADMITIR' && r.questoes.some((x) => desfechoNoExame(r, x) === 'ADMITIR');
             const obs = obicesDaQuestao(q, req);
             const temRequisitos = Boolean(req);
-            const conclusoes: Conclusao[] = ['tema', ...(req ? CONCLUSOES_REQUISITOS.filter((c) => c !== 'norma' || req.norma.trim()) : [])];
+            const conclusoes: Conclusao[] = ['tema', ...(req ? CONCLUSOES_REQUISITOS.filter((c) => (c === 'norma' ? req.norma.trim() : c === 'objeto' ? req.objeto?.trim() || !r.aprovacao : true)) : [])];
             return (
               <Folha key={q.numero} className="overflow-hidden" aria-labelledby={`q-${q.numero}`}>
                 <header className="border-b border-linha px-6 py-5">
@@ -1006,6 +1095,8 @@ export const AssistenteView: React.FC<Props> = ({
                           : 'Admissível'
                         : des === 'NEGAR_SEGUIMENTO'
                           ? 'Negar seguimento (tema)'
+                          : des === 'PREJUDICADA'
+                            ? 'Perda de objeto'
                           : des === 'NAO_EXAMINADA'
                             ? 'Exame incompleto'
                           : des === 'VERIFICAR'
@@ -1105,7 +1196,13 @@ export const AssistenteView: React.FC<Props> = ({
                             onConferir={() => conferirTema(q)}
                           />
                         )}
-                        {c === 'jurisprudencia' && <AcordaosStj lista={r.acordaosStj?.[q.numero]} em={r.baseJurisEm} />}
+                        {c === 'jurisprudencia' && (
+                          <>
+                            <NotaPesquisa p={r.pesquisaStj} numero={q.numero} />
+                            <AcordaosStj lista={r.acordaosStj?.[q.numero]} em={r.baseJurisEm} />
+                            <AcordaosStj lista={r.acordaosStj?.[CHAVE_CITADOS]} em={r.baseJurisEm} titulo="julgado(s) do STJ citados nas peças e localizados na base" />
+                          </>
+                        )}
                         {c !== 'tema' && (
                           <NotaVerificador
                             item={ver.get(`${q.numero}.${c}`)}

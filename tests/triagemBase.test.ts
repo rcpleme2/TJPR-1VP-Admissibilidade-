@@ -30,7 +30,7 @@ describe('triagem com a base de temas do STJ', () => {
       textos.push(partes.map((p) => p.text ?? '').join(''));
       return JSON.stringify({ itens: [{ titulo: 'Tarifa de cadastro', argumento: 'a tarifa é válida', tema: 'conforme', temaNum: '1300', temaTribunal: 'STJ', temaTese: 'tese inventada' }] });
     };
-    const texto = 'Recurso especial. A cobrança de tarifa de cadastro em contratos bancários é válida. '.repeat(5);
+    const texto = 'Recurso especial. Pede a suspensão pelo Tema 1.300/STJ e pelo IRDR 99 do TJPR. A cobrança de tarifa de cadastro em contratos bancários é válida. '.repeat(5);
     const r = await iniciarExame(
       { provider: 'claude', instrucoes: '', files: [{ name: 'recurso.txt', role: 'recurso_especial', mimeType: 'text/plain', textPreview: texto }] } as never,
       'sk-ant-teste',
@@ -43,6 +43,9 @@ describe('triagem com a base de temas do STJ', () => {
     expect(r.questoes[0].temaTese).toMatch(/tarifa de cadastro/);
     expect(r.temasBase[0].aviso).toMatch(/ainda não foi julgado/);
     expect(r.baseTemasEm).toBeTruthy();
+    // precedentes citados: extraídos e conferidos por código, e enviados à IA com a situação oficial
+    expect(r.citados!.itens.map((t) => [t.rotulo, t.encontrado, t.fase])).toEqual([['Tema 1.300/STJ', true, 'pendente'], ['IRDR 99/TJPR', null, '']]);
+    expect(textos[0]).toMatch(/PRECEDENTES QUALIFICADOS CITADOS[\s\S]*Tema 1\.300\/STJ\. Citado em: recurso especial\. Situação: Afetado/);
   });
   it('questão tratada só num trecho do recurso também traz o tema dela', async () => {
     const { candidatosStj } = await import('../server/analyze');

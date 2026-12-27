@@ -95,7 +95,7 @@ async function req<T>(metodo: string, url: string, corpo?: unknown): Promise<T> 
 export interface SituacaoBasesStj {
   temas: { disponivel: boolean; atualizadaEm?: string; temas: number; erro?: string };
   sumulas: { em: string; total: number; canceladas: number; ultima: number };
-  jurisprudencia: { disponivel: boolean; em?: string; arquivos: number; acordaos: number; meses: number; maisRecente?: string; atualizando: boolean };
+  jurisprudencia: { disponivel: boolean; em?: string; arquivos: number; acordaos: number; meses: number; maisRecente?: string; semTexto: number; atualizando: boolean };
 }
 export interface ResultadoSumulas {
   em: string;

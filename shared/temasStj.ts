@@ -23,7 +23,12 @@ export interface TemaStj {
   julgamento: string;
   assuntos: string;
   legislacao: string;
+  /** Delimitação do julgado e anotações do NUGEPNAC. */
+  observacoes?: string;
 }
+/** IAC e SIRDR: só servem para informar a situação do que as peças citam. */
+export type IncidenteStj = Omit<TemaStj, 'especie'> & { especie: 'iac' | 'sirdr' };
+export type PrecedenteStj = TemaStj | IncidenteStj;
 
 // --- CSV (RFC 4180: aspas, vírgulas e quebras de linha dentro do campo) -------------------------------
 
@@ -73,14 +78,43 @@ export function faseDaSituacao(situacao: string): FaseTemaStj {
 
 export function suspensaoDoTexto(info: string): SuspensaoTemaStj {
   const s = limpo(info).toLowerCase();
-  if (/h[áa] determina[çc][ãa]o de\s+suspens|suspens[ãa]o deferida|determinou a suspens/.test(s)) return 'determinada';
+  // "há determinação de não suspender" vem antes: contém as mesmas palavras da ordem de suspensão
+  if (/n[ãa]o (?:suspender|suspens[ãa]o)|n[ãa]o h[áa] determina[çc][ãa]o/.test(s)) return 'nao_determinada';
+  if (/determina[çc][ãa]o (?:de|para) suspender|h[áa] determina[çc][ãa]o de\s+suspens|suspens[ãa]o deferida|determinou a suspens/.test(s)) return 'determinada';
   if (/sem a?\s*determina[çc][ãa]o de\s*suspens|n[ãa]o aplica[çc][ãa]o do disposto na parte final do § ?1|suspens[ãa]o indeferida|n[ãa]o houve determina[çc][ãa]o de suspens|finalizada determina[çc][ãa]o de suspens/.test(s))
     return 'nao_determinada';
   return 'nao_informada';
 }
 
 /** Converte o temas.csv do STJ na lista de temas (repetitivos e de relevância), sem repetições. */
-export function lerTemasStj(csv: string): TemaStj[] {
+export const lerTemasStj = (csv: string): TemaStj[] => lerPrecedentes(csv, (tipo) => (tipo === 'Tema' ? 'repetitivo' : tipo === '' ? 'relevancia' : null)); // controvérsias e PUIL não vinculam aqui
+/** IAC e SIRDR do STJ, do mesmo arquivo: não entram na busca por semelhança, só na conferência do que as peças citam. */
+export const lerIncidentesStj = (csv: string): IncidenteStj[] =>
+  lerPrecedentes(csv, (tipo) => (tipo === 'IAC' ? 'iac' : tipo === 'SIRDR' ? 'sirdr' : null)).map((t) =>
+    t.especie !== 'sirdr' ? t : { ...t, fase: /^suspens[ãa]o deferida/i.test(t.situacao) ? 'pendente' : 'outro', suspensao: /^suspens[ãa]o deferida/i.test(t.situacao) ? 'determinada' : 'nao_determinada' },
+  );
+
+/** Recursos paradigmas (processos.csv do STJ): número do recurso → temas, IAC ou SIRDR a que se vincula. */
+export function lerParadigmasStj(csv: string): Map<string, Array<{ especie: PrecedenteStj['especie']; numero: string }>> {
+  const [cab, ...linhas] = lerCsv(csv);
+  const col = (nome: string) => (cab ?? []).findIndex((c) => c.trim() === nome);
+  const [tipo, numero, processo] = [col('tipoPrecedente'), col('numeroPrecedente'), col('Processo')];
+  if (processo < 0 || numero < 0) throw new Error('Formato inesperado do processos.csv do STJ.');
+  const especies: Record<string, PrecedenteStj['especie']> = { Tema: 'repetitivo', '': 'relevancia', IAC: 'iac', SIRDR: 'sirdr' };
+  const out = new Map<string, Array<{ especie: PrecedenteStj['especie']; numero: string }>>();
+  for (const l of linhas) {
+    const especie = especies[limpo(l[tipo])];
+    const p = limpo(l[processo]).replace(/\D/g, '');
+    const n = limpo(l[numero]).replace(/\D/g, '');
+    if (!especie || !p || !n) continue;
+    const lista = out.get(p) ?? [];
+    if (!lista.some((x) => x.especie === especie && x.numero === n)) lista.push({ especie, numero: n });
+    out.set(p, lista);
+  }
+  return out;
+}
+
+function lerPrecedentes<E extends PrecedenteStj['especie']>(csv: string, especieDe: (tipo: string) => E | null): Array<Omit<TemaStj, 'especie'> & { especie: E }> {
   const [cab, ...linhas] = lerCsv(csv);
   if (!cab) return [];
   const col = (nome: string) => cab.findIndex((c) => c.trim() === nome);
@@ -96,14 +130,15 @@ export function lerTemasStj(csv: string): TemaStj[] {
     legislacao: col('referenciaLegislativa'),
     orgao: col('orgaoJulgador'),
     assuntos: col('Assuntos'),
+    delimitacao: col('delimitacaoJulgado'),
+    anotacoes: col('anotacoesNUGEPNAC'),
   };
   if (ix.numero < 0 || ix.situacao < 0) throw new Error('Formato inesperado do temas.csv do STJ.');
   const vistos = new Set<string>();
-  const out: TemaStj[] = [];
+  const out: Array<Omit<TemaStj, 'especie'> & { especie: E }> = [];
   for (const l of linhas) {
-    const tipo = limpo(l[ix.tipo]);
-    if (tipo !== 'Tema' && tipo !== '') continue; // controvérsias, PUIL, IAC e SIRDR não vinculam aqui
-    const especie = tipo === 'Tema' ? 'repetitivo' : 'relevancia';
+    const especie = especieDe(limpo(l[ix.tipo]));
+    if (!especie) continue;
     const numero = limpo(l[ix.numero]).replace(/\D/g, '');
     if (!numero || vistos.has(`${especie}-${numero}`)) continue;
     vistos.add(`${especie}-${numero}`);
@@ -123,6 +158,7 @@ export function lerTemasStj(csv: string): TemaStj[] {
       julgamento: limpo(l[ix.julgamento]),
       assuntos: limpo(l[ix.assuntos]),
       legislacao: limpo(l[ix.legislacao]).slice(0, 600),
+      observacoes: [limpo(l[ix.delimitacao]).slice(0, 500), limpo(l[ix.anotacoes]).slice(0, 400)].filter(Boolean).join(' '),
     });
   }
   return out;
