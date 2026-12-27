@@ -168,7 +168,11 @@ describe('óbices e desfecho por questão', () => {
     expect(trocado).not.toContain('incontroversa');
     // registro antigo, sem os campos novos
     expect(m.length).toBeGreaterThan(redigirMinuta({ ...caso, requisitos: [completo('1')] }).length);
-    expect(redigirMinuta({ ...caso, requisitos: [completo('1')] })).toContain('É plausível, em princípio, a alegada violação do art. 398 do CC');
+    // sem o motivo do caso, a minuta não supre a falta com frase genérica; a já aprovada não muda
+    const semMotivo = redigirMinuta({ ...caso, requisitos: [completo('1')] });
+    expect(semMotivo).toContain('[falta o motivo da admissão');
+    expect(semMotivo).not.toContain('É plausível, em princípio');
+    expect(redigirMinuta({ ...caso, requisitos: [completo('1')], aprovacao: { por: 'x', em: '2026-01-01' } })).toContain('É plausível, em princípio, a alegada violação do art. 398 do CC');
   });
   it('divergência: exige semelhança de fatos e soluções opostas; prompt personalizado antigo recebe o critério', () => {
     expect(cotejoIncompleto(completo('1', { divergencia: 'ok', paradigma: 'x' }))).toBe(true);

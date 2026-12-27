@@ -119,6 +119,8 @@ export function exemploAssistente(): ResultadoAssistente {
     ia: { dados, questoes, requisitos },
     prejudicial: null,
     conferidos: {},
+    // peças fictícias: os trechos do exemplo valem como localizados
+    trechosNaoAchados: [],
     arquivosNaoLidos: [],
     log: [
       { etapa: 'Triagem das questões', inicio: '2026-12-10T13:02:11.000Z', segundos: 64, modelo: 'exemplo', ok: true, detalhe: '', entrada: 43800, saida: 1700, usd: null },

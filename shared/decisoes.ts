@@ -4,7 +4,7 @@
  * Só entram registros do assistente (versão 3); registros antigos ficam de fora.
  */
 import { z } from 'zod';
-import { chavesPendentes, desfechoQuestao, obicesDaQuestao, obicesQueImpedem, passoAtual, redigirMinuta, resultadoProposto, ROTULO_DESTINO, tribunalTema, type Destino, type ResultadoAssistente } from './assistente';
+import { chavesPendentes, desfechoQuestao, obicesDaQuestao, obicesQueImpedem, passoAtual, prejudicialNova, redigirMinuta, resultadoProposto, ROTULO_DESTINO, tribunalTema, type Destino, type ResultadoAssistente } from './assistente';
 import { atende, compararArtigos, interpretarDispositivos, NOME_DIPLOMA, type Dispositivo } from './dispositivos';
 import type { Autor } from './registro';
 
@@ -100,8 +100,10 @@ export function impedimentoAprovacao(r: ResultadoAssistente): string {
   const passo = passoAtual(r);
   if (passo === 'prejudicial') return 'Responda antes à questão prejudicial.';
   if (!exameCompleto(r)) return 'Há questão sem exame completo.';
+  if (prejudicialNova(r)) return 'A mudança de tema altera o resultado do recurso: aplique-a antes.';
   const n = passo === 'conferencia' ? chavesPendentes(r).length : 0;
-  return n ? `Falta conferir ${n === 1 ? '1 conclusão' : `${n} conclusões`}.` : '';
+  if (n) return `Falta conferir ${n === 1 ? '1 conclusão' : `${n} conclusões`}.`;
+  return passo === 'conferencia' && resultadoProposto(r) === 'Exige verificação humana' ? 'Há questão que ainda exige verificação humana.' : '';
 }
 
 // --- Montagem a partir do registro concluído ------------------------------------------------------------------
@@ -129,7 +131,7 @@ export function montarDecisao(casoId: string, numeroProcesso: string, r: Resulta
     // com outra questão admitida, a que tem óbice segue por arrastamento: a decisão não aplica o óbice
     const arrastada = admitido && proprio === 'INADMITIR';
     const desfecho = arrastada ? 'ADMITIR' : proprio;
-    if (desfecho === 'NAO_EXAMINADA') throw new Error('Exame incompleto: a decisão não pode entrar no banco.');
+    if (desfecho === 'NAO_EXAMINADA' || desfecho === 'VERIFICAR') throw new Error('Exame incompleto: a decisão não pode entrar no banco.');
     const trib = tribunalTema(q);
     const fundamentos = pre
       ? [pre.fundamento]

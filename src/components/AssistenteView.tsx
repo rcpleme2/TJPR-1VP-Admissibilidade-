@@ -5,7 +5,12 @@ import {
   CONCLUSOES,
   CONCLUSOES_REQUISITOS,
   cotejoIncompleto,
-  desfechoQuestao,
+  desfechoNoExame,
+  prejudicialNova,
+  questaoQueSustenta,
+  ROTULO_ESTADO,
+  situacaoRequisitos,
+  type SituacaoRequisito,
   obicesDaQuestao,
   passoAtual,
   redigirMinuta,
@@ -78,7 +83,22 @@ const TOM_DESFECHO: Record<string, Tom> = {
   SOBRESTAR: 'atencao',
   RETRATACAO: 'atencao',
   NAO_EXAMINADA: 'atencao',
+  VERIFICAR: 'atencao',
 };
+
+/** Situação de um requisito (regra do código) e, se não verificado, o que falta. */
+const NotaSituacao: React.FC<{ s?: SituacaoRequisito }> = ({ s }) =>
+  !s || s.estado === 'nao_se_aplica' ? null : (
+    <p className={`mt-2 max-w-[75ch] text-[13px] ${s.estado === 'nao_verificado' ? 'text-atencao' : 'text-tinta-3'}`}>
+      <span className="font-medium">
+        {s.conclusao === 'tema' && s.estado !== 'nao_verificado' ? 'Verificado' : ROTULO_ESTADO[s.estado]}
+        {s.humano ? ' (conferido por pessoa)' : ''}
+        {s.faltas.length ? ': ' : '.'}
+      </span>
+      {s.faltas.length ? `${s.faltas.join('; ')}.` : ''}
+      {s.estado === 'nao_verificado' && !s.determinante ? ' Não impede a decisão pela alínea "a".' : ''}
+    </p>
+  );
 
 /** O que o verificador achou de uma conclusão do analista. */
 /** Resultado da conferência do tema na base oficial do STJ (feita pelo código, sem IA). */
@@ -576,7 +596,7 @@ export const AssistenteView: React.FC<Props> = ({
   const semResposta = chavesSemResposta(r);
   const semTrecho = new Set(r.trechosNaoAchados ?? []);
   const feitas = chaves.length - pendentes.length;
-  const minutaLiberada = passo !== 'conferencia' || !pendentes.length || r.minutaEditada !== undefined;
+  const minutaLiberada = passo !== 'conferencia' || (!pendentes.length && !prejudicialNova(r)) || r.minutaEditada !== undefined;
   const reqs = new Map((r.requisitos ?? []).map((x) => [x.numero, x]));
   const iaQ = new Map(r.ia.questoes.map((q) => [q.numero, q]));
   const iaR = new Map((r.ia.requisitos ?? []).map((x) => [x.numero, x]));
@@ -603,11 +623,15 @@ export const AssistenteView: React.FC<Props> = ({
   // admissíveis primeiro. A ordem é a de quando as respostas chegaram: os cartões não mudam de lugar durante a conferência
   const ordem = useMemo(() => ordemConferencia(r), [r.meta.geradoEm, r.ia.requisitos]);
   const questoes = [...r.questoes].sort((a, b) => ordem.indexOf(a.numero) - ordem.indexOf(b.numero));
+  /** Mudou alguma conclusão: a conferência reforçada da questão que sustenta as demais precisa ser refeita. */
+  const semReforco = (x: ResultadoAssistente): ResultadoAssistente => ({ ...x, conferidos: Object.fromEntries(Object.entries(x.conferidos).filter(([k]) => !k.endsWith('.sustenta'))) });
+  const nova = prejudicialNova(r);
+  const sustenta = r.aprovacao ? null : questaoQueSustenta(r);
   const mudarQuestao = (n: string, patch: Partial<Questao>) =>
-    onChange({
+    onChange(semReforco({
       ...r,
       questoes: r.questoes.map((q) => (q.numero === n ? { ...q, ...patch } : q)),
-    });
+    }));
   /** Confere na base oficial do STJ o tema que está na questão (depois de a pessoa trocar o número). */
   const conferirTema = async (q: Questao) => {
     const { atualizadaEm, temas } = await nuvem.temasStj({ numero: numeroDoTema(q.temaNum).replace(/\D/g, '') });
@@ -620,10 +644,10 @@ export const AssistenteView: React.FC<Props> = ({
     });
   };
   const mudarReq = (n: string, patch: Partial<Requisitos>) =>
-    onChange({
+    onChange(semReforco({
       ...r,
       requisitos: (r.requisitos ?? []).map((x) => (x.numero === n ? { ...x, ...patch } : x)),
-    });
+    }));
 
   const copiar = () => {
     navigator.clipboard.writeText(minuta).then(
@@ -762,6 +786,17 @@ export const AssistenteView: React.FC<Props> = ({
 
       {(passo === 'conferencia' || passo === 'requisitos') && (
         <>
+          {nova && (
+            <Nota tom="atencao" role="alert">
+              <p className="font-medium text-atencao">A mudança de tema altera o resultado do recurso</p>
+              <p className="mt-1">
+                {nova.titulo} (questão {nova.questoes.join(', ')}): {ROTULO_DESTINO[nova.destino].toLowerCase()} ({nova.fundamento}). Complete o número e a tese do tema e aplique a mudança.
+              </p>
+              <Botao className="mt-2" tamanho="sm" variante="primario" onClick={() => onChange({ ...r, prejudicial: nova, decisaoPrejudicial: undefined, minutaEditada: undefined })}>
+                Aplicar a mudança
+              </Botao>
+            </Nota>
+          )}
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <TituloSecao>Conferência</TituloSecao>
@@ -905,8 +940,9 @@ export const AssistenteView: React.FC<Props> = ({
 
           {questoes.map((q) => {
             const req = reqs.get(q.numero);
-            const des = desfechoQuestao(q, req, r.dados.alineas);
-            const arrastada = des === 'INADMITIR' && r.questoes.some((x) => desfechoQuestao(x, reqs.get(x.numero), r.dados.alineas) === 'ADMITIR');
+            const des = desfechoNoExame(r, q);
+            const situacoes = new Map(situacaoRequisitos(r, q).map((s) => [s.conclusao, s]));
+            const arrastada = des === 'INADMITIR' && r.questoes.some((x) => desfechoNoExame(r, x) === 'ADMITIR');
             const obs = obicesDaQuestao(q, req);
             const temRequisitos = Boolean(req);
             const conclusoes: Conclusao[] = ['tema', ...(req ? CONCLUSOES_REQUISITOS.filter((c) => c !== 'norma' || req.norma.trim()) : [])];
@@ -933,6 +969,8 @@ export const AssistenteView: React.FC<Props> = ({
                           ? 'Negar seguimento (tema)'
                           : des === 'NAO_EXAMINADA'
                             ? 'Exame incompleto'
+                          : des === 'VERIFICAR'
+                            ? 'Exige verificação humana'
                           : `${arrastada ? 'Segue por arrastamento, apesar de' : 'Inadmissível'}: ${obs.map((o) => o.fundamento).join('; ')}`}
                     </Marca>
                   </div>
@@ -993,6 +1031,7 @@ export const AssistenteView: React.FC<Props> = ({
                           </div>
                           <Conferido marcado={Boolean(r.conferidos[chave])} quem={r.conferidos[chave]} onMarcar={(v) => conferir(chave, v)} />
                         </div>
+                        <NotaSituacao s={situacoes.get(c)} />
                         {semResposta.has(chave) && (
                           <p className="mt-2 text-[13px] font-medium text-atencao">A IA não deu resposta válida neste ponto. Escolha um valor: marcar como conferido não basta.</p>
                         )}
@@ -1059,7 +1098,7 @@ export const AssistenteView: React.FC<Props> = ({
                     );
                   })}
                 </ul>
-                {des === 'ADMITIR' && req && (
+                {(des === 'ADMITIR' || semResposta.has(`q${q.numero}.motivo`) || (des === 'VERIFICAR' && !obs.length)) && req && (
                   <div className="border-t border-linha bg-ok-fundo/30 px-6 py-4">
                     <label htmlFor={`q-${q.numero}-motivo`} className="block text-[14px] font-semibold text-tinta">
                       Por que admitir
@@ -1072,7 +1111,15 @@ export const AssistenteView: React.FC<Props> = ({
                       onChange={(e) => mudarReq(q.numero, { motivoAdmissao: e.target.value })}
                       className={`${campoArea} mt-2 text-[14px]`}
                     />
-                    {!req.motivoAdmissao.trim() && <p className="mt-1.5 text-[13px] text-atencao">Sem este texto, a minuta usa uma frase genérica neste ponto.</p>}
+                    {!req.motivoAdmissao.trim() && <p className="mt-1.5 text-[13px] text-atencao">Sem o motivo específico do caso, a questão não está pronta para ser admitida.</p>}
+                  </div>
+                )}
+                {sustenta === q.numero && (
+                  <div className="flex flex-wrap items-start justify-between gap-3 border-t border-linha bg-atencao-fundo px-6 py-4">
+                    <p className="max-w-[65ch] text-[14px] text-tinta">
+                      <span className="font-semibold text-atencao">Conferência reforçada.</span> Só esta questão sustenta a subida das demais, que têm óbice. Reveja todos os requisitos dela antes de marcar.
+                    </p>
+                    <Conferido marcado={Boolean(r.conferidos[`q${q.numero}.sustenta`])} quem={r.conferidos[`q${q.numero}.sustenta`]} onMarcar={(v) => conferir(`q${q.numero}.sustenta`, v)} />
                   </div>
                 )}
                 {!temRequisitos && des !== 'NEGAR_SEGUIMENTO' && passo === 'conferencia' && (

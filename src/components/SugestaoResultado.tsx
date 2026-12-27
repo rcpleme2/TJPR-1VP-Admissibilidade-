@@ -14,16 +14,28 @@ export const SugestaoResultado: React.FC<{ r: ResultadoAssistente }> = ({ r }) =
       {s ? (
         <>
           <h2 id="sugestao-titulo" className="text-[24px] font-semibold leading-tight tracking-[-0.01em] text-toga">
-            Sugestão: {s.titulo.charAt(0).toLowerCase() + s.titulo.slice(1)}
+            {s.fundamento ? 'Sugestão: ' : 'Resultado: '}
+            {s.titulo.charAt(0).toLowerCase() + s.titulo.slice(1)}
           </h2>
-          <p className="mt-2 text-[15px] text-tinta">
-            <span className="font-medium">Fundamento:</span> {s.fundamento}.
-          </p>
+          {s.fundamento ? (
+            <p className="mt-2 text-[15px] text-tinta">
+              <span className="font-medium">Fundamento:</span> {s.fundamento}.
+            </p>
+          ) : (
+            <p className="mt-2 max-w-[75ch] text-[15px] text-tinta">Há requisito determinante ainda não demonstrado. O sistema não sugere resultado até a conferência dos pontos abaixo.</p>
+          )}
           <ul className="mt-2 max-w-[75ch] space-y-1 text-[14px] text-tinta-2">
             {s.motivos.map((m, i) => (
               <li key={i}>
                 {m.questao && <span className="font-medium text-tinta">{m.questao}: </span>}
                 {m.texto}
+                {m.faltas && m.faltas.length > 0 && (
+                  <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[13px]">
+                    {m.faltas.map((f) => (
+                      <li key={f}>{f}.</li>
+                    ))}
+                  </ul>
+                )}
               </li>
             ))}
           </ul>

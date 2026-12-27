@@ -788,7 +788,12 @@ export function obicesQueImpedem(obs: Obice[], alineas: string): Obice[] {
 }
 
 /** NAO_EXAMINADA: falta alguma conclusão (ou o tema) e nenhum óbice foi encontrado; não se presume a admissão. */
-export type DesfechoQuestao = 'NEGAR_SEGUIMENTO' | 'INADMITIR' | 'ADMITIR' | 'NAO_EXAMINADA';
+/** VERIFICAR: há resposta para tudo, mas falta demonstrar algum requisito determinante (só em `desfechoNoExame`). */
+export type DesfechoQuestao = 'NEGAR_SEGUIMENTO' | 'INADMITIR' | 'ADMITIR' | 'NAO_EXAMINADA' | 'VERIFICAR';
+/**
+ * Resultado pelos valores apenas, como se todos estivessem demonstrados. Serve para a minuta (que só sai depois da
+ * conferência) e para o gabarito. A sugestão usa `desfechoNoExame`, que exige a demonstração de cada requisito.
+ */
 export function desfechoQuestao(q: Questao, r: Requisitos | undefined, alineas = ''): DesfechoQuestao {
   if (temaDe(q) === 'conforme') return 'NEGAR_SEGUIMENTO';
   if (obicesQueImpedem(obicesDaQuestao(q, r), alineas).length) return 'INADMITIR';
@@ -1027,6 +1032,236 @@ export function fontes(r: ParaFontes): (chave: string, peca: PecaCitada) => stri
 /** Alguma questão ainda não passou pelo pedido 3? Se a pessoa discordar da prejudicial, só nesse caso há novo envio à IA. */
 export const faltamRequisitos = (r: Pick<ResultadoAssistente, 'questoes' | 'requisitos'>) => r.questoes.some((q) => !r.requisitos?.some((x) => x.numero.trim() === q.numero));
 
+// --- Situação de cada requisito (código): óbice configurado, afastado ou não verificado -------------------------
+
+export type EstadoRequisito = 'obice' | 'afastado' | 'nao_verificado' | 'nao_se_aplica';
+export const ROTULO_ESTADO: Record<EstadoRequisito, string> = {
+  obice: 'Óbice configurado',
+  afastado: 'Óbice afastado',
+  nao_verificado: 'Não verificado',
+  nao_se_aplica: 'Não se aplica',
+};
+export interface SituacaoRequisito {
+  conclusao: Conclusao;
+  estado: EstadoRequisito;
+  /** O que falta conferir (só em "nao_verificado"). */
+  faltas: string[];
+  /** Sem ele demonstrado, a questão não pode ser decidida. */
+  determinante: boolean;
+  /** Conferido ou alterado pela pessoa. */
+  humano: boolean;
+}
+/** O que o exame precisa ter para dizer a situação dos requisitos. */
+export type ExameParaSituacao = Pick<ResultadoAssistente, 'dados' | 'questoes' | 'requisitos' | 'ia' | 'conferidos'> &
+  Partial<Pick<ResultadoAssistente, 'trechosNaoAchados' | 'temasBase' | 'baseTemasEm' | 'acordaosStj' | 'baseJurisEm' | 'verificacao' | 'aprovacao' | 'prejudicial' | 'decisaoPrejudicial'>>;
+
+const reqDe = (r: Pick<ResultadoAssistente, 'requisitos'>, numero: string) => (r.requisitos ?? []).find((x) => x.numero.trim() === numero);
+
+/** Números de processo de um texto ("REsp 1.234.567/PR" → "1234567"), para conferir se o precedente citado existe na fonte. */
+const numerosDeProcesso = (s: string) => [...s.matchAll(/\d[\d.]{4,}\d/g)].map((m) => m[0].replace(/\D/g, '')).filter((n) => n.length >= 5);
+
+/** A pessoa trocou o valor (ou um complemento) desta conclusão. */
+function alteradaPelaPessoa(r: Pick<ResultadoAssistente, 'questoes' | 'requisitos' | 'ia'>, numero: string, c: Conclusao): boolean {
+  const campos = c === 'tema' ? ['tema', 'temaNum', 'temaTribunal', 'temaTese', 'temaSintese'] : [c, ...(EXTRAS_REQUISITOS[c] ?? [])];
+  const [atual, ia] = (
+    c === 'tema' ? [r.questoes.find((q) => q.numero === numero), r.ia.questoes.find((q) => q.numero === numero)] : [reqDe(r, numero), reqDe(r.ia, numero)]
+  ) as Array<Record<string, string> | undefined>;
+  return Boolean(atual && ia) && campos.some((k) => String(atual![k] ?? '').trim() !== String(ia![k] ?? '').trim());
+}
+
+/**
+ * Situação de cada requisito de uma questão. A resposta favorável da IA não basta: exige justificativa, trecho localizado
+ * na peça ou fonte, e nenhuma objeção do verificador. O mesmo vale para o óbice, que só se afirma com trecho ou fonte.
+ * O que a pessoa conferiu ou alterou está verificado por ela.
+ */
+export function situacaoRequisitos(r: ExameParaSituacao, q: Questao): SituacaoRequisito[] {
+  const req = reqDe(r, q.numero);
+  const out: SituacaoRequisito[] = [];
+  const naoAchados = new Set(r.trechosNaoAchados ?? []);
+  const texto = (o: unknown, k: string) => String((o as Record<string, string> | undefined)?.[k] ?? '').trim();
+  const v = (k: string) => texto(req, k);
+  /** Falta do trecho: o primeiro campo preenchido vale (os demais são reserva). */
+  const trecho = (nome: string, ...campos: string[]): string[] => {
+    const campo = campos.find((c) => (c === 'argumento' || c === 'tema' ? texto(q, `${c}Trecho`) : v(`${c}Trecho`)));
+    if (!campo) return [`falta o trecho ${nome}`];
+    if (!r.trechosNaoAchados) return [`o trecho ${nome} não foi conferido no texto das peças`];
+    return naoAchados.has(`q${q.numero}.${campo}`) ? [`o trecho ${nome} não foi localizado nas peças`] : [];
+  };
+  const justificativa = (c: Conclusao) => ((c === 'tema' ? texto(q, 'temaJustificativa') : v(`${c}Justificativa`)) ? [] : ['falta a justificativa']);
+  const incluir = (conclusao: Conclusao, obice: boolean, faltas: string[], determinante = true, naoSeAplica = false) => {
+    const humano = Boolean(r.conferidos[`q${q.numero}.${conclusao}`]) || alteradaPelaPessoa(r, q.numero, conclusao);
+    const ver = r.verificacao?.itens.find((x) => x.numero === q.numero && x.conclusao === conclusao);
+    const todas = [...faltas];
+    if (ver?.avaliacao === 'diverge') todas.push('o verificador diverge desta conclusão');
+    if (ver?.avaliacao === 'incerto') todas.push('o verificador não conseguiu confirmar esta conclusão');
+    const pendente = !humano && todas.length > 0;
+    out.push({
+      conclusao,
+      estado: pendente ? 'nao_verificado' : naoSeAplica ? 'nao_se_aplica' : obice ? 'obice' : 'afastado',
+      faltas: pendente ? todas : [],
+      determinante,
+      humano,
+    });
+  };
+
+  // tema: a resposta "não há tema" só vale com a base consultada
+  const tema = temaDe(q);
+  if (tema in CONCLUSOES.tema.valores) {
+    const base = temaBaseAtual(r, q);
+    const faltas = justificativa('tema');
+    if (tema === 'nao') {
+      if (!r.baseTemasEm) faltas.push('a base de temas do STJ não foi consultada');
+    } else {
+      if (!numeroDoTema(q.temaNum)) faltas.push('falta o número do tema');
+      if (!base) faltas.push('o tema não foi conferido em fonte oficial');
+      else if (base.aviso) faltas.push(semPonto(base.aviso));
+      faltas.push(...trecho('do acórdão sobre a matéria do tema', 'tema'));
+    }
+    if (q.temaRessalva.trim()) faltas.push(`há dúvida sobre o alcance do tema: ${semPonto(q.temaRessalva)}`);
+    incluir('tema', tema !== 'nao', faltas);
+  }
+  if (!req) return out;
+
+  const obices = new Set(obicesDaQuestao(q, req).map((o) => o.conclusao));
+  const semResposta = new Set(conclusoesSemResposta(q, req));
+  const deOmissao = alegaOmissao(q);
+  const as = alineasDe(r.dados.alineas);
+  const houveEmbargos = Boolean(r.dados.embargos.trim());
+  for (const c of CONCLUSOES_REQUISITOS) {
+    if (semResposta.has(c)) continue; // sem resposta válida: tratado como exame incompleto
+    const valor = v(c);
+    const faltas: string[] = [];
+    let determinante = true;
+    let naoSeAplica = false;
+    switch (c) {
+      case 'norma':
+        if (!valor) continue; // registros anteriores a esta conclusão
+        if (!q.dispositivos.trim()) faltas.push('a questão não indica os artigos violados');
+        else if (classificarNorma(q.dispositivos) !== valor) faltas.push('a espécie de norma indicada não corresponde aos artigos da questão');
+        break;
+      case 'omissao':
+        if (!valor) {
+          naoSeAplica = true;
+          break;
+        }
+        faltas.push(...justificativa(c));
+        if (valor === 'enfrentou') faltas.push(...trecho('do acórdão que examinou o ponto', 'omissao'));
+        else faltas.push(...trecho('do recurso que alega a omissão', 'omissaoRecurso', 'argumento'));
+        if (valor === 'omisso' && v('omissaoTrecho')) faltas.push('contradição: o ponto consta como omitido, mas há trecho do acórdão indicado como exame dele');
+        break;
+      case 'fundamentacao':
+        faltas.push(...justificativa(c), ...trecho('das razões recursais', 'fundamentacao', 'argumento'));
+        break;
+      case 'prequestionamento':
+        if (valor === 'sim' && deOmissao) naoSeAplica = true;
+        else if (valor === 'sim') {
+          faltas.push(...justificativa(c), ...trecho('do acórdão que debateu a matéria', 'prequestionamento'));
+          if (v('naoPrequestionados')) faltas.push('contradição: consta como prequestionado, mas há artigos indicados como não debatidos');
+        } else {
+          // a falta de debate não tem trecho a copiar: exige dizer quais artigos e por quê
+          faltas.push(...justificativa(c));
+          if (!v('naoPrequestionados')) faltas.push('falta indicar os artigos não debatidos');
+          if (valor === 'semEd' && houveEmbargos) faltas.push('contradição: consta que não houve embargos de declaração, mas os dados do processo registram embargos');
+          if (valor !== 'semEd' && !houveEmbargos) faltas.push('contradição: consta que houve embargos de declaração, mas os dados do processo não registram embargos');
+        }
+        break;
+      case 'fundamentos':
+        faltas.push(...justificativa(c), ...trecho('do acórdão com os fundamentos', 'fundamentos'));
+        if (valor === 'sim' && v('fundamentoNaoAtacado')) faltas.push('contradição: constam todos os fundamentos como impugnados, mas há um indicado como não impugnado');
+        if (valor === 'naoAtacou' && !v('fundamentoNaoAtacado')) faltas.push('falta indicar o fundamento não impugnado');
+        if (valor === 'constitucional') faltas.push('é preciso conferir nos autos se houve recurso extraordinário');
+        break;
+      case 'fatos':
+        faltas.push(...justificativa(c), ...trecho('do acórdão com as premissas da decisão', 'fatos'));
+        if (valor === 'nao' && v('fatosRecursoTrecho')) faltas.push('contradição: a questão consta como só de direito, mas há trecho do recurso indicado como dependente de provas ou contrato');
+        break;
+      case 'jurisprudencia': {
+        faltas.push(...justificativa(c));
+        const acordaos = r.acordaosStj?.[q.numero] ?? [];
+        if (valor === 'nao') {
+          if (!acordaos.length) faltas.push(r.baseJurisEm ? 'a pesquisa não localizou acórdãos do STJ sobre a questão' : 'a base de jurisprudência do STJ não foi consultada');
+          break;
+        }
+        // precedente que sustenta o óbice: tem de estar na base enviada ou no trecho do acórdão recorrido achado na peça
+        const naPeca = v('jurisprudenciaTrecho') && r.trechosNaoAchados && !naoAchados.has(`q${q.numero}.jurisprudencia`) ? v('jurisprudenciaTrecho') : '';
+        const fonte = new Set([...acordaos.map((a) => a.processo), naPeca].flatMap(numerosDeProcesso));
+        const citados = numerosDeProcesso(v('precedentes'));
+        if (!citados.length) faltas.push('falta o precedente do STJ que sustenta a conclusão');
+        else if (!citados.some((n) => fonte.has(n))) faltas.push('o precedente citado não foi encontrado na base do STJ nem no trecho do acórdão');
+        break;
+      }
+      case 'divergencia':
+        determinante = as.length > 0 && !as.includes('a');
+        if (valor === 'nao') {
+          if (as.includes('c')) faltas.push('contradição: consta que o recurso não alega divergência, mas foi interposto também pela alínea "c"');
+          else naoSeAplica = true;
+          break;
+        }
+        faltas.push(...justificativa(c), ...trecho('das razões sobre a divergência', 'divergencia', 'argumento'));
+        if (cotejoIncompleto(req)) faltas.push('falta o paradigma, a semelhança de fatos ou as soluções opostas');
+        break;
+    }
+    incluir(c, obices.has(c), faltas, determinante, naoSeAplica);
+  }
+  return out;
+}
+
+/** Questão que seria admitida, mas sem o motivo da admissão: não está pronta. A omissão reconhecida tem fundamentação própria. */
+export function faltaMotivo(r: Pick<ResultadoAssistente, 'dados' | 'requisitos'>, q: Questao): boolean {
+  const req = reqDe(r, q.numero);
+  return Boolean(req) && desfechoQuestao(q, req, r.dados.alineas) === 'ADMITIR' && req!.omissao.trim() !== 'omisso' && !req!.motivoAdmissao.trim();
+}
+
+/** Tema que a questão ainda traz como pendente ou contrário, embora o recurso siga sem sobrestamento nem retratação. */
+const temaSemEfeito = (q: Questao) => temaDe(q) === 'afetado' || temaDe(q) === 'contrario';
+
+/** O que falta para decidir a questão, em frases curtas: "Fundamentos do acórdão: falta a justificativa". */
+export function faltasDaQuestao(r: ExameParaSituacao, q: Questao): string[] {
+  const out = situacaoRequisitos(r, q)
+    .filter((s) => s.determinante && s.estado === 'nao_verificado')
+    .map((s) => `${CONCLUSOES[s.conclusao].rotulo}: ${s.faltas.join('; ')}`);
+  if (temaSemEfeito(q)) out.unshift(`${CONCLUSOES.tema.rotulo}: a questão consta com ${temaDe(q) === 'afetado' ? 'tema pendente de julgamento' : 'tema contrário ao acórdão'}, incompatível com o exame dos demais requisitos`);
+  if (faltaMotivo(r, q)) out.push('Por que admitir: falta o motivo específico do caso');
+  return out;
+}
+
+/**
+ * Resultado da questão no exame. "Admitir" exige todos os requisitos determinantes demonstrados e o motivo da admissão;
+ * "inadmitir" exige ao menos um óbice demonstrado. Fora disso, a questão exige verificação humana.
+ */
+export function desfechoNoExame(r: ExameParaSituacao, q: Questao): DesfechoQuestao {
+  const req = reqDe(r, q.numero);
+  const pelosValores = desfechoQuestao(q, req, r.dados.alineas);
+  // análise aprovada não muda; sem todas as respostas, segue como incompleta
+  if (r.aprovacao || pelosValores === 'NAO_EXAMINADA') return pelosValores;
+  const sit = situacaoRequisitos(r, q);
+  if (temaSemEfeito(q) || sit.some((s) => s.conclusao === 'tema' && s.estado === 'nao_verificado')) return 'VERIFICAR';
+  if (pelosValores === 'NEGAR_SEGUIMENTO') return pelosValores;
+  const configurados = new Set(sit.filter((s) => s.estado === 'obice').map((s) => s.conclusao));
+  if (obicesQueImpedem(obicesDaQuestao(q, req).filter((o) => configurados.has(o.conclusao)), r.dados.alineas).length) return 'INADMITIR';
+  return pelosValores === 'INADMITIR' || faltasDaQuestao(r, q).length ? 'VERIFICAR' : 'ADMITIR';
+}
+
+/** Número da única questão admissível que leva consigo outras com óbice; null se não houver. Exige conferência própria. */
+export function questaoQueSustenta(r: Pick<ResultadoAssistente, 'dados' | 'questoes' | 'requisitos'> & Partial<Pick<ResultadoAssistente, 'prejudicial' | 'decisaoPrejudicial'>>): string | null {
+  if (r.prejudicial && r.decisaoPrejudicial !== 'discordo') return null;
+  const des = r.questoes.map((q) => ({ n: q.numero, d: desfechoQuestao(q, reqDe(r, q.numero), r.dados.alineas) }));
+  const adm = des.filter((x) => x.d === 'ADMITIR');
+  return adm.length === 1 && des.some((x) => x.d === 'INADMITIR') ? adm[0]!.n : null;
+}
+
+/**
+ * Prejudicial que passou a existir porque a pessoa mudou o tema de uma questão (sobrestamento ou retratação). null se
+ * nada mudou ou se ela já discordou dessa mesma prejudicial.
+ */
+export function prejudicialNova(r: Pick<ResultadoAssistente, 'dados' | 'questoes' | 'requisitos' | 'ia' | 'prejudicial' | 'decisaoPrejudicial' | 'aprovacao'>): Prejudicial | null {
+  if (r.aprovacao || (r.prejudicial && r.decisaoPrejudicial !== 'discordo')) return null;
+  const p = prejudicial(r.dados, r.questoes);
+  if (!p || (p.regra !== 3 && p.regra !== 4) || !p.questoes.some((n) => alteradaPelaPessoa(r, n, 'tema'))) return null;
+  const igual = r.prejudicial?.regra === p.regra && r.prejudicial.questoes.join() === p.questoes.join();
+  return igual ? null : p;
+}
+
 /** Em que passo o exame está. */
 export type Passo = 'prejudicial' | 'requisitos' | 'conferencia' | 'minuta';
 export function passoAtual(r: ResultadoAssistente): Passo {
@@ -1044,7 +1279,10 @@ export function chavesConferencia(r: ResultadoAssistente): string[] {
     out.push(`q${q.numero}.tema`);
     // registros anteriores não têm a conclusão sobre a norma: nada a conferir
     if (comReq.has(q.numero)) for (const c of CONCLUSOES_REQUISITOS) if (c !== 'norma' || comReq.get(q.numero)!.norma.trim()) out.push(`q${q.numero}.${c}`);
+    if (!r.aprovacao && faltaMotivo(r, q)) out.push(`q${q.numero}.motivo`);
   }
+  const sustenta = r.aprovacao ? null : questaoQueSustenta(r);
+  if (sustenta) out.push(`q${sustenta}.sustenta`);
   return out;
 }
 
@@ -1260,8 +1498,10 @@ function paragrafosDissidio(r: Requisitos, just: Justificar, citar: Citar): stri
 }
 
 /** Admissão fundamentada: o que o acórdão decidiu, por que a questão deve ir ao STJ e por que cada óbice não incide. */
-function paragrafosAdmissao(q: Questao, r: Requisitos, varias: boolean, just: Justificar, citar: Citar): string[] {
+function paragrafosAdmissao(q: Questao, r: Requisitos, varias: boolean, just: Justificar, citar: Citar, aprovada = false): string[] {
   const disp = comPreposicao(q.dispositivos);
+  // a minuta de análise já aprovada não muda: mantém as frases que tinha
+  const semMotivo = aprovada ? `É plausível, em princípio, a alegada violação ${disp || 'da legislação federal'}, matéria de direito federal cuja interpretação compete ao STJ (art. 105, III, da CF).` : null;
   const sintese = complemento(q.temaSintese);
   const inicio = varias ? `Quanto a "${q.titulo.trim()}", o` : 'O';
   const out = [`${inicio} recurso comporta admissão.${sintese ? ` O acórdão recorrido concluiu que ${sintese}.` : ''}`];
@@ -1273,7 +1513,7 @@ function paragrafosAdmissao(q: Questao, r: Requisitos, varias: boolean, just: Ju
     out.push(introducao, citar(x, `q${q.numero}.${campo}`, 'acordao'));
   };
   doAcordao('Confira-se o trecho do acórdão:', q.temaTrecho, 'tema');
-  out.push(r.motivoAdmissao.trim() ? frases(r.motivoAdmissao) : `É plausível, em princípio, a alegada violação ${disp || 'da legislação federal'}, matéria de direito federal cuja interpretação compete ao STJ (art. 105, III, da CF).`);
+  out.push(r.motivoAdmissao.trim() ? frases(r.motivoAdmissao) : (semMotivo ?? '[falta o motivo da admissão: qual é a questão federal, o que o acórdão decidiu e por que a violação alegada é plausível]'));
   out.push(frases(`A matéria está prequestionada. O órgão julgador debateu o conteúdo ${disp || 'dos dispositivos indicados'}`, just('prequestionamento')));
   doAcordao('Confira-se:', r.prequestionamentoTrecho, 'prequestionamento');
   out.push(frases('As razões recursais indicam de que modo se teria violado a lei federal e impugnam os fundamentos do acórdão, o que afasta as Súmulas nº 283 e nº 284 do STF', just('fundamentacao'), just('fundamentos')));
@@ -1339,7 +1579,7 @@ export function redigirMinuta(r: Pick<ResultadoAssistente, 'dados' | 'questoes' 
       if (des === 'NAO_EXAMINADA') partes.push(`${titulo}: [requisitos não examinados].`);
       else if (obs.length) partes.push(...paragrafosObices(q, obs, varias, citar));
       else if ((req?.omissao ?? '').trim() === 'omisso') partes.push(...paragrafosOmissao(q, req!, varias, just, citar));
-      else partes.push(...paragrafosAdmissao(q, req!, varias, just, citar));
+      else partes.push(...paragrafosAdmissao(q, req!, varias, just, citar, Boolean(r.aprovacao)));
     }
     const neg = desf.filter((x) => x.d === 'NEGAR_SEGUIMENTO');
     let disp: string;
@@ -1368,7 +1608,8 @@ export function ordemConferencia(r: Pick<ResultadoAssistente, 'dados' | 'questoe
 export function rotuloChave(k: string): string {
   if (k === 'dados') return 'Dados do processo';
   const m = k.match(/^q(.+)\.(\w+)$/);
-  return m ? `Questão ${m[1]}: ${CONCLUSOES[m[2] as Conclusao]?.rotulo ?? m[2]}` : k;
+  const proprios: Record<string, string> = { motivo: 'por que admitir (falta o motivo)', sustenta: 'conferência reforçada (sustenta a subida das demais)' };
+  return m ? `Questão ${m[1]}: ${CONCLUSOES[m[2] as Conclusao]?.rotulo ?? proprios[m[2]!] ?? m[2]}` : k;
 }
 
 /** Conclusões sem valor aproveitável: marcar como conferida não basta, é preciso escolher um valor. */
@@ -1378,6 +1619,7 @@ export function chavesSemResposta(r: ResultadoAssistente): Set<string> {
   if (!r.dados.decisao.trim()) out.add('dados');
   for (const q of r.questoes) {
     if (!(temaDe(q) in CONCLUSOES.tema.valores)) out.add(`q${q.numero}.tema`);
+    if (!r.aprovacao && faltaMotivo(r, q)) out.add(`q${q.numero}.motivo`);
     const req = reqs.get(q.numero);
     if (req && temaDe(q) !== 'conforme') for (const c of conclusoesSemResposta(q, req)) out.add(`q${q.numero}.${c}`);
   }
@@ -1389,10 +1631,6 @@ export function chavesSemResposta(r: ResultadoAssistente): Set<string> {
  * IA). A minuta só é gerada quando não resta nenhuma.
  */
 export function chavesPendentes(r: ResultadoAssistente): string[] {
-  const iaQ = new Map(r.ia.questoes.map((q) => [q.numero, q as unknown as Record<string, string>]));
-  const iaR = new Map((r.ia.requisitos ?? []).map((x) => [x.numero, x as unknown as Record<string, string>]));
-  const reqs = new Map((r.requisitos ?? []).map((x) => [x.numero, x as unknown as Record<string, string>]));
-  const qs = new Map(r.questoes.map((q) => [q.numero, q as unknown as Record<string, string>]));
   const alterado = (atual: Record<string, string> | undefined, ia: Record<string, string> | undefined, campos: readonly string[]) =>
     Boolean(atual && ia) && campos.some((c) => String(atual![c] ?? '').trim() !== String(ia![c] ?? '').trim());
   const semResposta = chavesSemResposta(r);
@@ -1403,8 +1641,7 @@ export function chavesPendentes(r: ResultadoAssistente): string[] {
     const m = k.match(/^q(.+)\.(\w+)$/);
     if (!m) return true;
     const [, n, c] = m as unknown as [string, string, string];
-    if (c === 'tema') return !alterado(qs.get(n), iaQ.get(n), ['tema', 'temaNum', 'temaTribunal', 'temaTese', 'temaSintese']);
-    return !alterado(reqs.get(n), iaR.get(n), [c, ...(EXTRAS_REQUISITOS[c as (typeof CONCLUSOES_REQUISITOS)[number]] ?? [])]);
+    return !(c in CONCLUSOES) || !alteradaPelaPessoa(r, n, c as Conclusao);
   });
 }
 
@@ -1413,38 +1650,45 @@ export interface Sugestao {
   titulo: string;
   /** Fundamento do dispositivo e, por questão, o motivo. */
   fundamento: string;
-  motivos: Array<{ questao?: string; texto: string }>;
+  motivos: Array<{ questao?: string; texto: string; faltas?: string[] }>;
 }
 /** Conclusão do exame em poucas palavras, com os valores atuais (da IA, com as correções da pessoa). null = exame incompleto. */
 export function sugestao(r: ResultadoAssistente): Sugestao | null {
   const p = r.prejudicial;
   const daQuestao = (n: string) => r.questoes.find((q) => q.numero === n);
+  const nova = prejudicialNova(r);
+  if (nova)
+    return { titulo: ROTULO_DESTINO[nova.destino], fundamento: nova.fundamento, motivos: [{ texto: `${nova.titulo}, conforme a alteração feita na conferência. Aplique a mudança para seguir.` }] };
   if (p && r.decisaoPrejudicial !== 'discordo') {
+    const conferir = (q: Questao) => (r.decisaoPrejudicial || r.aprovacao ? [] : (situacaoRequisitos(r, q).find((s) => s.conclusao === 'tema')?.faltas ?? []));
     const temas = p.questoes.map(daQuestao).filter((q): q is Questao => Boolean(q));
     return {
       titulo: ROTULO_DESTINO[p.destino],
       fundamento: p.fundamento,
-      motivos: [{ texto: `${p.titulo}.` }, ...temas.map((q) => ({ questao: q.titulo.trim(), texto: rotuloTema(q) }))],
+      motivos: [{ texto: `${p.titulo}.` }, ...temas.map((q) => ({ questao: q.titulo.trim(), texto: rotuloTema(q), faltas: conferir(q) }))],
     };
   }
   const titulo = resultadoProposto(r);
   if (/^Exame /.test(titulo)) return null;
   const reqs = new Map((r.requisitos ?? []).map((x) => [x.numero.trim(), x]));
-  const porQ = r.questoes.map((q) => ({ q, req: reqs.get(q.numero), d: desfechoQuestao(q, reqs.get(q.numero), r.dados.alineas) }));
+  const porQ = r.questoes.map((q) => ({ q, req: reqs.get(q.numero), d: desfechoNoExame(r, q) }));
+  const sustenta = questaoQueSustenta(r);
   const tem = (d: DesfechoQuestao) => porQ.some((x) => x.d === d);
   const motivo = ({ q, req, d }: (typeof porQ)[number]): string => {
+    if (d === 'VERIFICAR') return 'exige verificação humana. Falta conferir:';
     if (d === 'NEGAR_SEGUIMENTO') return `negar seguimento: acórdão conforme o ${rotuloTema(q)}`;
     if (d === 'INADMITIR') {
       const fs = [...new Set(obicesQueImpedem(obicesDaQuestao(q, req), r.dados.alineas).map((o) => o.fundamento))].join('; ');
       return tem('ADMITIR') ? `segue por arrastamento (teria óbice: ${fs})` : fs;
     }
-    return (req?.omissao ?? '').trim() === 'omisso' ? 'admitir: possível omissão do acórdão (art. 1.022 do CPC)' : 'admitir: nenhum óbice encontrado';
+    return (req?.omissao ?? '').trim() === 'omisso' ? 'admitir: possível omissão do acórdão (art. 1.022 do CPC)' : `admitir: ${semPonto(req?.motivoAdmissao ?? '') || 'óbices afastados'}`;
   };
-  const ordem: DesfechoQuestao[] = ['ADMITIR', 'NEGAR_SEGUIMENTO', 'INADMITIR', 'NAO_EXAMINADA'];
+  const ordem: DesfechoQuestao[] = ['VERIFICAR', 'ADMITIR', 'NEGAR_SEGUIMENTO', 'INADMITIR', 'NAO_EXAMINADA'];
   return {
     titulo,
-    fundamento: [tem('NEGAR_SEGUIMENTO') && 'art. 1.030, I, "b", do CPC', (tem('ADMITIR') || tem('INADMITIR')) && 'art. 1.030, V, do CPC'].filter(Boolean).join(' e '),
-    motivos: porQ.sort((a, b) => ordem.indexOf(a.d) - ordem.indexOf(b.d)).map((x) => ({ questao: x.q.titulo.trim(), texto: motivo(x) })),
+    // vazio: não há resultado a fundamentar enquanto faltar verificação
+    fundamento: tem('VERIFICAR') ? '' : [tem('NEGAR_SEGUIMENTO') && 'art. 1.030, I, "b", do CPC', (tem('ADMITIR') || tem('INADMITIR')) && 'art. 1.030, V, do CPC'].filter(Boolean).join(' e '),
+    motivos: porQ.sort((a, b) => ordem.indexOf(a.d) - ordem.indexOf(b.d)).map((x) => ({ questao: x.q.titulo.trim(), texto: `${motivo(x)}${x.q.numero === sustenta && x.d === 'ADMITIR' ? '. Atenção: é a única questão que sustenta a subida das demais' : ''}`, ...(x.d === 'VERIFICAR' ? { faltas: [...faltasDaQuestao(r, x.q), ...(x.q.numero === sustenta ? ['Atenção: se admitida, é a única questão que sustenta a subida das demais'] : [])] } : {}) })),
   };
 }
 
@@ -1461,11 +1705,13 @@ export function custoDoExame(log: LogEtapa[]): { usd: number; semPreco: boolean;
 
 /** Rótulo do resultado proposto (lista de registros e cabeçalho). */
 export function resultadoProposto(r: ResultadoAssistente): string {
+  const nova = prejudicialNova(r);
+  if (nova) return `${ROTULO_DESTINO[nova.destino]} (${nova.fundamento})`;
   if (r.prejudicial && r.decisaoPrejudicial !== 'discordo') return `${ROTULO_DESTINO[r.prejudicial.destino]} (${r.prejudicial.fundamento})`;
   if (!r.requisitos && questoesParaRequisitos(r.questoes, r.decisaoPrejudicial === 'discordo').length) return 'Exame em andamento';
-  const reqs = new Map((r.requisitos ?? []).map((x) => [x.numero.trim(), x]));
-  const des = r.questoes.map((q) => desfechoQuestao(q, reqs.get(q.numero), r.dados.alineas));
+  const des = r.questoes.map((q) => desfechoNoExame(r, q));
   if (!des.length || des.includes('NAO_EXAMINADA')) return 'Exame incompleto';
+  if (des.includes('VERIFICAR')) return 'Exige verificação humana';
   if (des.includes('ADMITIR')) return des.includes('NEGAR_SEGUIMENTO') ? 'Negar seguimento em parte e admitir' : 'Admitir';
   if (des.length && des.every((x) => x === 'NEGAR_SEGUIMENTO')) return 'Negar seguimento';
   if (des.includes('NEGAR_SEGUIMENTO')) return 'Negar seguimento em parte e inadmitir';

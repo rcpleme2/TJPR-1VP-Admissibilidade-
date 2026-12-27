@@ -8,8 +8,8 @@ import type { PecaCitada, ResultadoAssistente } from './assistente';
 
 const TAMANHO = 14;
 const PASSO = 5;
-/** Parcela mínima dos pedaços encontrados. Uma paráfrase fica bem abaixo; uma cópia com cortes ou falhas de leitura, acima. */
-const MINIMO = 0.5;
+/** Parcela mínima dos pedaços encontrados em cada parte do trecho. A folga cobre só falhas pontuais de leitura do PDF. */
+const MINIMO = 0.85;
 
 export const soLetras = (s: string) =>
   s
@@ -20,8 +20,13 @@ export const soLetras = (s: string) =>
 
 /** O trecho está nas peças? null = curto demais para dizer. `pecas` já normalizadas por soLetras. */
 export function trechoAchado(trecho: string, pecas: string[]): boolean | null {
-  const t = soLetras(trecho);
-  if (t.length < 30) return null;
+  if (soLetras(trecho).length < 30) return null;
+  // cortes indicados pela IA ("[...]"): cada parte tem de estar na peça
+  const partes = trecho.split(/[[(]\s*(?:\.{3}|…)\s*[\])]|\.{3}|…/).map(soLetras).filter((x) => x.length >= TAMANHO);
+  return (partes.length ? partes : [soLetras(trecho)]).every((t) => parteAchada(t, pecas));
+}
+
+function parteAchada(t: string, pecas: string[]): boolean {
   let total = 0;
   let achados = 0;
   for (let i = 0; i + TAMANHO <= t.length; i += PASSO) {

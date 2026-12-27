@@ -7,12 +7,15 @@
  */
 import { z } from 'zod';
 import { exameCompleto } from './decisoes';
+import { trechosNaoAchados } from './trechos';
 import {
   chavesPendentes,
   CONCLUSOES,
   CONCLUSOES_REQUISITOS,
   DadosSchema,
+  desfechoNoExame,
   desfechoQuestao,
+  type ExameParaSituacao,
   normalizarValor,
   numeroDoTema,
   QuestaoIaSchema,
@@ -92,7 +95,7 @@ const DADOS: Array<[keyof Dados, string]> = [
   ['embargos', 'Embargos de declaração'],
   ['contrarrazoes', 'Contrarrazões'],
 ];
-const ROTULO_DESFECHO = { NEGAR_SEGUIMENTO: 'negar seguimento', INADMITIR: 'inadmitir', ADMITIR: 'admitir', NAO_EXAMINADA: 'sem resposta válida' } as const;
+const ROTULO_DESFECHO = { NEGAR_SEGUIMENTO: 'negar seguimento', INADMITIR: 'inadmitir', ADMITIR: 'admitir', NAO_EXAMINADA: 'sem resposta válida', VERIFICAR: 'exige verificação humana' } as const;
 
 /** Tema de cada questão, sem depender da ordem nem da divisão: "1076/conforme". */
 const temas = (qs: Array<Pick<Questao, 'tema' | 'temaNum'>>) =>
@@ -104,7 +107,27 @@ export const questoesDoPedido3 = (c: CasoAvaliacao): Questao[] => {
   return c.gabarito.questoes.filter((q) => com.has(q.numero));
 };
 
-export function compararCaso(c: CasoAvaliacao, o: { dados: Dados; questoes: Questao[]; requisitos: Requisitos[] }): Comparacao[] {
+/** Fontes do exame medido: com elas, o resultado segue a regra da tela (requisito não demonstrado exige verificação humana). */
+export type FontesMedicao = Pick<ExameParaSituacao, 'trechosNaoAchados' | 'temasBase' | 'baseTemasEm' | 'acordaosStj' | 'baseJurisEm'>;
+
+/** Fontes de uma medição; os trechos só são conferidos se todas as peças do caso tiverem texto. */
+export function fontesMedidas(
+  c: CasoAvaliacao,
+  ini: Pick<FontesMedicao, 'temasBase' | 'baseTemasEm'> & { questoes: Questao[] },
+  req: (Pick<FontesMedicao, 'acordaosStj' | 'baseJurisEm'> & { requisitos: Requisitos[] }) | null,
+): FontesMedicao {
+  const textos = c.arquivos.map((a) => a.textPreview ?? '');
+  const ia = { dados: c.gabarito.dados, questoes: c.gabarito.questoes, requisitos: req?.requisitos ?? [] };
+  return {
+    temasBase: ini.temasBase,
+    baseTemasEm: ini.baseTemasEm,
+    acordaosStj: req?.acordaosStj,
+    baseJurisEm: req?.baseJurisEm,
+    ...(textos.every((t) => t.trim()) ? { trechosNaoAchados: trechosNaoAchados({ ia }, textos) } : {}),
+  };
+}
+
+export function compararCaso(c: CasoAvaliacao, o: { dados: Dados; questoes: Questao[]; requisitos: Requisitos[] }, fontes?: FontesMedicao): Comparacao[] {
   const g = c.gabarito;
   const out: Comparacao[] = DADOS.map(([k, rotulo]) => ({ chave: `dados.${k}`, rotulo, onde: '', esperado: g.dados[k] || 'vazio', obtido: o.dados[k] || 'vazio', ok: livre(g.dados[k]) === livre(o.dados[k]) }));
   out.push({ chave: 'triagem.quantidade', rotulo: 'Quantidade de questões', onde: '', esperado: String(g.questoes.length), obtido: String(o.questoes.length), ok: g.questoes.length === o.questoes.length });
@@ -123,7 +146,10 @@ export function compararCaso(c: CasoAvaliacao, o: { dados: Dados; questoes: Ques
       const nome = (v: string) => (CONCLUSOES[k].valores as Record<string, string>)[v] ?? (v || 'sem resposta');
       out.push({ chave: `requisitos.${k}`, rotulo: CONCLUSOES[k].rotulo, onde, esperado: nome(ve), obtido: nome(vo), ok: ve === vo });
     }
-    const [de, dob] = [desfechoQuestao(q, e, g.dados.alineas), desfechoQuestao(q, r, o.dados.alineas)];
+    const [de, dob] = [desfechoQuestao(q, e, g.dados.alineas), fontes
+        ? // o pedido 3 parte das questões e dos temas do gabarito, já conferidos pela equipe
+          desfechoNoExame({ ...fontes, dados: o.dados, questoes: [q], requisitos: o.requisitos, ia: { dados: o.dados, questoes: [q], requisitos: o.requisitos }, conferidos: { [`q${q.numero}.tema`]: { por: 'gabarito', em: '' } } }, q)
+        : desfechoQuestao(q, r, o.dados.alineas)];
     out.push({ chave: 'desfecho', rotulo: 'Resultado da questão', onde, esperado: ROTULO_DESFECHO[de], obtido: ROTULO_DESFECHO[dob], ok: de === dob });
   }
   return out;
@@ -141,16 +167,18 @@ export interface ResumoAvaliacao {
   acertos: number;
   total: number;
   /** Só o resultado das questões (admitir, inadmitir, negar seguimento): o que mais importa. */
-  desfecho: { acertos: number; total: number; admitiuIndevidamente: number; barrouIndevidamente: number };
+  desfecho: { acertos: number; total: number; admitiuIndevidamente: number; barrouIndevidamente: number; exigiuVerificacao?: number };
 }
 
 export function resumirAvaliacao(casos: Comparacao[][]): ResumoAvaliacao {
   const linhas = new Map<string, LinhaAvaliacao>();
-  const desfecho = { acertos: 0, total: 0, admitiuIndevidamente: 0, barrouIndevidamente: 0 };
+  const desfecho = { acertos: 0, total: 0, admitiuIndevidamente: 0, barrouIndevidamente: 0, exigiuVerificacao: 0 };
   for (const x of casos.flat()) {
     if (x.chave === 'desfecho') {
       desfecho.total++;
       if (x.ok) desfecho.acertos++;
+      // não é acerto nem admissão ou inadmissão indevida: fica para a pessoa
+      else if (x.obtido === ROTULO_DESFECHO.VERIFICAR) desfecho.exigiuVerificacao++;
       else if (x.obtido === ROTULO_DESFECHO.ADMITIR) desfecho.admitiuIndevidamente++;
       else if (x.esperado === ROTULO_DESFECHO.ADMITIR) desfecho.barrouIndevidamente++;
       continue;

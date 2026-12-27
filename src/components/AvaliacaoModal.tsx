@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { FolderOpen, Loader2, Play, Square } from 'lucide-react';
-import { compararCaso, custoDoLog, porcento, questoesDoPedido3, resumirAvaliacao, type CasoAvaliacao, type Comparacao, type ResumoAvaliacao } from '../../shared/avaliacao';
+import { compararCaso, custoDoLog, fontesMedidas, porcento, questoesDoPedido3, resumirAvaliacao, type CasoAvaliacao, type Comparacao, type ResumoAvaliacao } from '../../shared/avaliacao';
 import { dadosDasPecas, extrairDadosBasicos } from '../../shared/dadosBasicos';
 import { custoUsd, formatarUsd, tokensDeTexto, TOKENS_POR_PAGINA_PDF, USO_ZERO } from '../../shared/custos';
 import { assistente, type ParametrosAssistente } from '../lib/api';
@@ -114,7 +114,7 @@ export const AvaliacaoModal: React.FC<Props> = ({ onClose, impedimento, descrica
         const qs = questoesDoPedido3(c);
         const req = qs.length ? await insistir(() => assistente.requisitos({ ...comum, questoes: qs })) : null;
         modelo = [...new Set([ini.motor.modelo, ...(req ? [req.motor.modelo] : [])])].join(' + ');
-        prontos.push({ processo: c.processo, comparacoes: compararCaso(c, { dados: dadosLidos(c), questoes: ini.questoes, requisitos: req?.requisitos ?? [] }), usd: custoDoLog([...ini.log, ...(req?.log ?? [])]) });
+        prontos.push({ processo: c.processo, comparacoes: compararCaso(c, { dados: dadosLidos(c), questoes: ini.questoes, requisitos: req?.requisitos ?? [] }, fontesMedidas(c, ini, req)), usd: custoDoLog([...ini.log, ...(req?.log ?? [])]) });
         setFeitos([...prontos]);
       } catch (e) {
         if (ctl.signal.aborted) break;
@@ -205,7 +205,7 @@ export const AvaliacaoModal: React.FC<Props> = ({ onClose, impedimento, descrica
                 {resumo.desfecho.total > 0 && (
                   <>
                     Resultado das questões: {porcento(resumo.desfecho.acertos, resumo.desfecho.total)} de acerto ({resumo.desfecho.acertos} de {resumo.desfecho.total}). Admitiu o que a equipe barrou: {resumo.desfecho.admitiuIndevidamente};
-                    barrou o que a equipe admitiu: {resumo.desfecho.barrouIndevidamente}.{' '}
+                    barrou o que a equipe admitiu: {resumo.desfecho.barrouIndevidamente}. Deixou para verificação humana: {resumo.desfecho.exigiuVerificacao ?? 0}.{' '}
                   </>
                 )}
                 Conclusões, uma a uma: {porcento(resumo.acertos, resumo.total)} ({resumo.acertos} de {resumo.total}).

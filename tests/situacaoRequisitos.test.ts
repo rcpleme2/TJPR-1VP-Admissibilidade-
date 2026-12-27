@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest';
+import {
+  CAMPOS_DADOS,
+  CAMPOS_REQUISITOS,
+  CAMPOS_TRIAGEM,
+  chavesPendentes,
+  desfechoNoExame,
+  faltasDaQuestao,
+  prejudicialNova,
+  questaoQueSustenta,
+  resultadoProposto,
+  situacaoRequisitos,
+  sugestao,
+  type Conclusao,
+  type Questao,
+  type Requisitos,
+  type ResultadoAssistente,
+} from '../shared/assistente';
+import { impedimentoAprovacao } from '../shared/decisoes';
+import { compararCaso, fontesMedidas, resumirAvaliacao, type CasoAvaliacao } from '../shared/avaliacao';
+import { soLetras, trechoAchado } from '../shared/trechos';
+
+// matérias e textos fictícios
+const vazio = (c: readonly string[]) => Object.fromEntries(c.map((k) => [k, '']));
+const questao = (numero = '1', x: Partial<Questao> = {}) =>
+  ({ ...vazio(CAMPOS_TRIAGEM), numero, titulo: `Questão ${numero}`, argumento: 'a multa é indevida', argumentoTrecho: 'trecho do recurso', dispositivos: 'art. 413 do Código Civil', tema: 'nao', temaJustificativa: 'nenhum tema da base trata da matéria', ...x }) as Questao;
+/** Todos os requisitos demonstrados. */
+const demonstrado = (numero = '1', x: Partial<Requisitos> = {}) =>
+  ({
+    ...vazio(CAMPOS_REQUISITOS),
+    numero,
+    norma: 'federal',
+    fundamentacao: 'sim', fundamentacaoJustificativa: 'j', fundamentacaoTrecho: 't',
+    prequestionamento: 'sim', prequestionamentoJustificativa: 'j', prequestionamentoTrecho: 't',
+    fundamentos: 'sim', fundamentosJustificativa: 'j', fundamentosTrecho: 't',
+    fatos: 'nao', fatosJustificativa: 'j', fatosTrecho: 't',
+    jurisprudencia: 'nao', jurisprudenciaJustificativa: 'j',
+    divergencia: 'nao',
+    motivoAdmissao: 'o acórdão negou a redução da multa sem examinar o critério legal',
+    ...x,
+  }) as Requisitos;
+const acordao = (processo: string) => ({ processo, orgao: 'Terceira Turma', relator: 'Fulano', data: '2026-01-01', ementa: 'e', dispositivos: [] });
+const exame = (questoes: Questao[], requisitos: Requisitos[], x: Partial<ResultadoAssistente> = {}) =>
+  ({
+    versao: 3, documentos: [], arquivosNaoLidos: [], log: [], conferidos: {}, prejudicial: null, meta: { provedor: 'x', modelo: 'x', geradoEm: '' },
+    dados: { ...vazio(CAMPOS_DADOS), decisao: 'acordao', alineas: '"a"' },
+    questoes, requisitos, ia: { dados: {}, questoes, requisitos },
+    trechosNaoAchados: [], baseTemasEm: '2026-12-01',
+    acordaosStj: Object.fromEntries(questoes.map((q) => [q.numero, [acordao('REsp 1.234.567/SP')]])),
+    ...x,
+  }) as unknown as ResultadoAssistente;
+const um = (req: Partial<Requisitos> = {}, x: Partial<ResultadoAssistente> = {}, q: Partial<Questao> = {}) => exame([questao('1', q)], [demonstrado('1', req)], x);
+const des = (r: ResultadoAssistente, n = 0) => desfechoNoExame(r, r.questoes[n]!);
+const estado = (r: ResultadoAssistente, c: Conclusao) => situacaoRequisitos(r, r.questoes[0]!).find((s) => s.conclusao === c)!;
+const verificador = (conclusao: string, avaliacao: string) => ({ verificacao: { motor: { provedor: 'x', modelo: 'x' }, em: '', itens: [{ numero: '1', conclusao, avaliacao, valorSugerido: '', justificativa: '', trecho: '' }] } }) as unknown as Partial<ResultadoAssistente>;
+
+describe('admitir é conclusão demonstrada', () => {
+  it('com tudo demonstrado, admite e diz o motivo do caso', () => {
+    expect(des(um())).toBe('ADMITIR');
+    expect(sugestao(um())!.motivos[0]!.texto).toContain('redução da multa');
+  });
+  it.each<[string, Partial<Requisitos>, Partial<ResultadoAssistente>, Partial<Questao>, RegExp]>([
+    ['sem justificativa', { fatosJustificativa: '' }, {}, {}, /Fatos.*falta a justificativa/],
+    ['sem trecho', { fundamentosTrecho: '' }, {}, {}, /Fundamentos.*falta o trecho/],
+    ['trecho que não está na peça', {}, { trechosNaoAchados: ['q1.fatos'] }, {}, /não foi localizado/],
+    ['trechos não conferidos (peça escaneada)', {}, { trechosNaoAchados: undefined }, {}, /não foi conferido no texto/],
+    ['pesquisa de jurisprudência sem resultado', {}, { acordaosStj: {}, baseJurisEm: '2026-12-01' }, {}, /não localizou acórdãos/],
+    ['base de jurisprudência indisponível', {}, { acordaosStj: undefined }, {}, /base de jurisprudência do STJ não foi consultada/],
+    ['base de temas indisponível', {}, { baseTemasEm: undefined }, {}, /base de temas do STJ não foi consultada/],
+    ['ressalva sobre o alcance do tema', {}, {}, { temaRessalva: 'tese restrita' }, /alcance do tema: tese restrita/],
+    ['sem o motivo da admissão', { motivoAdmissao: ' ' }, {}, {}, /motivo específico/],
+    ['verificador diverge', {}, verificador('fatos', 'diverge'), {}, /verificador diverge/],
+    ['verificador em dúvida', {}, verificador('fundamentos', 'incerto'), {}, /não conseguiu confirmar/],
+    ['norma não corresponde aos artigos', {}, {}, { dispositivos: 'art. 5º da Constituição Federal' }, /não corresponde aos artigos/],
+    ['contradição: artigos não debatidos', { naoPrequestionados: 'art. 413 do CC' }, {}, {}, /contradição/],
+    ['contradição: fundamento não impugnado', { fundamentoNaoAtacado: 'a preclusão' }, {}, {}, /contradição/],
+    ['contradição: depende de provas', { fatosRecursoTrecho: 'a perícia mostra' }, {}, {}, /contradição/],
+  ])('%s: exige verificação humana', (_n, req, x, q, falta) => {
+    const r = um(req, x, q);
+    expect(des(r)).toBe('VERIFICAR');
+    expect(faltasDaQuestao(r, r.questoes[0]!).join(' | ')).toMatch(falta);
+    expect(resultadoProposto(r)).toBe('Exige verificação humana');
+    expect(sugestao(r)).toMatchObject({ titulo: 'Exige verificação humana', fundamento: '' });
+  });
+  it('a conferência da pessoa verifica o requisito; o motivo só se resolve escrevendo', () => {
+    const conferidos = { 'q1.jurisprudencia': { por: 'x', em: '' } };
+    expect(des(um({}, { acordaosStj: {}, conferidos }))).toBe('ADMITIR');
+    expect(des(um({ motivoAdmissao: '' }, { conferidos: { ...conferidos, 'q1.motivo': { por: 'x', em: '' } } }))).toBe('VERIFICAR');
+    expect(chavesPendentes(um({ motivoAdmissao: '' }))).toContain('q1.motivo');
+  });
+  it('análise já aprovada não muda', () => {
+    const r = um({ motivoAdmissao: '', fatosTrecho: '' }, { aprovacao: { por: 'x', em: '' } });
+    expect(des(r)).toBe('ADMITIR');
+    expect(chavesPendentes(r).some((k) => /motivo|sustenta/.test(k))).toBe(false);
+  });
+});
+
+describe('óbice só com trecho ou fonte (controle inverso)', () => {
+  it('óbice demonstrado inadmite, ainda que outro requisito não esteja verificado', () => {
+    expect(des(um({ fatos: 'provas', jurisprudenciaJustificativa: '' }))).toBe('INADMITIR');
+  });
+  it.each<[string, Partial<Requisitos>, Partial<ResultadoAssistente>]>([
+    ['Súmula 7 sem trecho', { fatos: 'provas', fatosTrecho: '' }, {}],
+    ['Súmula 7 contestada pelo verificador', { fatos: 'provas' }, verificador('fatos', 'diverge')],
+    ['Súmula 283 sem dizer o fundamento', { fundamentos: 'naoAtacou' }, {}],
+    ['Súmula 126 sem conferir se houve RE', { fundamentos: 'constitucional' }, {}],
+    ['Súmula 83 sem precedente', { jurisprudencia: 'sim' }, {}],
+    ['Súmula 83 com precedente fora das fontes', { jurisprudencia: 'sim', precedentes: 'REsp 9.999.999/RJ' }, {}],
+    ['embargos em contradição com os dados', { prequestionamento: 'edSem1022', naoPrequestionados: 'art. 413 do CC' }, {}],
+  ])('%s: não inadmite', (_n, req, x) => expect(des(um(req, x))).toBe('VERIFICAR'));
+  it('Súmula 83 com precedente da base ou do trecho do acórdão: óbice configurado', () => {
+    expect(des(um({ jurisprudencia: 'sim', precedentes: 'REsp 1.234.567/SP' }))).toBe('INADMITIR');
+    expect(des(um({ jurisprudencia: 'sim', precedentes: 'AgInt no AREsp 7.654.321/MG', jurisprudenciaTrecho: 'nesse sentido: AREsp 7654321' }, { acordaosStj: {} }))).toBe('INADMITIR');
+  });
+  it('divergência não verificada só impede se o recurso vier apenas pela alínea "c"', () => {
+    const div = { divergencia: 'semCotejo' };
+    const com = (alineas: string) => { const r = um(div); return { ...r, dados: { ...r.dados, alineas } }; };
+    expect(des(com('"a" e "c"'))).toBe('ADMITIR');
+    expect(des(com('"c"'))).toBe('VERIFICAR');
+  });
+  it('tema conforme sem conferência na fonte oficial não nega seguimento', () => {
+    const q = { tema: 'conforme', temaNum: '1', temaTribunal: 'STJ', temaTrecho: 't' };
+    const base = (x: object) => ({ temasBase: [{ questao: '1', tribunal: 'STJ', numero: '1', encontrado: true, situacao: 'julgado', aviso: '', ...x }] }) as Partial<ResultadoAssistente>;
+    expect(des(um({}, base({}), q))).toBe('NEGAR_SEGUIMENTO');
+    expect(des(um({}, base({ aviso: 'O tema foi cancelado.' }), q))).toBe('VERIFICAR');
+    expect(des(um({}, {}, q))).toBe('VERIFICAR');
+    expect(estado(um({}, {}, q), 'tema').faltas.join()).toContain('fonte oficial');
+  });
+});
+
+describe('efeito no conjunto', () => {
+  const duas = (x: Partial<ResultadoAssistente> = {}) => exame([questao('1'), questao('2')], [demonstrado('1'), demonstrado('2', { fatos: 'provas' })], x);
+  it('destaca a única questão que sustenta as demais e exige conferência própria', () => {
+    expect(questaoQueSustenta(duas())).toBe('1');
+    expect(sugestao(duas())!.motivos[0]!.texto).toMatch(/única questão que sustenta/);
+    const chaves = [...chavesPendentes(duas())];
+    expect(chaves).toContain('q1.sustenta');
+    const conferidos = Object.fromEntries(chaves.filter((k) => k !== 'q1.sustenta').map((k) => [k, { por: 'x', em: '' }]));
+    expect(impedimentoAprovacao(duas({ conferidos }))).toMatch(/Falta conferir 1/);
+    expect(impedimentoAprovacao(duas({ conferidos: { ...conferidos, 'q1.sustenta': { por: 'x', em: '' } } }))).toBe('');
+  });
+  it('a que sustenta passa a ter óbice: o conjunto inteiro muda', () => {
+    const r = duas();
+    expect(resultadoProposto(r)).toBe('Admitir');
+    expect(resultadoProposto({ ...r, requisitos: [{ ...r.requisitos![0]!, fatos: 'provas' }, r.requisitos![1]!] })).toBe('Inadmitir');
+  });
+  it('a pessoa muda o tema: o sobrestamento é recalculado e trava a aprovação até ser aplicado', () => {
+    const r = um();
+    const mudou = { ...r, questoes: [{ ...r.questoes[0]!, tema: 'afetado', temaNum: '1' }] };
+    expect(prejudicialNova(r)).toBeNull();
+    expect(prejudicialNova(mudou)).toMatchObject({ regra: 3, destino: 'SOBRESTAR' });
+    expect(resultadoProposto(mudou)).toMatch(/^Sobrestar/);
+    expect(impedimentoAprovacao(mudou)).toMatch(/mudança de tema/);
+    // discordou dessa mesma prejudicial: não volta a perguntar, mas o tema não pode ficar como está
+    const discordou = { ...mudou, prejudicial: prejudicialNova(mudou), decisaoPrejudicial: 'discordo' as const };
+    expect(prejudicialNova(discordou)).toBeNull();
+    expect(resultadoProposto(discordou)).toBe('Exige verificação humana');
+  });
+});
+
+describe('medição e trechos', () => {
+  it('conta a verificação humana à parte das admissões e inadmissões indevidas', () => {
+    const c = { arquivos: [{ textPreview: 'peça sem os trechos' }], gabarito: { dados: um().dados, questoes: [questao()], requisitos: [demonstrado('1', { fatos: 'provas' })] } } as unknown as CasoAvaliacao;
+    const o = { dados: um().dados, questoes: [questao()], requisitos: [demonstrado()] };
+    expect(resumirAvaliacao([compararCaso(c, o)]).desfecho).toMatchObject({ admitiuIndevidamente: 1, exigiuVerificacao: 0 });
+    expect(resumirAvaliacao([compararCaso(c, o, fontesMedidas(c, { questoes: o.questoes, baseTemasEm: 'x' }, { requisitos: o.requisitos }))]).desfecho).toMatchObject({ admitiuIndevidamente: 0, exigiuVerificacao: 1 });
+  });
+  it('trecho que junta metade verdadeira e metade inventada não passa', () => {
+    const peca = [soLetras('O contrato previa multa de dez por cento sobre o saldo devedor em aberto na data da rescisão.')];
+    expect(trechoAchado('O contrato previa multa de dez por cento sobre o saldo devedor', peca)).toBe(true);
+    expect(trechoAchado('O contrato previa multa de dez por cento sobre o saldo, mas o juiz a reduziu de ofício para três', peca)).toBe(false);
+    expect(trechoAchado('O contrato previa multa de dez por cento [...] conforme reconheceu a própria recorrente em juízo', peca)).toBe(false);
+  });
+});
