@@ -23,11 +23,11 @@ const NUM = String.raw`(\d{1,2}\.\d{3}|\d{1,4})`;
 /** Número seguido de ")" é enumerador de item (ex.: "3) INADMITO"), não precedente. */
 const NUM_FIM = String.raw`(?!\d|\s*\))`;
 const RE_TRIBUNAL = new RegExp(
-  String.raw`\s*(?:/|\s(?:d[oa]s?|n[oa]s?)\s+|\s*\(\s*)\s*(STJ|STF|Superior Tribunal de Justi[çc]a|Supremo Tribunal Federal)\b\)?`,
+  String.raw`\s{0,20}(?:/\s{0,20}|(?<=\s)(?:d[oa]s?|n[oa]s?)\s{1,20}|\(\s{0,20})(STJ|STF|Superior Tribunal de Justi[çc]a|Supremo Tribunal Federal)\b\)?`,
   'iy',
 );
-const RE_NUM_SEQ = new RegExp(String.raw`\s*(?:n(?:[º°o]|\.|[úu]mero)?\.?\s*)?${NUM}${NUM_FIM}`, 'y');
-const RE_SEP = /\s*(?:,|;|\/|\be\b|\bou\b)\s*/iy;
+const RE_NUM_SEQ = new RegExp(String.raw`\s{0,20}(?:n(?:[º°o]|\.|[úu]mero)?\.?\s{0,20})?${NUM}${NUM_FIM}`, 'y');
+const RE_SEP = /\s{0,20}(?:,|;|\/|\be\b|\bou\b)\s{0,20}/iy;
 
 function normTribunal(t: string): Tribunal {
   return /^stj$|superior/i.test(t) ? 'STJ' : 'STF';
@@ -124,7 +124,7 @@ export function extrairCitacoes(texto: string, origem: string): CitacaoBruta[] {
 
   // Acórdãos / processos paradigma (REsp 1.234.567/PR, AgInt no AREsp 1.890.112, ARE 1.576.450 ...)
   const reAc =
-    /\b((?:(?:AgInt|AgRg|EDcl|ED|AgR|EAREsp)\s+(?:nos?\s+)?)*)(AREsp|REsp|EREsp|ARE|RE|ADI|ADC|ADPF|Rcl|RHC|HC|MS|RMS|AI)\s+(?:n[º°o.]*\s*)?(\d{1,3}(?:\.\d{3}){1,2}|\d{4,7})(?:\s*\/\s*([A-Z]{2}))?/g;
+    /\b((?:(?:AgInt|AgRg|EDcl|ED|AgR|EAREsp)\s{1,10}(?:nos?\s+)?){0,5})(AREsp|REsp|EREsp|ARE|RE|ADI|ADC|ADPF|Rcl|RHC|HC|MS|RMS|AI)\s+(?:n[º°o.]*\s*)?(\d{1,3}(?:\.\d{3}){1,2}|\d{4,7})(?:\s*\/\s*([A-Z]{2}))?/g;
   while ((m = reAc.exec(texto))) {
     const classe = m[2];
     const up = classe.toUpperCase();
@@ -271,7 +271,13 @@ export function montarBase(custom: EntradaBase[] = []): Map<string, EntradaBase>
     const oficial = base.get(chaveBase(e));
     base.set(chaveBase(e), oficial ? { ...oficial, palavrasChave: e.palavrasChave } : e);
   }
-  for (const e of custom) base.set(chaveBase(e), { ...e, fonte: 'usuario' });
+  // a base do usuário não altera enunciado nem situação de súmula oficial do STJ: dela só vêm as palavras-chave
+  const doStj = new Set(oficiaisStj().map(chaveBase));
+  for (const e of custom) {
+    const k = chaveBase(e);
+    const oficial = doStj.has(k) ? base.get(k) : undefined;
+    base.set(k, oficial ? { ...oficial, palavrasChave: e.palavrasChave } : { ...e, fonte: 'usuario' });
+  }
   return base;
 }
 
@@ -355,6 +361,9 @@ export function verificarPrecedentes(
     if (prev.manual && !agrupadas.has(prev.id)) {
       agrupadas.set(prev.id, {
         ...prev,
+        // o link e o rótulo "oficiais" saem do código, nunca do que veio gravado
+        rotulo: rotulo(prev.tipo, prev.tribunal, prev.numero),
+        linkOficial: linkOficial(prev.tipo, prev.tribunal, prev.numero),
         verificacao: verificarUma({ tipo: prev.tipo, tribunal: prev.tribunal, numero: prev.numero, contexto: prev.ocorrencias[0]?.contexto ?? '' }, base),
       });
     }

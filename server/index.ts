@@ -6,6 +6,7 @@ import dotenv from 'dotenv';
 import './rotasAsync';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
+import { custoParaLimite, TOKENS_POR_PAGINA_PDF, tokensDeTexto, USO_ZERO } from '../shared/custos';
 import helmet from 'helmet';
 import { AnalyzeRequestSchema, LIMITES, PROVEDORES, type AnalyzeRequest } from '../shared/schema';
 import { RequisicaoInvalida } from './analyze';
@@ -102,14 +103,21 @@ export function createApp(store: Store) {
     }),
   );
 
-  // Cloud Run limita a requisição a 32 MiB; 30 MB cobre os 22 MB de PDF em base64.
-  app.use('/api', express.json({ limit: '30mb' }));
-
   const { autenticar, exigirAdmin, exigirAjax, auth, usuarios } = criarAuth(store);
   const chaveGeral = criarChaveGeral(store);
   configurarNiveisPermitidos(() => chaveGeral.niveisPermitidos());
   const rotas = criarRotasCasos(store, auditar);
   app.use('/api', exigirAjax);
+
+  // O corpo só é lido depois de conferida a sessão: sem login, o máximo é o de uma tela de entrada.
+  // Cloud Run limita a requisição a 32 MiB; 30 MB cobre os 22 MB de PDF em base64.
+  const corpoPequeno = express.json({ limit: '32kb' });
+  const corpoGrande = express.json({ limit: '30mb' });
+  app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+    if (/^\/auth\//i.test(req.path)) return corpoPequeno(req, res, next);
+    return autenticar(req, res, (e?: unknown) => (e ? next(e) : corpoGrande(req, res, next)));
+  });
 
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
 
@@ -219,7 +227,8 @@ export function createApp(store: Store) {
     ate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal('').transform(() => undefined)),
     limite: z.coerce.number().int().min(1).max(50).optional(),
   });
-  app.get('/api/jurisprudencia-stj', autenticar, async (req: Request, res: Response) => {
+  const limitePesquisa = rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => (req as Request).usuario!.id, message: { error: 'Muitas pesquisas seguidas. Aguarde um minuto.' } });
+  app.get('/api/jurisprudencia-stj', autenticar, limitePesquisa, async (req: Request, res: Response) => {
     const p = PesquisaJurisSchema.safeParse(req.query);
     if (!p.success) return invalido(res, p.error);
     try {
@@ -317,6 +326,14 @@ export function createApp(store: Store) {
     res.json({ gasto, espaco: { ...espaco, dias: DIAS_PECAS_SERVIDOR } });
   });
 
+  /** Custo previsto pelo tamanho do pedido, a preço de referência: é o que fica reservado enquanto ele roda. */
+  const estimarPedidoUsd = (corpo: unknown): number => {
+    const c = (corpo ?? {}) as { files?: unknown; pedido?: { files?: unknown } };
+    const files = (Array.isArray(c.files) ? c.files : Array.isArray(c.pedido?.files) ? c.pedido.files : []) as Array<{ dataBase64?: unknown; textPreview?: unknown }>;
+    const entrada = files.reduce((t, f) => t + (typeof f?.dataBase64 === 'string' ? Math.ceil((f.dataBase64.length * 0.75) / 60_000) * TOKENS_POR_PAGINA_PDF : tokensDeTexto(typeof f?.textPreview === 'string' ? f.textPreview.length : 0)), 8_000);
+    return custoParaLimite('', { ...USO_ZERO, entrada, saida: 8_000 });
+  };
+
   type Chave = { chave: string; doUsuario: boolean; geral: boolean };
   /** Chave do usuário (cabeçalho) ou a geral, validada; ou a mensagem de erro. */
   const chaveDe = async (req: Request, cabecalho: string, provider: (typeof PROVEDORES)[number]): Promise<Chave | { erro: string }> => {
@@ -328,16 +345,17 @@ export function createApp(store: Store) {
   };
 
   /** Cota da chave geral para o pedido (reserva antes de começar); null se o pedido só usa chaves do usuário. */
-  type Cota = { reserva: Reserva; chaves: string[] } | null;
+  type Cota = { reserva: Reserva; chaves: string[]; valor: number } | null;
   const abrirCota = async (req: Request, res: Response, ks: Array<Chave | undefined>): Promise<Cota | false> => {
     const gerais = ks.filter((k): k is Chave => Boolean(k?.geral)).map((k) => k.chave);
     if (!gerais.length) return null;
-    const r = await chaveGeral.reservar(req.usuario!.id);
+    const valor = Math.max(RESERVA_USD, estimarPedidoUsd(req.body));
+    const r = await chaveGeral.reservar(req.usuario!.id, Date.now(), valor);
     if (!r.ok) {
       res.status(429).json({ error: r.erro, codigo: 'limite_chave_geral' });
       return false;
     }
-    return { reserva: r.reserva, chaves: gerais };
+    return { reserva: r.reserva, chaves: gerais, valor };
   };
 
   /** Resposta em NDJSON: etapas reais de progresso + resultado final, com pulso periódico que mantém a conexão viva. */
@@ -380,10 +398,11 @@ export function createApp(store: Store) {
       let provisorio = 0;
       if (abort.signal.aborted && ultimoLote) {
         await Promise.all(registros);
-        const valor = cota ? RESERVA_USD : 0;
+        // mesmo cancelado, o lote pode ter sido processado e cobrado: o previsto fica até o resultado ser buscado
+        const valor = cota ? cota.valor : 0;
         provisorio = await store.sistema.alterar(docLote(ultimoLote), (atual) => {
           const r = atual as RegistroLote | null;
-          if (!r || r.cancelado || r.provisorio !== undefined) return { resultado: 0 };
+          if (!r || r.provisorio !== undefined) return { resultado: 0 };
           return { valor: { ...r, provisorio: valor }, resultado: valor };
         });
       }
@@ -558,17 +577,17 @@ export function createApp(store: Store) {
     const p = LoteSchema.safeParse(req.body);
     if (!p.success) return invalido(res, p.error);
     const r = (await store.sistema.ler(docLote(p.data.lote))) as RegistroLote | null;
-    if (!r || r.etapa === 'inicio') return res.status(404).json({ error: 'Lote não encontrado neste sistema.' });
+    if (!r || r.usuario !== req.usuario!.id || r.etapa === 'inicio') return res.status(404).json({ error: 'Lote não encontrado neste sistema.' });
     const chave = await chaveDoLote(req, r);
     if (!chave) return res.status(400).json({ error: 'Informe a mesma chave de API do Claude usada no envio para buscar o resultado.' });
     try {
       const s = await resultadoDoLote(chave, p.data.lote, r.modelo);
       if (s.situacao === 'processando') return res.json({ pronto: false, etapa: r.etapa, desde: r.em });
       if (s.situacao === 'falhou') {
-        await acertarLote(p.data.lote, 0);
+        await acertarLote(p.data.lote, s.usd ?? 0);
         return res.status(502).json({ error: `O lote não trouxe resposta: ${s.motivo}.`, definitivo: true });
       }
-      await acertarLote(p.data.lote, s.resposta.usd ?? 0);
+      await acertarLote(p.data.lote, s.resposta.usd ?? custoParaLimite(r.modelo, s.resposta.uso, s.resposta.maiorPrompt));
       const resultado = resultadoRetomado(r.etapa, p.data.numeros, s.resposta.texto, { modelo: r.modelo, inicio: r.em, uso: s.resposta.uso, usd: s.resposta.usd });
       auditar({ evento: 'assistente_lote_retomado', usuario: req.usuario!.id, etapa: r.etapa, chaveGeral: r.geral });
       res.json({ pronto: true, etapa: r.etapa, ...resultado });
@@ -584,7 +603,7 @@ export function createApp(store: Store) {
     if (!p.success) return invalido(res, p.error);
     const r = await store.sistema.alterar(docLote(p.data.lote), (atual) => {
       const x = atual as RegistroLote | null;
-      return x ? { valor: { ...x, cancelado: true }, resultado: x } : { resultado: null };
+      return x && x.usuario === req.usuario!.id ? { valor: { ...x, cancelado: true }, resultado: x } : { resultado: null };
     });
     if (!r) return res.status(404).json({ error: 'Lote não encontrado neste sistema.' });
     const chave = await chaveDoLote(req, r);
@@ -609,6 +628,7 @@ export function createApp(store: Store) {
     if (!p.success) return invalido(res, p.error);
     const { etapa, pedido } = p.data;
     if (pedido.provider !== 'claude') return res.status(400).json({ error: 'O lote por pasta usa o Claude.' });
+    if (comIdentificadores(res, pedido)) return;
     const k = await chaveDe(req, 'x-llm-api-key', 'claude');
     if ('erro' in k) return res.status(400).json({ error: k.erro, codigo: 'sem_chave' });
     const cota = await abrirCota(req, res, [k]);
@@ -656,7 +676,7 @@ export function createApp(store: Store) {
         const partes = await resultadosDoLote(chave, lote, modelos);
         if (!partes) return { lote, situacao: 'processando' };
         const lidas = Object.values(partes);
-        await acertarLote(lote, lidas.reduce((t, x) => t + (x.situacao === 'pronto' ? (x.resposta.usd ?? 0) : 0), 0));
+        await acertarLote(lote, Object.entries(partes).reduce((t, [id, x]) => t + (x.situacao === 'pronto' ? (x.resposta.usd ?? custoParaLimite(modelos[id] ?? r.modelo, x.resposta.uso, x.resposta.maiorPrompt)) : (x.usd ?? 0)), 0));
         const ruim = lidas.find((x) => x.situacao === 'falhou');
         if (ruim?.situacao === 'falhou') return falhou(`O lote não trouxe resposta: ${ruim.motivo}.`);
         const resposta = (id: string) => (partes[id] as Extract<(typeof partes)[string], { situacao: 'pronto' }>).resposta;
@@ -719,7 +739,7 @@ export function createApp(store: Store) {
   });
 
   /** Consolidação final (checagens por código + regras), a partir das respostas das duas etapas. */
-  app.post('/api/agente/consolidar', autenticar, async (req: Request, res: Response) => {
+  app.post('/api/agente/consolidar', autenticar, limiter, async (req: Request, res: Response) => {
     const p = z
       .object({
         pedido: AnalyzeRequestSchema,
@@ -734,7 +754,8 @@ export function createApp(store: Store) {
     if (!p.success) return invalido(res, p.error);
     try {
       const ctx = await prepararContexto(p.data.pedido as AnalyzeRequest);
-      const r = await etapaConsolidar(ctx, p.data.analise, p.data.verificacao, p.data.custos, p.data.motores, p.data.inicio ?? Date.now(), null, Boolean(p.data.semVerificador));
+      // a verificação veio do navegador: não alimenta as fontes confirmadas, que valem para todos
+      const r = await etapaConsolidar(ctx, p.data.analise, p.data.verificacao, p.data.custos, p.data.motores, p.data.inicio ?? Date.now(), null, Boolean(p.data.semVerificador), false);
       res.json({ data: r.data, securityWarnings: r.avisosSeguranca });
     } catch (err) {
       res.status(400).json({ error: err instanceof RequisicaoInvalida ? err.message : 'Não foi possível consolidar.' });

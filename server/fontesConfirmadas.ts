@@ -4,8 +4,9 @@
  * trecho, o código as confirma sem nova consulta à web. Valem por 90 dias (depois disso, voltam a ser pesquisadas, para
  * pegar súmula cancelada ou tese revisada). Ficam no armazenamento do sistema (Firestore em produção).
  */
-import type { Afirmacao } from '../shared/agente';
+import { dominioOficial, type Afirmacao } from '../shared/agente';
 import { normalizar } from '../shared/agenteChecagens';
+import { sanitizeUntrustedInput } from './sanitize';
 import type { Store } from './store/types';
 
 export interface FonteConfirmada {
@@ -16,7 +17,7 @@ export interface FonteConfirmada {
   confirmadaEm: string;
 }
 
-const ARQUIVO = 'fontes-confirmadas.json';
+const ARQUIVO = 'fontes-confirmadas-v2.json';
 const VALIDADE_DIAS = 90;
 const MAXIMO = 600;
 
@@ -44,13 +45,14 @@ export async function fontesConfirmadas(): Promise<FonteConfirmada[]> {
 
 /** Guarda as afirmações web que o verificador confirmou nesta análise. */
 export async function registrarFontesConfirmadas(afs: Afirmacao[]): Promise<void> {
-  const novas = afs.filter((a) => a.tipo_origem === 'WEB_OFICIAL' && a.web?.url && a.web.trecho_literal);
+  const novas = afs.filter((a) => a.tipo_origem === 'WEB_OFICIAL' && a.web?.url && dominioOficial(a.web.url) && a.web.trecho_literal);
   if (!novas.length) return;
   const atuais = await fontesConfirmadas();
   const mapa = new Map(atuais.map((f) => [chave(f.url, f.trecho), f]));
   const agora = new Date().toISOString();
+  const limpo = (s: string) => sanitizeUntrustedInput(s).sanitized.replace(/\s+/g, ' ').trim();
   for (const a of novas) {
-    mapa.set(chave(a.web!.url!, a.web!.trecho_literal!), { url: a.web!.url!, trecho: a.web!.trecho_literal!, texto: a.texto.slice(0, 500), categoria: a.categoria ?? undefined, confirmadaEm: agora });
+    mapa.set(chave(a.web!.url!, a.web!.trecho_literal!), { url: a.web!.url!.replace(/\s/g, ''), trecho: limpo(a.web!.trecho_literal!), texto: limpo(a.texto).slice(0, 500), categoria: a.categoria ?? undefined, confirmadaEm: agora });
   }
   cache = [...mapa.values()].sort((x, y) => y.confirmadaEm.localeCompare(x.confirmadaEm)).slice(0, MAXIMO);
   await store?.arquivos.gravar(ARQUIVO, Buffer.from(JSON.stringify(cache)), agora).catch(() => {});
@@ -58,7 +60,7 @@ export async function registrarFontesConfirmadas(afs: Afirmacao[]): Promise<void
 
 /** Súmulas, temas e artigos citados num texto ("sumula 7", "tema 466", "art. 1.030"), para escolher as fontes relevantes. */
 export function referencias(texto: string): Set<string> {
-  const t = normalizar(texto);
+  const t = normalizar(texto).normalize('NFD').replace(/\p{M}/gu, '');
   const out = new Set<string>();
   for (const m of t.matchAll(/sumula\s+(?:vinculante\s+)?(?:n[º°o.]?\s*)?(\d+)/g)) out.add(`sumula ${m[1]}`);
   for (const m of t.matchAll(/tema\s+(?:repetitivo\s+)?(?:n[º°o.]?\s*)?(\d[\d.]*)/g)) out.add(`tema ${m[1].replace(/\./g, '')}`);

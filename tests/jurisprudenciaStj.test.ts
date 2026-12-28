@@ -122,9 +122,9 @@ describe('base no servidor (portal de dados abertos simulado)', () => {
         const resources =
           pkg[1] === 'terceira-turma'
             ? [
-                { id: 'r1', name: '20261130.json', url: 'https://portal.teste/t3/20261130.json', last_modified: '2026-12-05' },
-                { id: 'r0', name: '20200131.json', url: 'https://portal.teste/t3/20200131.json', last_modified: '2020-02-05' }, // fora do período
-                { id: 'rx', name: 'dicionario.csv', url: 'https://portal.teste/t3/dic.csv' },
+                { id: 'r1', name: '20261130.json', url: 'https://portal.stj.jus.br/t3/20261130.json', last_modified: '2026-12-05' },
+                { id: 'r0', name: '20200131.json', url: 'https://portal.stj.jus.br/t3/20200131.json', last_modified: '2020-02-05' }, // fora do período
+                { id: 'rx', name: 'dicionario.csv', url: 'https://portal.stj.jus.br/t3/dic.csv' },
               ]
             : [];
         return new Response(JSON.stringify({ result: { resources } }), { status: 200 });

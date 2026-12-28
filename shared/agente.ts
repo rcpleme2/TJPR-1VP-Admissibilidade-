@@ -86,7 +86,11 @@ export const AnaliseSchema = z.object({
     .nullish(),
   recursos: z.array(RecursoSchema).max(10),
   contrarrazoes_preliminares: z.array(z.object({ preliminar: opt(1000), resposta: opt(2000), afirmacoes_ids: ids })).max(20).nullish(),
-  afirmacoes: z.array(AfirmacaoSchema).max(250),
+  // id repetido faria a checagem de uma afirmação valer para a outra
+  afirmacoes: z
+    .array(AfirmacaoSchema)
+    .max(250)
+    .refine((l) => new Set(l.map((a) => a.id)).size === l.length, 'ids de afirmação repetidos'),
   checklist: z.array(ItemChecklistSchema).max(200),
   minuta: z.object({ ementa: opt(3000), texto: txt(60_000) }),
   autoavaliacao: z

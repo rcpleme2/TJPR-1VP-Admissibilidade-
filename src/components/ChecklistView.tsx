@@ -98,7 +98,7 @@ export const ChecklistView: React.FC<ChecklistViewProps> = ({ sections, onUpdate
             <div className="flex items-baseline gap-3 border-b border-linha px-5 py-4 sm:px-6">
               <span className="font-serif text-[22px] font-semibold leading-none text-toga">{sec.secaoCodigo}</span>
               <h3 id={`sec-${sec.secaoCodigo}`} className="font-serif text-[18px] font-semibold leading-tight text-tinta">
-                {sec.secaoTitulo.replace(new RegExp(`^${sec.secaoCodigo}[.)\\s–-]+`), '')}
+                {sec.secaoTitulo.replace(new RegExp(`^${sec.secaoCodigo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[.)\\s–-]+`), '')}
               </h3>
             </div>
 

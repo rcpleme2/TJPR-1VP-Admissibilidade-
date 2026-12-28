@@ -187,26 +187,26 @@ const cnpjValido = (d: string) => {
   return dv(12) === Number(d[12]) && dv(13) === Number(d[13]);
 };
 
-const NUM = String.raw`(?:\s*(?:sob\s+o\s+)?(?:n[º°.o]*|n[úu]mero))?\s*:?\s*`;
+const NUM = String.raw`(?:\s{0,10}(?:sob\s{1,5}o\s{1,5})?(?:n[º°.o]{0,4}|n[úu]mero))?\s{0,10}:?\s{0,10}`;
 /** Padrões de identificadores. Com grupo 1, só ele é trocado. */
 const PADROES: Array<{ tipo: TipoMarca; re: RegExp; se?: (d: string) => boolean }> = [
-  { tipo: 'E-MAIL', re: /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g },
+  { tipo: 'E-MAIL', re: /[\w.+-]{1,64}@[\w-]{1,63}(?:\.[\w-]{1,63}){1,10}/g },
   { tipo: 'CNPJ', re: /(?<!\d)\d{2}\.\d{3}\.\d{3}\s?\/\s?\d{4}\s?-\s?\d{2}(?!\d)/g },
-  { tipo: 'CNPJ', re: /(?<![\d.])\d{14}(?![\d.])/g, se: cnpjValido },
+  { tipo: 'CNPJ', re: /(?<!\d|\d\.)\d{14}(?!\d|\.\d)/g, se: cnpjValido },
   { tipo: 'CPF', re: /(?<!\d)(?:\d{3}|[*Xx]{3})\.\d{3}\.\d{3}\s?-\s?(?:\d{2}|[*Xx]{2})(?!\d)/g },
-  { tipo: 'CPF', re: /(?<![\d.])\d{9}-?\d{2}(?![\d.])/g, se: cpfValido },
-  { tipo: 'OAB', re: /OAB\s*[/\-–]?\s*(?:[A-Z]{2}\b)?[\s:,]*(?:sob\s+o\s+)?(?:n[º°.o]*)?\s*[\d][\d.]{2,7}(?:\s?-?\s?[A-Z](?![\p{L}]))?(?:\s*[/\-–]\s*[A-Z]{2}\b)?/gu },
+  { tipo: 'CPF', re: /(?<!\d|\d\.)\d{9}-?\d{2}(?!\d|\.\d)/g, se: cpfValido },
+  { tipo: 'OAB', re: /OAB[\s:,/\-–]{0,10}(?:[A-Z]{2}\b[\s:,/\-–]{0,10})?(?:sob\s{1,5}o\s{1,5})?(?:n[º°.o]{0,4}[\s:]{0,5})?\d[\d.]{2,7}(?:\s?-?\s?[A-Z](?![\p{L}]))?(?:\s{0,5}[/\-–]\s{0,5}[A-Z]{2}\b)?/gu },
   { tipo: 'RG', re: new RegExp(String.raw`(?:\bRG|\bR\.G\.|[Cc](?:arteira|édula)\s+de\s+[Ii]dentidade(?:\s+RG)?)${NUM}(\d[\d.\-/]{4,}[\dXx])`, 'g') },
   { tipo: 'TELEFONE', re: /(?<!\d)(?:\+?55\s?)?\(\d{2}\)\s?9?\s?\d{4}[-.\s]?\d{4}(?!\d)/g },
-  { tipo: 'TELEFONE', re: /(?:[Tt]el(?:efone)?|[Cc]elular|[Ff]one|[Ww]hats[Aa]pp)\.?\s*:?\s*(\d[\d\s.\-]{7,14}\d)/g },
-  { tipo: 'ENDEREÇO', re: /(?<!\p{L})(?:Rua|RUA|R\.|Avenida|AVENIDA|Av\.|AV\.|Travessa|TRAVESSA|Alameda|ALAMEDA|Rodovia|RODOVIA|Praça|PRAÇA|Estrada|ESTRADA)\s+(?=\p{Lu}|\d|d[aeo]s?\s)[^\n;,]{2,60}?(?:,\s*|\s+)(?:n[º°.o]*\s*|[Kk][Mm]\s*)?\d[\d.]*(?:\s*,\s*(?!CEP|[Tt]el|[Ff]one|[Cc]elular|e-?mail)(?:[^\n;.,(]{0,40}(?:\d|[Bb]airro|[Cc]entro|[Aa]p|[Ss]ala|[Cc]onj|[Aa]ndar)[^\n;.,(]{0,30}))*/gu },
+  { tipo: 'TELEFONE', re: /(?:[Tt]el(?:efone)?|[Cc]elular|[Ff]one|[Ww]hats[Aa]pp)\.?\s{0,10}:?\s{0,10}(\d[\d\s.\-]{7,14}\d)/g },
+  { tipo: 'ENDEREÇO', re: /(?<!\p{L})(?:Rua|RUA|R\.|Avenida|AVENIDA|Av\.|AV\.|Travessa|TRAVESSA|Alameda|ALAMEDA|Rodovia|RODOVIA|Praça|PRAÇA|Estrada|ESTRADA)\s+(?=\p{Lu}|\d|d[aeo]s?\s)[^\n;,]{2,60}?(?:,\s{0,10}|\s{1,10})(?:n[º°.o]{0,4}\s{0,5}|[Kk][Mm]\s{0,5})?\d[\d.]{0,12}(?:\s{0,5},\s{0,5}(?!CEP|[Tt]el|[Ff]one|[Cc]elular|e-?mail)(?:[^\n;.,(]{0,40}(?:\d|[Bb]airro|[Cc]entro|[Aa]p|[Ss]ala|[Cc]onj|[Aa]ndar)[^\n;.,(]{0,30}))*/gu },
   { tipo: 'CEP', re: /(?<![\d.\-/])\d{2}\.?\d{3}-\d{3}(?![\d\-/])/g },
   { tipo: 'PLACA', re: /(?<![\p{L}\d])[A-Z]{3}[-\s]?\d[A-J]\d{2}(?![\p{L}\d])/gu },
-  { tipo: 'PLACA', re: /[Pp]lacas?\s*:?\s*([A-Z]{3}[-\s]?\d{4})(?!\d)/g },
+  { tipo: 'PLACA', re: /[Pp]lacas?\s{0,10}:?\s{0,10}([A-Z]{3}[-\s]?\d{4})(?!\d)/g },
   { tipo: 'CONTA', re: new RegExp(String.raw`(?:\b[Aa]g[êe]ncia|\b[Cc]onta(?:[\s-]+(?:corrente|poupança|salário))?|\b[Cc]\/[Cc])${NUM}(\d[\d.\-]{2,}[\dXx])`, 'g') },
   { tipo: 'REGISTRO', re: new RegExp(String.raw`(?:[Mm]atr[íi]culas?|MATR[ÍI]CULA|[Cc]ontrato|CONTRATO|[Cc][ée]dula(?:\s+de\s+[Cc]rédito\s+[Bb]ancário)?|[Aa]p[óo]lice|[Bb]enef[íi]cio|NB|[Uu]nidade\s+[Cc]onsumidora|[Pp]rontu[áa]rio|CRM(?:[/-][A-Z]{2})?|PIS|NIT|CTPS)${NUM}(\d[\d.\-/]{3,}\d)`, 'g') },
   { tipo: 'NASCIMENTO', re: /[Nn]ascid[oa]\s+(?:em|aos|no\s+dia)\s+(\d{1,2}(?:[/.-]\d{1,2}[/.-]|\s+de\s+\p{L}+\s+de\s+)\d{2,4})/gu },
-  { tipo: 'CÓDIGO', re: /(?:[Ii]dentificador|[Cc]ódigo\s+(?:de\s+)?(?:valida|verifica|autentica)[^\s:]*(?:\s+[^\n:]{0,30})?)\s*:?\s*((?=[A-Z\d. -]*\d)[A-Z\d]{4,}(?:[ .-][A-Z\d]{4,})*)/g },
+  { tipo: 'CÓDIGO', re: /(?:[Ii]dentificador|[Cc]ódigo\s+(?:de\s+)?(?:valida|verifica|autentica)[^\s:]{0,30}(?:\s{1,5}[^\n:]{0,30})?)\s{0,10}:?\s{0,10}((?=[A-Z\d. -]*\d)[A-Z\d]{4,}(?:[ .-][A-Z\d]{4,})*)/g },
 ];
 
 // ordem dos grupos separa o rótulo (seguido de dois-pontos) do valor, que vai até o fim da linha ou o próximo rótulo
@@ -458,7 +458,7 @@ export function anonimizarPecas(entrada: PecaTexto[], escolhas: Escolhas = { ret
         const n = t[j].n;
         // inicial abreviada no meio do nome: "João P. Souza"
         if (n.length === 1 && j === i) break;
-        if (trava < 2 && comum(n) && !SOBRENOMES.has(n) && !(prenome(n) && t[j].f === 't') && !(empresa && j <= i + 1)) break;
+        if (trava < 2 && comum(n) && !SOBRENOMES.has(n) && !(prenome(n) && (t[j].f === 't' || (j + 1 < t.length && cola(j + 1) && maiuscula(j + 1) && !NUNCA.has(t[j + 1].n) && !comum(t[j + 1].n)))) && !(empresa && j <= i + 1)) break;
         uteis++;
         j++;
       }
@@ -473,14 +473,24 @@ export function anonimizarPecas(entrada: PecaTexto[], escolhas: Escolhas = { ret
     };
 
     // 3a. rótulos: "Apelante: Fulano", "Advogado(a): Beltrana (OAB…)"
+    let rotulos = 0;
     for (const m of texto.matchAll(ROTULO)) {
+      if (++rotulos > 2000) break;
       const doRecurso = /^RECORR/i.test(m[0]);
       const tipo: TipoMarca = m[1] ? (doRecurso ? 'RECORRENTE' : 'PARTE') : m[2] ? (doRecurso ? 'RECORRIDO' : 'PARTE') : m[3] ? 'PARTE' : m[4] ? 'ADVOGADO' : 'JULGADOR';
       const ini = m.index + m[0].length;
-      const linha = texto.slice(ini).match(/^[^\n]*(?:\n(?=[^\n:]{2,80}(?:LTDA|S[./]?A)\b)[^\n]*)?/)?.[0] ?? '';
+      const linha = texto.slice(ini, ini + 500).match(/^[^\n]*(?:\n(?=[^\n:]{2,80}(?:LTDA|S[./]?A)\b)[^\n]*)?/)?.[0] ?? '';
       const outro = linha.search(new RegExp(ROTULO.source, 'iu'));
       const fim = ini + Math.min(outro < 0 ? linha.length : outro, 400);
-      let i = t.findIndex((x) => x.ini >= ini);
+      // busca binária: as palavras estão em ordem de posição
+      let baixo = 0;
+      let alto = t.length;
+      while (baixo < alto) {
+        const meio = (baixo + alto) >> 1;
+        if (t[meio].ini < ini) baixo = meio + 1;
+        else alto = meio;
+      }
+      let i = baixo < t.length ? baixo : -1;
       let primeiro = true;
       while (i >= 0 && i < t.length && t[i].ini < fim) {
         const parte = Boolean(m[1] ?? m[2] ?? m[3]);
@@ -786,8 +796,9 @@ const PROIBIDOS = new Set<TipoMarca>(['CPF', 'CNPJ', 'OAB', 'E-MAIL']);
 export function identificadores(texto: string): Partial<Record<TipoMarca, number>> {
   const out: Partial<Record<TipoMarca, number>> = {};
   for (const { tipo, re, se } of PADROES) {
-    if (!PROIBIDOS.has(tipo) || se) continue;
-    const n = [...texto.matchAll(re)].length;
+    if (!PROIBIDOS.has(tipo)) continue;
+    // sem pontuação, só conta o que tem dígito verificador válido
+    const n = [...texto.matchAll(re)].filter((m) => !se || se(soDigitos(m[1] ?? m[0]))).length;
     if (n) out[tipo] = (out[tipo] ?? 0) + n;
   }
   return out;

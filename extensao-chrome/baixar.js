@@ -24,7 +24,21 @@ export async function baixar(item) {
   if (!resp.ok) throw new Error(`O site respondeu com erro (HTTP ${resp.status}).`);
   const tamanho = Number(resp.headers.get('content-length') || 0);
   if (tamanho > LIMITE) throw new Error('Arquivo com mais de 60 MB.');
-  const dados = await resp.arrayBuffer();
+  // o tamanho pode não vir declarado: conta enquanto lê e para no limite
+  const partes = [];
+  let lidos = 0;
+  const leitor = resp.body.getReader();
+  for (;;) {
+    const { done, value } = await leitor.read();
+    if (done) break;
+    lidos += value.byteLength;
+    if (lidos > LIMITE) {
+      await leitor.cancel();
+      throw new Error('Arquivo com mais de 60 MB.');
+    }
+    partes.push(value);
+  }
+  const dados = await new Blob(partes).arrayBuffer();
   const inicio = new TextDecoder('latin1').decode(new Uint8Array(dados.slice(0, 1024)));
   if (!inicio.includes('%PDF-')) {
     throw new Error('O link não leva direto a um PDF (abre uma página). Abra o documento e arraste o link de download, ou baixe o arquivo e arraste-o.');

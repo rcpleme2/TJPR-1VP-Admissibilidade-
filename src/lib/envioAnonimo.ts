@@ -111,6 +111,19 @@ export function textosCanonicos(files: UploadedFileItem[], mapa: MapaTroca): str
   return files.map((f) => volta(m(f.textPreview ?? '')));
 }
 
-/** O nome gravado no servidor pode ter marca no lugar do nome da parte. */
-export const mesmoArquivo = (gravado: string, escolhido: string) =>
-  gravado === escolhido || (/\[[\p{L}-]+ [\d.]+\]/u.test(gravado) && new RegExp(`^${gravado.split(/\[[\p{L}-]+ [\d.]+\]/u).map(escapar).join('.+')}$`, 'iu').test(escolhido));
+/** O nome gravado no servidor pode ter marca no lugar do nome da parte. Sem expressão montada com dado gravado. */
+export function mesmoArquivo(gravado: string, escolhido: string): boolean {
+  if (gravado === escolhido) return true;
+  const partes = gravado.toLowerCase().split(/\[[\p{L}-]+ [\d.]+\]/u);
+  if (partes.length < 2) return false;
+  const nome = escolhido.toLowerCase();
+  if (!nome.startsWith(partes[0]!) || !nome.endsWith(partes[partes.length - 1]!)) return false;
+  // entre um pedaço fixo e outro há sempre ao menos um caractere (o nome que a marca substituiu)
+  let pos = partes[0]!.length;
+  for (const p of partes.slice(1, -1)) {
+    const k = nome.indexOf(p, pos + 1);
+    if (k < 0) return false;
+    pos = k + p.length;
+  }
+  return pos + 1 <= nome.length - partes[partes.length - 1]!.length;
+}

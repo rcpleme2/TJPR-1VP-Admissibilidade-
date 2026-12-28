@@ -32,7 +32,7 @@ import { ProviderError, type ParteEntrada } from '../providers/types';
 import { sanitizeUntrustedInput } from '../sanitize';
 import { baseStj } from '../temasStj';
 import { confirmadaAntes, fontesConfirmadas, fontesRelevantes, registrarFontesConfirmadas, type FonteConfirmada } from '../fontesConfirmadas';
-import { custoParaLimite, custoUsd, estimarCusto, somarUso, tokensDeTexto, TOKENS_POR_PAGINA_PDF, USO_ZERO, type Uso } from '../../shared/custos';
+import { custoParaLimite, custoUsd, estimarCusto, somarUso, tokensDeTexto, TOKENS_POR_PAGINA_PDF, USO_ZERO, type Uso, precoExato } from '../../shared/custos';
 import { especificacao } from './especificacao';
 
 /** Ordem dos documentos (DOC-1, DOC-2, …), como na especificação (acórdão, recurso, contrarrazões). */
@@ -61,7 +61,8 @@ export function numerarDocumentos(files: AnalyzeRequest['files']): DocumentoNume
 function partesDosAutos(docs: DocumentoNumerado[], notas: string, avisos: AlertaInjecao[]): ParteEntrada[] {
   const partes: ParteEntrada[] = [];
   let intro = 'Autos do processo para o exame de admissibilidade. Cada documento está identificado (DOC-n); cite-os por esse identificador e pela página ("[p. N]").\n';
-  intro += docs.map((d) => `- ${d.id}: ${ROTULO_PAPEL[d.papel] ?? d.papel} (${d.nome})`).join('\n');
+  // o nome do arquivo é dado de terceiros: fora dos delimitadores, vai só com caracteres simples
+  intro += docs.map((d) => `- ${d.id}: ${ROTULO_PAPEL[d.papel] ?? d.papel} (${d.nome.replace(/[^\p{L}\p{N} _.()-]/gu, '_').slice(0, 120)})`).join('\n');
   if (notas.trim()) {
     const { sanitized, alertas } = sanitizeUntrustedInput(notas, 'Observações');
     avisos.push(...alertas);
@@ -104,7 +105,8 @@ const SUMULAS_ADMISSIBILIDADE = [5, 7, 13, 83, 86, 115, 123, 126, 187, 203, 207,
 /** Números das súmulas do STJ citadas no texto ("Súmula 7/STJ", "Súmulas n. 5 e 7 do STJ", "enunciado 83 da súmula do STJ"). */
 export function sumulasStjCitadas(texto: string): number[] {
   const out = new Set<number>();
-  for (const m of texto.matchAll(/s[úu]mulas?\s+(?:n[º°o.]*\s*)?((?:\d{1,3}(?:\s*(?:,|e)\s*(?:n[º°o.]*\s*)?)?)+)\s*(?:\/\s*|d[oa]\s+(?:colendo\s+|egr[ée]gio\s+)?)(?:STJ|Superior Tribunal de Justi[çc]a)/gi)) {
+  // números sempre separados por vírgula ou "e", com espaços e quantidade limitados: sem retrocesso explosivo
+  for (const m of texto.matchAll(/s[úu]mulas?\s{1,20}(?:n[º°o.]{0,3}\s{0,10})?(\d{1,3}(?:\s{0,10}(?:,|\be\b)\s{0,10}(?:n[º°o.]{0,3}\s{0,10})?\d{1,3}){0,40})\s{0,10}(?:\/\s{0,10}|d[oa]\s{1,10}(?:colendo\s{1,10}|egr[ée]gio\s{1,10})?)(?:STJ|Superior Tribunal de Justi[çc]a)/gi)) {
     for (const n of m[1].match(/\d{1,3}/g) ?? []) out.add(Number(n));
   }
   return [...out];
@@ -199,7 +201,14 @@ export type Chamar = (m: Motor, system: string, partes: ParteEntrada[], pesquisa
 
 export const chamarModelo: Chamar = async (m, system, partes, pesquisa, aviso) => {
   if (m.provider === 'claude') {
-    const r = await chamarClaude({ apiKey: m.apiKey, model: m.model, system, partes, buscas: pesquisa.buscas, paginas: pesquisa.paginas, esforco: pesquisa.esforco, signal: m.signal, aoPesquisar: aviso, lote: m.lote, aoCriarLote: m.aoCriarLote });
+    let gasto = 0;
+    let r: Awaited<ReturnType<typeof chamarClaude>>;
+    try {
+      r = await chamarClaude({ apiKey: m.apiKey, model: m.model, system, partes, buscas: pesquisa.buscas, paginas: pesquisa.paginas, esforco: pesquisa.esforco, signal: m.signal, aoPesquisar: aviso, lote: m.lote, aoCriarLote: m.aoCriarLote, aoGastar: (usd) => (gasto += usd) });
+    } catch (e) {
+      registrarConsumo(m.apiKey, gasto); // recusa, resposta truncada ou cancelamento também são cobrados
+      throw e;
+    }
     registrarConsumo(m.apiKey, r.usd ?? custoParaLimite(m.model, r.uso, r.maiorPrompt));
     return { texto: r.texto, uso: r.uso, maiorPrompt: r.maiorPrompt, usd: r.usd };
   }
@@ -342,7 +351,11 @@ export async function resolverMotor(provider: Provedor, model: string | undefine
   if (MODELO_FIXO[provider]) return { provider, model: MODELO_FIXO[provider]!, apiKey, signal, lote: comLote };
   const r = await resolverModelo(provider, model, apiKey);
   // os níveis permitidos pelo administrador valem só para a chave geral; com a própria chave, o usuário escolhe à vontade
-  if (usaChaveGeral(apiKey)) await conferirNivelPermitido(provider, r);
+  if (usaChaveGeral(apiKey)) {
+    // nome digitado à mão sem preço exato subestimaria o gasto da chave geral
+    if (r.origem === 'explicito' && !precoExato(r.id)) throw new ProviderError('Com a chave geral, escolha um dos níveis de modelo (básico, intermediário ou complexo) ou use a sua própria chave de API.', 403, false);
+    await conferirNivelPermitido(provider, r);
+  }
   return { provider, model: r.id, apiKey, signal, lote: comLote };
 }
 
@@ -428,7 +441,6 @@ export async function etapaVerificador(
   if (motor.signal?.aborted) throw new ProviderError('Análise cancelada pelo usuário.', 499, false);
   const vA = rAutos.status === 'fulfilled' ? rAutos.value : null;
   const vW = rWeb.status === 'fulfilled' ? rWeb.value : null;
-  for (const r of [rAutos, rWeb]) if (r.status === 'rejected') etapa(`Parte do verificador falhou (${(r.reason as Error).message.slice(0, 160)}). Seguindo sem essa confirmação.`);
   if (!vA && !vW) return null;
   const tipo = new Map(analise.afirmacoes.map((x) => [x.id, x.tipo_origem]));
   // só vale a resposta sobre o que cada chamada recebeu
@@ -457,12 +469,15 @@ export async function etapaConsolidar(
   inicio: number,
   estimativa?: { minimo: number; maximo: number } | null,
   semVerificador = false,
+  /** Só verificação feita pelo próprio servidor alimenta as fontes confirmadas (nunca a recebida do navegador). */
+  registrarFontes = true,
 ): Promise<ResultadoExecucao> {
   const checagens = etapaChecagens(ctx, analise);
   const consolidacao = consolidar(analise, checagens, verificacao, null, { semVerificador });
   // as fontes da web que o verificador confirmou ficam guardadas para as próximas análises
   const confirmadasAgora = analise.afirmacoes.filter((x) => x.tipo_origem === 'WEB_OFICIAL' && ['CONFIRMADO', 'CONFIRMADO_COM_AJUSTE'].includes(verificacao?.afirmacoes.find((v) => v.id === x.id)?.status ?? ''));
-  await registrarFontesConfirmadas(confirmadasAgora);
+  // e só de quem pesquisou na web (Claude)
+  if (registrarFontes && !semVerificador && motores.verificador.provedor === 'claude') await registrarFontesConfirmadas(confirmadasAgora);
   const avisos = [...ctx.avisos];
   for (const a of [...(analise.autoavaliacao?.alertas ?? []), ...(verificacao?.alertas ?? [])]) {
     if (detectarInjecao(a).length) avisos.push({ descricao: 'Apontado pelo agente', trecho: a.slice(0, 400) });

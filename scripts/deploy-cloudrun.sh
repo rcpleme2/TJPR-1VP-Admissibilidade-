@@ -29,6 +29,15 @@ for PAPEL in roles/datastore.user roles/cloudbuild.builds.builder roles/artifact
   gcloud projects add-iam-policy-binding "$PROJECT_ID" --member="serviceAccount:${SA}" --role="$PAPEL" --condition=None >/dev/null
 done
 
+# O serviço, exposto à internet, roda com uma conta própria, sem permissão de build nem de escrita no registro de imagens.
+RUN_SA_NOME="${SERVICE:0:26}-run"
+RUN_SA="${RUN_SA_NOME}@${PROJECT_ID}.iam.gserviceaccount.com"
+gcloud iam service-accounts describe "$RUN_SA" >/dev/null 2>&1 \
+  || gcloud iam service-accounts create "$RUN_SA_NOME" --display-name="Execução do sistema de admissibilidade"
+for PAPEL in roles/datastore.user roles/logging.logWriter; do
+  gcloud projects add-iam-policy-binding "$PROJECT_ID" --member="serviceAccount:${RUN_SA}" --role="$PAPEL" --condition=None >/dev/null
+done
+
 # --- Segredos (gerados uma única vez) ---------------------------------------------------------------
 cria_segredo() { # nome, comando que imprime o valor
   if ! gcloud secrets describe "$1" >/dev/null 2>&1; then
@@ -36,7 +45,7 @@ cria_segredo() { # nome, comando que imprime o valor
     NOVO_SEGREDO="$1"
     echo ">> Segredo $1 criado."
   fi
-  gcloud secrets add-iam-policy-binding "$1" --member="serviceAccount:${SA}" --role=roles/secretmanager.secretAccessor >/dev/null
+  gcloud secrets add-iam-policy-binding "$1" --member="serviceAccount:${RUN_SA}" --role=roles/secretmanager.secretAccessor >/dev/null
 }
 cria_segredo session-secret "openssl rand -base64 48"
 # Chave mestra que cifra (AES-256-GCM) as chaves de API gerais cadastradas pelo administrador no painel.
@@ -63,6 +72,7 @@ fi
 gcloud run deploy "$SERVICE" \
   "${FONTE[@]}" \
   --region "$REGION" \
+  --service-account "$RUN_SA" \
   --allow-unauthenticated \
   --min-instances 0 \
   --max-instances 2 \

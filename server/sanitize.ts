@@ -10,16 +10,18 @@ import { detectarInjecao, type AlertaInjecao } from '../shared/injecao';
 
 export function sanitizeUntrustedInput(raw: string, documento?: string): { sanitized: string; alertas: AlertaInjecao[] } {
   if (!raw) return { sanitized: '', alertas: [] };
-  let text = String(raw);
-  const alertas = detectarInjecao(text, documento);
+  const bruto = String(raw);
+  // a detecção vê o texto original (ela própria ignora os invisíveis e avisa que existem)
+  const alertas = detectarInjecao(bruto, documento);
+  // caracteres invisíveis, de controle e de direção saem ANTES: senão, um delimitador partido por eles passaria
+  let text = bruto.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g, '');
 
   // impede que o conteúdo "feche" as tags de delimitação ou imite marcadores de sistema
+  // (repetições limitadas: sem sobreposição que faça o motor voltar atrás em textos longos)
   text = text
-    .replace(/<\/?\s*UNTRUSTED_[A-Z_]*[^>]*>/gi, '[DELIMITADOR_REMOVIDO]')
+    .replace(/<\s{0,20}\/?\s{0,20}UNTRUSTED_[^<>]{0,300}>?/gi, '[DELIMITADOR_REMOVIDO]')
     .replace(/\[SYSTEM\]/gi, '[TEXTO]')
-    .replace(/\[AI_STUDIO_METADATA[^\]]*\]/gi, '[TEXTO]');
-  // caracteres de controle e de direção de texto (usados para ocultar instruções)
-  text = text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F​-‏‪-‮⁦-⁩]/g, '');
+    .replace(/\[AI_STUDIO_METADATA[^[\]]{0,500}\]/gi, '[TEXTO]');
 
   return { sanitized: text, alertas };
 }

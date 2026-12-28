@@ -27,6 +27,11 @@ const PRECOS: Array<[RegExp, Preco]> = [
   [/^gemini-[\d.]+-pro/, { entrada: 2, saida: 10 }],
 ];
 
+/** O nome é exatamente o de um modelo com preço (com data, versão ou "preview"), e não só começa como um. */
+export function precoExato(modelo: string): boolean {
+  return PRECOS.some(([re]) => new RegExp(`${re.source.replace(/\\b$/, '')}(?:-(?:\\d{8}|\\d{3}|latest|preview(?:-\\d{2}-\\d{2,4})?))?$`).test(modelo));
+}
+
 /** Uma busca na web (web_search da Anthropic). Ajuste se o preço mudar. */
 export const PRECO_BUSCA_USD = 0.01;
 /** Leitura de cache: 0,1 × entrada, salvo indicação na tabela; gravação de cache (5 min): 1,25 × entrada. */

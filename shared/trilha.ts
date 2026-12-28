@@ -92,7 +92,14 @@ function rotuloConferido(chave: string): string {
 
 export function alteracoesDetalhadas(antigo: ResultadoAssistente, novo: ResultadoAssistente): Alteracao[] {
   const out: Alteracao[] = [];
-  const add = (campo: string, de: string, para: string) => out.length < MAX_ALTERACOES && out.push({ campo, de, para });
+  let omitidas = 0;
+  const add = (campo: string, de: string, para: string) => (out.length < MAX_ALTERACOES - 1 ? void out.push({ campo, de, para }) : void omitidas++);
+  // aprovação e minuta primeiro: são o que mais importa e não podem cair no limite
+  if (!antigo.aprovacao && novo.aprovacao) add('Análise', '', 'aprovada');
+  if (antigo.aprovacao && !novo.aprovacao) add('Análise', 'aprovada', 'reaberta');
+  const ma = (antigo.minutaEditada ?? '').trim();
+  const mb = (novo.minutaEditada ?? '').trim();
+  if (ma !== mb) add('Minuta', ma ? 'editada' : 'gerada pelo sistema', mb ? 'editada à mão' : 'gerada de novo pelo sistema');
   const comparar = (prefixo: string, a: Record<string, string> | undefined, b: Record<string, string> | undefined, rotulos: (k: string) => { rotulo: string; valores?: Record<string, string> }, ignorar: RegExp) => {
     const chaves = new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})]);
     for (const k of chaves) {
@@ -131,11 +138,6 @@ export function alteracoesDetalhadas(antigo: ResultadoAssistente, novo: Resultad
   for (const k of Object.keys(cb)) if (!ca[k]) add('Conferido', '', rotuloConferido(k));
   for (const k of Object.keys(ca)) if (!cb[k]) add('Conferência desmarcada', rotuloConferido(k), '');
 
-  if (!antigo.aprovacao && novo.aprovacao) add('Análise', '', 'aprovada');
-  if (antigo.aprovacao && !novo.aprovacao) add('Análise', 'aprovada', 'reaberta');
-
-  const ma = (antigo.minutaEditada ?? '').trim();
-  const mb = (novo.minutaEditada ?? '').trim();
-  if (ma !== mb) add('Minuta', ma ? 'editada' : 'gerada pelo sistema', mb ? 'editada à mão' : 'gerada de novo pelo sistema');
+  if (omitidas) out.push({ campo: 'Outras alterações', de: '', para: `${omitidas} não listadas` });
   return out;
 }

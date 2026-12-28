@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { executarAgente, extrairJson, numerarDocumentos, type Chamar } from '../server/agente/orquestrar';
+import { registrarFontesConfirmadas } from '../server/fontesConfirmadas';
 import type { AnalyzeRequest } from '../shared/schema';
 
 process.env.STJ_TEMAS_ARQUIVO = '/nao/existe'; // sem a base do STJ neste teste
@@ -108,6 +109,9 @@ describe('agente no Claude: custo e tempo', () => {
       if (/AGENTE ANALISTA/.test(system)) return { texto: JSON.stringify(caso.analise), uso };
       return { texto: JSON.stringify(caso.verificacao), uso };
     };
+    // fontes confirmadas em análise anterior por um verificador com pesquisa
+    const confirmadas = new Set(caso.verificacao.afirmacoes.filter((v: { status: string }) => v.status.startsWith('CONFIRMADO')).map((v: { id: string }) => v.id));
+    await registrarFontesConfirmadas(caso.analise.afirmacoes.filter((a: { id: string }) => confirmadas.has(a.id)));
     const r = await executarAgente({ ...req(), provider: 'claude', model: 'nivel:basico' }, 'sk-teste-123456', () => {}, undefined, chamar);
     vi.unstubAllGlobals();
     expect(chamadas).toHaveLength(3);
@@ -118,7 +122,7 @@ describe('agente no Claude: custo e tempo', () => {
     expect(autos).toMatchObject({ buscas: 0, paginas: 0, esforco: 'low' });
     expect(web.esforco).toBe('low');
     expect(web.texto).not.toMatch(/UNTRUSTED_DOCUMENT_CONTENT/); // os autos não vão para a chamada da web
-    // A004 (Tema 466) e as demais fontes da web foram confirmadas pelo verificador no teste anterior: ficaram no cache de
+    // A004 (Tema 466) e as demais fontes da web já confirmadas estão no cache de
     // fontes confirmadas e não voltam à web; só a A012 (não confirmada antes) é reaberta
     expect(web.texto).toMatch(/"A012"/);
     expect(web.texto).not.toMatch(/"A004"|"A001"/);

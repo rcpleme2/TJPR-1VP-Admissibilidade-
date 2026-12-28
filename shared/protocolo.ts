@@ -29,9 +29,14 @@ function projudi(paginas: string[]): ProtocoloDetectado | null {
   const contagem = new Map<string, { n: number; pagina: number; trecho: string; movimento: string }>();
   let referencia: string | undefined;
   paginas.forEach((txt, i) => {
-    for (const linha of txt.split('\n')) {
+    const linhas = txt.split('\n');
+    const vistas = new Set<string>(); // o carimbo vale uma vez por página: repeti-lo no texto não aumenta o peso
+    for (let k = 0; k < linhas.length; k++) {
+      const linha = linhas[k]!;
       const m = linha.match(PROJUDI_DATA);
-      if (m && parseData(m[1])) {
+      // só a data que acompanha a linha de referência do carimbo
+      if (m && parseData(m[1]) && !vistas.has(m[1]) && /PROJUDI/i.test(linhas.slice(Math.max(0, k - 2), k + 3).join(' '))) {
+        vistas.add(m[1]);
         const atual = contagem.get(m[1]);
         if (atual) atual.n++;
         else contagem.set(m[1], { n: 1, pagina: i + 1, trecho: linha.replace(/\s+/g, ' ').trim().slice(0, 160), movimento: m[2].trim().replace(/^PETI[ÇC][ÃA]O\s+(?:INICIAL\s+)?DE\s+/i, '') });
@@ -43,7 +48,9 @@ function projudi(paginas: string[]): ProtocoloDetectado | null {
   if (contagem.size === 0) return null;
   // o carimbo se repete em todas as páginas: vale a data mais frequente
   const [data, v] = [...contagem.entries()].sort((a, b) => b[1].n - a[1].n || a[1].pagina - b[1].pagina)[0];
-  return { data: formatBR(parseData(data)!), pagina: v.pagina, trecho: v.trecho, sistema: 'projudi', movimento: v.movimento, referencia };
+  const outras = [...contagem.keys()].filter((d) => d !== data);
+  const trecho = outras.length ? `${v.trecho} ⚠ Há carimbo com outra data (${outras.slice(0, 3).join(', ')}): confira.` : v.trecho;
+  return { data: formatBR(parseData(data)!), pagina: v.pagina, trecho, sistema: 'projudi', movimento: v.movimento, referencia };
 }
 
 /**

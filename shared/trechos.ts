@@ -20,7 +20,9 @@ export const soLetras = (s: string) =>
 
 /** O trecho está nas peças? null = curto demais para dizer. `pecas` já normalizadas por soLetras. */
 export function trechoAchado(trecho: string, pecas: string[]): boolean | null {
-  if (soLetras(trecho).length < 30) return null;
+  const curto = soLetras(trecho);
+  // curto demais para conferir por pedaços: se nem existe igual em alguma peça, não está comprovado
+  if (curto.length < 30) return curto && !pecas.some((p) => p.includes(curto)) ? false : null;
   // cortes indicados pela IA ("[...]"): cada parte tem de estar na peça
   const partes = trecho.split(/[[(]\s*(?:\.{3}|…)\s*[\])]|\.{3}|…/).map(soLetras).filter((x) => x.length >= TAMANHO);
   return (partes.length ? partes : [soLetras(trecho)]).every((t) => parteAchada(t, pecas));

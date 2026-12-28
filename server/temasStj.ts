@@ -8,6 +8,7 @@
  *
  * STJ_TEMAS_URL troca o endereço; STJ_TEMAS_ARQUIVO lê de um arquivo local (desenvolvimento e testes).
  */
+import { baixarOficial } from './baixarOficial';
 import { readFile } from 'node:fs/promises';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { indexar, lerIncidentesStj, lerParadigmasStj, lerTemasStj, type IndiceTemas, type IncidenteStj } from '../shared/temasStj';
@@ -103,9 +104,9 @@ async function lerGuardada(): Promise<BaseStj | null> {
 
 async function baixar(arquivo: string | undefined, url: string): Promise<string> {
   if (arquivo) return readFile(arquivo, 'utf8');
-  const r = await fetch(url, { signal: AbortSignal.timeout(30_000), headers: { accept: 'text/csv,*/*' } });
+  const r = await baixarOficial(url, 30_000, 'text/csv,*/*', 100 * 1024 * 1024);
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return r.text();
+  return r.dados.toString('utf8');
 }
 
 let paradigmas: { mapa: Paradigmas; em: string } | null = null;

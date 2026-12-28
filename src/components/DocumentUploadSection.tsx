@@ -143,6 +143,8 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
     if (dt.files && dt.files.length > 0) return handleFileSelection(dt.files, papel);
     const links = linksArrastados(dt);
     if (links.length === 0) return;
+    // a extensão baixa com a sessão da pessoa: vários endereços num arraste só, apenas com confirmação
+    if (links.length > 1 && !window.confirm(`Baixar ${links.length} arquivos destes endereços?\n\n${links.map((l) => l.url.slice(0, 200)).join('\n')}`)) return;
     setTrazendo((n) => n + links.length);
     await Promise.all(
       trazerLinks(links).map(async ({ link, arquivo }) => {

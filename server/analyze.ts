@@ -35,6 +35,7 @@ export function validarArquivos(files: AnalyzeRequest['files']): number {
       const cabecalho = Buffer.from(f.dataBase64.slice(0, 16), 'base64').toString('latin1');
       if (!cabecalho.startsWith('%PDF-')) throw new RequisicaoInvalida(`O arquivo "${f.name}" não é um PDF válido.`);
       total += bytesDeBase64(f.dataBase64);
+      chars += f.textPreview?.length ?? 0;
     } else if (!f.textPreview) {
       throw new RequisicaoInvalida(`O arquivo "${f.name}" não possui texto.`);
     } else {

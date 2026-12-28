@@ -187,6 +187,8 @@ export async function esquecerPasta() {
 export type EtapaExame = 'analista' | 'verificador' | 'consolidacao' | 'pronto' | 'erro';
 
 export interface ExameCopilot {
+  /** Conta que criou o exame neste navegador. */
+  conta?: string;
   id: string;
   titulo: string;
   criadoEm: string;
@@ -215,7 +217,7 @@ export interface ExameCopilot {
   avisos?: unknown[];
 }
 
-export const listarExames = async (): Promise<ExameCopilot[]> => {
+const todosExames = async (): Promise<ExameCopilot[]> => {
   try {
     const l = await op<ExameCopilot[]>(EXAMES, 'readonly', (s) => s.getAll());
     return l.sort((a, b) => a.criadoEm.localeCompare(b.criadoEm));
@@ -223,7 +225,30 @@ export const listarExames = async (): Promise<ExameCopilot[]> => {
     return [];
   }
 };
-export const salvarExame = (e: ExameCopilot) => op(EXAMES, 'readwrite', (s) => s.put(e));
+// a conta que gravou cada exame; os gravados antes disso são da primeira conta usada neste navegador
+const lerChave = (k: string) => {
+  try {
+    return localStorage.getItem(k) ?? '';
+  } catch {
+    return '';
+  }
+};
+const conta = () => lerChave('tjpr1vp:dono');
+const primeiraConta = () => {
+  const p = lerChave('tjpr1vp:primeiro-dono');
+  if (p || !conta()) return p;
+  try {
+    localStorage.setItem('tjpr1vp:primeiro-dono', conta());
+  } catch {
+    /* sem armazenamento */
+  }
+  return conta();
+};
+export const listarExames = async (): Promise<ExameCopilot[]> => {
+  const primeira = primeiraConta();
+  return (await todosExames()).filter((e) => (e.conta ?? primeira) === conta());
+};
+export const salvarExame = (e: ExameCopilot) => op(EXAMES, 'readwrite', (s) => s.put({ ...e, conta: e.conta ?? conta() }));
 export const removerExame = (id: string) => op(EXAMES, 'readwrite', (s) => s.delete(id));
 
 export const novoId = () => `${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.random().toString(36).slice(2, 8)}`;

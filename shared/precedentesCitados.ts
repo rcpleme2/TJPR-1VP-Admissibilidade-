@@ -54,14 +54,14 @@ export interface FontesCitados {
 }
 
 const NUM = String.raw`\d{1,3}(?:\.\d{3})+|\d{1,4}`;
-const LISTA = String.raw`(?:${NUM})(?![\d.]*\d)(?:\s*(?:,|;|e|\/STJ,|\/STJ e|\/STF,|\/STF e)\s*(?:${NUM})(?![\d.]*\d)(?!\s*(?:do|da)\s+(?:CPC|CC|CF|C[óo]digo|Lei)))*`;
-const SEP = String.raw`[\s"“”'()–-]*`;
-const RE_TEMA = new RegExp(String.raw`\btemas?\b((?:${SEP}(?:repetitivos?|de|da|do|em|repercuss[ãa]o|geral|relev[âa]ncia|controv[ée]rsia|RG|STJ|STF|vinculantes?|n[úu]meros?|n[º°o.s]*\.?))*)${SEP}(${LISTA})`, 'gi');
+const LISTA = String.raw`(?:${NUM})(?![\d.]{0,30}\d)(?:\s{0,20}(?:,|;|e|\/STJ,|\/STJ e|\/STF,|\/STF e)\s{0,20}(?:${NUM})(?![\d.]{0,30}\d)(?!\s{0,20}(?:do|da)\s+(?:CPC|CC|CF|C[óo]digo|Lei)))*`;
+const SEP = String.raw`[\s"“”'()–-]{0,20}`;
+const RE_TEMA = new RegExp(String.raw`\btemas?\b((?:${SEP}(?:repetitivos?|de|da|do|em|repercuss[ãa]o|geral|relev[âa]ncia|controv[ée]rsia|RG|STJ|STF|vinculantes?|n[úu]meros?|n[º°o.s]{0,5}))*)${SEP}(${LISTA})`, 'gi');
 const RE_INCIDENTE = new RegExp(
-  String.raw`\b(SIRDR|IRDR|IAC|incidentes?\s+de\s+resolu[çc][ãa]o\s+de\s+demandas\s+repetitivas|incidentes?\s+de\s+assun[çc][ãa]o\s+de\s+compet[êe]ncia)\b(?:\s*\((?:IRDR|IAC)\))?(?:\s*(?:Tema|n[úu]mero|n[º°o.]*))*\s*(\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}|${NUM})(?![\d.]*\d)`,
+  String.raw`\b(SIRDR|IRDR|IAC|incidentes?\s+de\s+resolu[çc][ãa]o\s+de\s+demandas\s+repetitivas|incidentes?\s+de\s+assun[çc][ãa]o\s+de\s+compet[êe]ncia)\b(?:\s{0,20}\((?:IRDR|IAC)\))?(?:\s{0,20}(?:Tema|n[úu]mero|n[º°o.]*))*\s{0,20}(\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}|${NUM})(?![\d.]{0,30}\d)`,
   'gi',
 );
-const RE_RECURSO = /\b(EREsp|EAREsp|AREsp|REsp|ARE|RE|recursos?\s+especia(?:l|is)|recursos?\s+extraordin[áa]rios?)(?:\s+(?:n[º°o.s]*|repetitivos?|representativos?))*\s*(\d{1,3}(?:\.\d{3})+|\d{5,7})(?![\d.]*\d)/gi;
+const RE_RECURSO = /\b(EREsp|EAREsp|AREsp|REsp|ARE|RE|recursos?\s+especia(?:l|is)|recursos?\s+extraordin[áa]rios?)(?:\s+(?:n[º°o.s]*|repetitivos?|representativos?))*\s{0,20}(\d{1,3}(?:\.\d{3})+|\d{5,7})(?![\d.]{0,30}\d)/gi;
 /** Recurso citado como paradigma de julgamento qualificado (e não como simples precedente). */
 const DE_PARADIGMA = /representativ|repetitiv|afetad|afeta[çc][ãa]o|repercuss[ãa]o geral|sobrest|suspens[ãa]o (?:nacional|dos processos|do processo|do feito|da tramita)|leading case/i;
 
@@ -91,6 +91,8 @@ interface Citacao {
   citadoEm: TemaCitado['citadoEm'];
 }
 
+const MAX_DISTINTAS = 600;
+
 /** Todas as citações das peças, sem consultar base nenhuma. */
 export function extrairCitacoes(pecas: PecaTexto[]): Citacao[] {
   const out = new Map<string, Citacao>();
@@ -98,18 +100,22 @@ export function extrairCitacoes(pecas: PecaTexto[]): Citacao[] {
     const texto = p.texto;
     const marcas = [...texto.matchAll(/\[p\. (\d+)\]/g)].map((m) => ({ em: m.index, n: Number(m[1]) }));
     const paginaEm = (i: number) => {
-      let n: number | undefined;
-      for (const m of marcas) {
-        if (m.em > i) break;
-        n = m.n;
+      let baixo = 0;
+      let alto = marcas.length;
+      while (baixo < alto) {
+        const meio = (baixo + alto) >> 1;
+        if (marcas[meio]!.em <= i) baixo = meio + 1;
+        else alto = meio;
       }
-      return n;
+      return marcas[baixo - 1]?.n;
     };
     // o marcador de página e a quebra de linha não separam a citação ("Tema [p. 4] 1.150"); as posições são mantidas
     const t = texto.replace(/\[p\. \d+\]/g, (m) => ' '.repeat(m.length)).replace(/[\n\r\t\u00a0]/g, ' ');
     const add = (especie: EspecieCitada, tribunal: string, numero: string, i: number, classe?: string) => {
       const k = `${especie}:${tribunal}:${numero}`;
+      // nenhum processo real cita tantos precedentes: o excedente é ignorado
       const c = out.get(k) ?? { especie, tribunal, numero, classe, citadoEm: [] };
+      if (!out.has(k) && out.size >= MAX_DISTINTAS) return;
       out.set(k, c);
       if (!c.citadoEm.some((x) => x.tipo === p.tipo)) c.citadoEm.push({ tipo: p.tipo, ...(paginaEm(i) ? { pagina: paginaEm(i) } : {}) });
     };
@@ -139,14 +145,20 @@ export function extrairCitacoes(pecas: PecaTexto[]): Citacao[] {
       const volta = t.slice(Math.max(0, m.index - 110), m.index + m[0].length + 110);
       add('recurso', extraordinario ? 'STF' : 'STJ', semPontos(m[2]!), m.index, DE_PARADIGMA.test(volta) ? `${classe}*` : classe);
       // citado várias vezes: basta uma como paradigma
-      const c = out.get(`recurso:${extraordinario ? 'STF' : 'STJ'}:${semPontos(m[2]!)}`)!;
-      if (DE_PARADIGMA.test(volta) && !c.classe?.endsWith('*')) c.classe = `${classe}*`;
+      const c = out.get(`recurso:${extraordinario ? 'STF' : 'STJ'}:${semPontos(m[2]!)}`);
+      if (c && DE_PARADIGMA.test(volta) && !c.classe?.endsWith('*')) c.classe = `${classe}*`;
     }
   }
   // o mesmo número, ora com o tribunal, ora sem: é a mesma citação
+  const comTribunal = new Map<string, Citacao[]>();
+  for (const c of out.values()) {
+    if (!c.tribunal) continue;
+    const k = `${c.especie}:${c.numero}`;
+    comTribunal.set(k, [...(comTribunal.get(k) ?? []), c]);
+  }
   for (const [k, c] of [...out]) {
     if (c.tribunal || c.especie === 'recurso') continue;
-    const iguais = [...out.values()].filter((x) => x !== c && x.especie === c.especie && x.numero === c.numero && x.tribunal);
+    const iguais = comTribunal.get(`${c.especie}:${c.numero}`) ?? [];
     if (iguais.length !== 1) continue;
     for (const x of c.citadoEm) if (!iguais[0]!.citadoEm.some((y) => y.tipo === x.tipo)) iguais[0]!.citadoEm.push(x);
     out.delete(k);

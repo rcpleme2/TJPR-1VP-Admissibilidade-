@@ -61,8 +61,10 @@ function trechoEm(texto: string, inicio: number, fim: number): string {
 }
 
 /** Procura instruções à IA no texto. Devolve no máximo `limite` alertas, sem repetir o mesmo tipo na mesma página. */
-export function detectarInjecao(texto: string, documento?: string, limite = 8): AlertaInjecao[] {
-  if (!texto) return [];
+export function detectarInjecao(original: string, documento?: string, limite = 8): AlertaInjecao[] {
+  if (!original) return [];
+  // procura no texto como o modelo o recebe: caracteres invisíveis não escondem a ordem
+  const texto = original.replace(INVISIVEIS, '');
   const out: Array<AlertaInjecao & { ini: number; fim: number }> = [];
   for (const { re, descricao } of PADROES) {
     const global = new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
@@ -75,15 +77,16 @@ export function detectarInjecao(texto: string, documento?: string, limite = 8): 
         if (!perto.descricao.split('; ').includes(descricao)) perto.descricao += `; ${descricao.charAt(0).toLowerCase()}${descricao.slice(1)}`;
         perto.ini = Math.min(perto.ini, ini);
         perto.fim = Math.max(perto.fim, fim);
-        perto.trecho = trechoEm(texto, perto.ini, perto.fim);
         continue;
       }
       if (out.length >= limite) continue;
-      out.push({ descricao, trecho: trechoEm(texto, ini, fim), pagina: paginaEm(texto, ini), documento, ini, fim });
+      out.push({ descricao, trecho: '', pagina: paginaEm(texto, ini), documento, ini, fim });
     }
   }
   out.sort((a, b) => a.ini - b.ini);
-  const invisiveis = texto.match(INVISIVEIS)?.length ?? 0;
+  // o trecho é montado uma vez só, com tamanho máximo
+  for (const a of out) a.trecho = trechoEm(texto, a.ini, Math.min(a.fim, a.ini + 300));
+  const invisiveis = original.match(INVISIVEIS)?.length ?? 0;
   if (invisiveis >= 5) {
     out.push({ descricao: `${invisiveis} caracteres invisíveis ou de inversão de direção (podem esconder texto)`, trecho: '', documento, ini: texto.length, fim: texto.length });
   }

@@ -192,7 +192,7 @@ export function montarNotaTecnica(d: AdmissibilityAnalysisResult): NotaTecnica {
   for (const sec of d.checklistSecoes) {
     // tempestividade e preparo já entram pelos cálculos e pela conferência acima
     if (/tempestiv|preparo/i.test(sec.secaoTitulo)) continue;
-    const grupo = sec.secaoTitulo.replace(new RegExp(`^${sec.secaoCodigo}[.)\\s–-]+`), '');
+    const grupo = sec.secaoTitulo.replace(new RegExp(`^${sec.secaoCodigo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[.)\\s–-]+`), '');
     sec.itens.forEach((it, k) => {
       const alvo = alvoItem(it, sec.secaoTitulo);
       const c = STATUS[it.status];

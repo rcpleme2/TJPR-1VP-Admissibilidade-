@@ -8,7 +8,7 @@ import { DOMINIOS_PESQUISA } from '../../shared/agente';
 import { PROVIDER_TIMEOUT_MS } from '../config';
 import { redigirSegredos } from '../sanitize';
 import { ProviderError, type ParteEntrada } from './types';
-import { custoUsd, somarUso, USO_ZERO, type Uso } from '../../shared/custos';
+import { custoUsd, somarUso, USO_ZERO, type Uso, custoParaLimite, FATOR_LOTE } from '../../shared/custos';
 
 /** Espera máxima por um lote antes de cancelá-lo e enviar direto (CLAUDE_LOTE_ESPERA_MIN, em minutos) e intervalo das consultas. */
 const tempoLote = { esperaMs: (Number(process.env.CLAUDE_LOTE_ESPERA_MIN) || 10) * 60_000, consultaMs: 5_000 };
@@ -30,6 +30,7 @@ export interface ChamadaClaude {
   /** Esforço de raciocínio (menos esforço = menos tokens de saída e respostas mais rápidas). */
   esforco?: 'low' | 'medium' | 'high';
   /** Avisa o progresso da pesquisa (para a tela). */
+  aoGastar?: (usd: number) => void;
   aoPesquisar?: (descricao: string) => void;
   /**
    * Envio em lote (Message Batches): metade do preço dos tokens, mesma requisição e mesmo resultado; a resposta pode
@@ -165,6 +166,7 @@ export async function chamarClaude(c: ChamadaClaude): Promise<RespostaClaude> {
   for (let volta = 0; volta < 8; volta++) {
     let msg: Anthropic.Messages.Message | null = null;
     let estaEmLote = false;
+    let fluxo: { currentMessage?: Anthropic.Messages.Message } | null = null;
     const params = { ...parametros(c.model, c.system, messages, c.esforco), ...(tools ? { tools } : {}) };
     try {
       if (lote) {
@@ -176,6 +178,7 @@ export async function chamarClaude(c: ChamadaClaude): Promise<RespostaClaude> {
       }
       if (!msg) {
         const stream = client.messages.stream(params, { signal: c.signal });
+        fluxo = stream;
         stream.on('contentBlock', (b) => {
           if (b.type === 'server_tool_use') {
             pesquisas++;
@@ -188,6 +191,9 @@ export async function chamarClaude(c: ChamadaClaude): Promise<RespostaClaude> {
         pesquisas += msg.content.filter((b) => b.type === 'server_tool_use').length;
       }
     } catch (e) {
+      // conexão encerrada no meio da resposta: o que já veio foi cobrado
+      const parcial = fluxo?.currentMessage?.usage;
+      if (parcial) c.aoGastar?.(custoParaLimite(c.model, { ...USO_ZERO, entrada: parcial.input_tokens ?? 0, saida: parcial.output_tokens ?? 0, cacheGravado: parcial.cache_creation_input_tokens ?? 0, cacheLido: parcial.cache_read_input_tokens ?? 0 }));
       throw e instanceof ProviderError ? e : erroAmigavel(e);
     }
     const u = msg.usage;
@@ -205,6 +211,7 @@ export async function chamarClaude(c: ChamadaClaude): Promise<RespostaClaude> {
     // custo da rodada pelo uso que a API informou (com o desconto, se veio do lote)
     const c1 = custoUsd(c.model, desta, prompt, estaEmLote);
     usd = usd === null || c1 === null ? null : usd + c1;
+    c.aoGastar?.(c1 ?? custoParaLimite(c.model, desta, prompt));
     if (estaEmLote) rodadasEmLote++;
     if (msg.stop_reason === 'pause_turn') {
       // a pesquisa pausou: devolve o turno ao servidor para continuar
@@ -230,7 +237,7 @@ export const ID_LOTE = /^msgbatch_[A-Za-z0-9]{10,80}$/;
 export type SituacaoLote =
   | { situacao: 'processando' }
   | { situacao: 'pronto'; resposta: RespostaClaude }
-  | { situacao: 'falhou'; motivo: string };
+  | { situacao: 'falhou'; motivo: string; usd?: number };
 
 /** Resposta de um pedido do lote, com o custo já com o desconto. */
 function lerResultado(r: Anthropic.Messages.MessageBatchIndividualResponse['result'], model: string): Exclude<SituacaoLote, { situacao: 'processando' }> {
@@ -238,13 +245,18 @@ function lerResultado(r: Anthropic.Messages.MessageBatchIndividualResponse['resu
   if (r.type === 'expired') return { situacao: 'falhou', motivo: 'o lote expirou sem ser processado (24 horas)' };
   if (r.type === 'canceled') return { situacao: 'falhou', motivo: 'o lote foi cancelado' };
   const msg = r.message;
-  if (msg.stop_reason === 'refusal') return { situacao: 'falhou', motivo: 'o modelo recusou a solicitação' };
-  if (msg.stop_reason === 'max_tokens') return { situacao: 'falhou', motivo: 'a resposta foi truncada por limite de tokens' };
+  // respondeu (e foi cobrado), mesmo sem servir
+  const cobrado = () => {
+    const x = msg.usage;
+    return custoParaLimite(model, { ...USO_ZERO, entrada: x.input_tokens ?? 0, saida: x.output_tokens ?? 0, cacheGravado: x.cache_creation_input_tokens ?? 0, cacheLido: x.cache_read_input_tokens ?? 0 }) * FATOR_LOTE;
+  };
+  if (msg.stop_reason === 'refusal') return { situacao: 'falhou', motivo: 'o modelo recusou a solicitação', usd: cobrado() };
+  if (msg.stop_reason === 'max_tokens') return { situacao: 'falhou', motivo: 'a resposta foi truncada por limite de tokens', usd: cobrado() };
   const texto = msg.content
     .filter((x): x is Anthropic.Messages.TextBlock => x.type === 'text')
     .map((x) => x.text)
     .join('');
-  if (!texto.trim()) return { situacao: 'falhou', motivo: 'a resposta veio vazia' };
+  if (!texto.trim()) return { situacao: 'falhou', motivo: 'a resposta veio vazia', usd: cobrado() };
   const u = msg.usage;
   const prompt = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0);
   const uso: Uso = {

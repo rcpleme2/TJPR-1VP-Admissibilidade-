@@ -51,6 +51,10 @@ export function useFilaLote(o: Opcoes): FilaLote {
     [chaveLocal],
   );
   useEffect(() => fila.assinar(() => atualizar((n) => n + 1)), [fila]);
+  useEffect(() => {
+    fila.ligar();
+    return () => fila.parar();
+  }, [fila]);
 
   const ativa = Boolean(o.usuarioId) && fila.estado().processos.some(emCurso);
   useEffect(() => {

@@ -86,7 +86,7 @@ export const AvaliacaoModal: React.FC<Props> = ({ onClose, impedimento, descrica
 
   const rodar = async () => {
     const custo = estimativa === null ? 'O modelo não tem preço cadastrado.' : `Custo estimado: até cerca de ${formatarUsd(estimativa)}.`;
-    if (!window.confirm(`Refazer ${casos.length} exame(s) com ${descricao}? ${custo} As peças são enviadas ao fornecedor da IA, como num exame comum.`)) return;
+    if (!window.confirm(`Refazer ${casos.length} exame(s) com ${descricao}? ${custo} As peças são enviadas ao fornecedor da IA no texto original, SEM anonimização, mesmo as de exames que foram anonimizados.`)) return;
     const ctl = new AbortController();
     abortar.current = ctl;
     setErros([]);
