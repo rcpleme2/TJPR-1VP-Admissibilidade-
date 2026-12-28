@@ -1,0 +1,64 @@
+{
+ "formato": "avaliacao-admissibilidade-1",
+ "processo": "Caso 06 - Multa por não indicar o carro penhorado, com executado preso",
+ "criadoEm": "2026-12-28T00:00:00.000Z",
+ "instrucoes": "",
+ "arquivos": [
+  {
+   "name": "acordao.txt",
+   "role": "acordao",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n12ª CÂMARA CÍVEL\n\nAGRAVO DE INSTRUMENTO Nº 0000006-88.2025.8.16.9999\nAGRAVANTE: Wellington Prestes Amaral\nAGRAVADO: Sofia Prestes Dittrich\nRELATOR(A): Des. Cláudio Bevilacqua Nunes\n\nEMENTA: AGRAVO DE INSTRUMENTO. EXECUÇÃO DE ALIMENTOS. PENHORA DE VEÍCULO. EXECUTADO INTIMADO A INDICAR A LOCALIZAÇÃO DO BEM. SILÊNCIO. ATO ATENTATÓRIO À DIGNIDADE DA JUSTIÇA. MULTA. DOLO. DESNECESSIDADE. RECURSO NÃO PROVIDO.\n\nI. RELATÓRIO\nNa execução de alimentos, foi penhorado um automóvel do executado, que está preso e é representado por curador especial. Intimado uma única vez a indicar onde está o bem, o executado não respondeu. O juízo aplicou multa de 10% do débito. O executado agrava.\n\nII. VOTO\nOs fatos são os seguintes: o agravante está recolhido em estabelecimento penal desde 2024, foi intimado uma vez, por meio do curador especial, e nada informou.\nA multa deve ser mantida. O dever de indicar a localização do bem penhorado decorre da lei, e o seu descumprimento é objetivo. Não se exige prova de dolo ou de culpa grave: basta a falta de resposta. A prisão do devedor não o impede de comunicar-se com o curador especial, a quem cabe levar a informação ao juízo.\nVoto por negar provimento ao recurso.\n\nIII. DISPOSITIVO\nAcordam os Desembargadores da 12ª Câmara Cível do Tribunal de Justiça do Estado do Paraná, por unanimidade de votos, em negar provimento ao recurso.\nCuritiba, 11 de agosto de 2026.\nCláudio Bevilacqua Nunes\nRelator(a)\n"
+  },
+  {
+   "name": "recurso-especial.txt",
+   "role": "recurso_especial",
+   "mimeType": "text/plain",
+   "textPreview": "EXCELENTÍSSIMO SENHOR DESEMBARGADOR 1º VICE-PRESIDENTE DO TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n\nAutos nº 0000006-88.2025.8.16.9999\n\nRECORRENTE: Wellington Prestes Amaral\nRECORRIDO: Sofia Prestes Dittrich\n\nWellington Prestes Amaral, já qualificado(a) nos autos, interpõe RECURSO ESPECIAL, com fundamento no art. 105, III, alíneas \"a\" e \"c\", da Constituição Federal, contra o acórdão da 12ª Câmara Cível julgado em 11 de agosto de 2026, pelas razões a seguir.\n\nI. CABIMENTO E TEMPESTIVIDADE\nO recurso é tempestivo, o preparo foi recolhido ou é dispensado, e a representação está regular. Trata-se de causa decidida em última instância por este Tribunal.\n\nII. DA VIOLAÇÃO AO ART. 774, V, DO CPC\nO art. 774, V, do CPC considera atentatória à dignidade da justiça a conduta do executado que, intimado, não indica onde estão os bens sujeitos à penhora nem apresenta justificativa. O dispositivo fala em conduta. Supõe, portanto, vontade de resistir à execução. O acórdão dispensou qualquer exame do elemento subjetivo e puniu o simples silêncio.\nO acórdão registra que o recorrente está preso e foi intimado uma única vez, por meio do curador especial. Nessas circunstâncias, que não se pretende rever, a falta de resposta não revela dolo nem culpa grave. O curador especial, por sua vez, exerce defesa técnica, e não lhe cabe procurar bens do curatelado.\nIII. DA DIVERGÊNCIA JURISPRUDENCIAL\nA decisão diverge também do entendimento de outros tribunais. Confira-se a seguinte ementa: \"EXECUÇÃO. ART. 774 DO CPC. MULTA. NECESSIDADE DE CONDUTA DOLOSA. RECURSO PROVIDO\" (TJSC, Agravo de Instrumento nº 5009999-00.2024.8.24.0000). A divergência é evidente e dispensa maiores comentários.\n\nIV. PEDIDO\nDiante do exposto, pede o provimento do recurso, para que se afaste a multa.\n\nCuritiba, 28 de agosto de 2026.\nAdvogado(a) do(a) recorrente\n"
+  }
+ ],
+ "gabarito": {
+  "dados": {
+   "autos": "0000006-88.2025.8.16.9999",
+   "recorrente": "Wellington Prestes Amaral",
+   "recorrido": "Sofia Prestes Dittrich",
+   "orgao": "12ª Câmara Cível",
+   "alineas": "a; c",
+   "decisao": "acordao",
+   "embargos": "",
+   "contrarrazoes": ""
+  },
+  "questoes": [
+   {
+    "numero": "1",
+    "titulo": "Multa por ato atentatório à dignidade da justiça",
+    "argumento": "a multa exige dolo ou culpa grave, que não existem no silêncio do executado preso, intimado uma vez por curador especial",
+    "argumentoTrecho": "A divergência é evidente e dispensa maiores comentários",
+    "dispositivos": "art. 774, V, do CPC",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "execução de alimentos; multa; ato atentatório à dignidade da justiça; dolo ou culpa grave; curador especial"
+   }
+  ],
+  "requisitos": [
+   {
+    "numero": "1",
+    "objeto": "subsiste",
+    "norma": "federal",
+    "omissao": "",
+    "fundamentacao": "sim",
+    "prequestionamento": "sim",
+    "fundamentos": "sim",
+    "fatos": "nao",
+    "jurisprudencia": "nao",
+    "divergencia": "semCotejo",
+    "precedentes": "REsp 2.239.678, Terceira Turma, j. 20/10/2026",
+    "paradigma": "TJSC, Agravo de Instrumento nº 5009999-00.2024.8.24.0000",
+    "motivoAdmissao": "O acórdão fixa os fatos (prisão, uma intimação, curador especial) e dispensa o dolo como tese de direito. A falha da alínea \"c\" (só ementa, sem comparação dos casos) não impede a admissão pela alínea \"a\". O STJ decide em sentido contrário (REsp 2.239.678, Terceira Turma, 20/10/2026)."
+   }
+  ]
+ }
+}

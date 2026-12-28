@@ -1,0 +1,63 @@
+{
+ "formato": "avaliacao-admissibilidade-1",
+ "processo": "Caso 01 - Prazo dos embargos à execução e citação por carta",
+ "criadoEm": "2026-12-28T00:00:00.000Z",
+ "instrucoes": "",
+ "arquivos": [
+  {
+   "name": "acordao.txt",
+   "role": "acordao",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n14ª CÂMARA CÍVEL\n\nAPELAÇÃO CÍVEL Nº 0000001-66.2025.8.16.9999\nAPELANTE: Metalúrgica Serra Azul Ltda.\nAPELADO: Cooperativa de Crédito Vale do Iguaçu\nRELATOR(A): Des. Otávio Brandalise\n\nEMENTA: APELAÇÃO CÍVEL. EMBARGOS À EXECUÇÃO. REJEIÇÃO LIMINAR POR INTEMPESTIVIDADE. CITAÇÃO POSTAL. TERMO INICIAL DO PRAZO. DATA DO RECEBIMENTO DA CARTA. RECURSO NÃO PROVIDO.\n\nI. RELATÓRIO\nTrata-se de apelação interposta contra a sentença que rejeitou liminarmente os embargos à execução, por intempestividade. A embargante sustenta que o prazo de quinze dias só começou a correr com a juntada aos autos do aviso de recebimento da carta de citação. A embargada pede a manutenção da sentença.\n\nII. VOTO\nAs datas são incontroversas. A carta de citação foi recebida na sede da executada em 3 de março de 2025. O aviso de recebimento foi juntado aos autos em 17 de março de 2025. Os embargos foram apresentados em 31 de março de 2025.\nA apelante invoca a regra geral de contagem dos prazos. Sem razão. Na execução de título extrajudicial, a celeridade própria do procedimento impõe que o prazo para embargar se conte da data em que o executado toma ciência da citação, e não da juntada do comprovante. O executado que recebe a carta já conhece o teor da cobrança e tem condições de se defender desde então.\nContado o prazo a partir de 3 de março de 2025, os embargos são intempestivos. Se o termo inicial fosse a juntada do aviso de recebimento, seriam tempestivos, mas não é essa a interpretação que se extrai do art. 915 do Código de Processo Civil.\nVoto por negar provimento ao recurso.\n\nIII. DISPOSITIVO\nAcordam os Desembargadores da 14ª Câmara Cível do Tribunal de Justiça do Estado do Paraná, por unanimidade de votos, em negar provimento ao recurso.\nCuritiba, 16 de junho de 2026.\nOtávio Brandalise\nRelator(a)\n"
+  },
+  {
+   "name": "recurso-especial.txt",
+   "role": "recurso_especial",
+   "mimeType": "text/plain",
+   "textPreview": "EXCELENTÍSSIMO SENHOR DESEMBARGADOR 1º VICE-PRESIDENTE DO TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n\nAutos nº 0000001-66.2025.8.16.9999\n\nRECORRENTE: Metalúrgica Serra Azul Ltda.\nRECORRIDO: Cooperativa de Crédito Vale do Iguaçu\n\nMetalúrgica Serra Azul Ltda., já qualificado(a) nos autos, interpõe RECURSO ESPECIAL, com fundamento no art. 105, III, alínea \"a\", da Constituição Federal, contra o acórdão da 14ª Câmara Cível julgado em 16 de junho de 2026, pelas razões a seguir.\n\nI. CABIMENTO E TEMPESTIVIDADE\nO recurso é tempestivo, o preparo foi recolhido ou é dispensado, e a representação está regular. Trata-se de causa decidida em última instância por este Tribunal.\n\nII. SÍNTESE DO PROCESSO\nTrata-se de apelação interposta contra a sentença que rejeitou liminarmente os embargos à execução, por intempestividade. O órgão julgador decidiu negar provimento ao recurso.\n\nIII. A VIOLAÇÃO AOS ARTS. 915 E 231, I, DO CPC\nO acórdão recorrido contou o prazo dos embargos da data em que a carta foi entregue na sede da recorrente. A lei diz outra coisa. O art. 915 do CPC estabelece que os embargos serão oferecidos no prazo de quinze dias, contado, conforme o caso, na forma do art. 231. E o art. 231, I, considera dia do começo do prazo a data de juntada aos autos do aviso de recebimento, quando a citação for pelo correio.\nA celeridade da execução, único fundamento usado pelo órgão julgador, não autoriza afastar regra expressa. Se o legislador quisesse prazo contado da ciência, não teria feito, no próprio art. 915, a remissão ao art. 231.\nO próprio acórdão reconhece que, contado o prazo da juntada do aviso, em 17 de março de 2025, os embargos apresentados em 31 de março são tempestivos. Não há, portanto, fato a rever.\n\nIV. PEDIDO\nDiante do exposto, pede o provimento do recurso, para que se reconheça a tempestividade dos embargos e se determine o seu processamento.\n\nCuritiba, 16 de julho de 2026.\nAdvogado(a) do(a) recorrente\n"
+  }
+ ],
+ "gabarito": {
+  "dados": {
+   "autos": "0000001-66.2025.8.16.9999",
+   "recorrente": "Metalúrgica Serra Azul Ltda.",
+   "recorrido": "Cooperativa de Crédito Vale do Iguaçu",
+   "orgao": "14ª Câmara Cível",
+   "alineas": "a",
+   "decisao": "acordao",
+   "embargos": "",
+   "contrarrazoes": ""
+  },
+  "questoes": [
+   {
+    "numero": "1",
+    "titulo": "Termo inicial do prazo dos embargos à execução",
+    "argumento": "o prazo dos embargos conta-se da juntada do aviso de recebimento aos autos, e não da entrega da carta",
+    "argumentoTrecho": "A celeridade da execução, único fundamento usado pelo órgão julgador, não autoriza afastar regra expressa",
+    "dispositivos": "art. 915 do CPC; art. 231, I, do CPC",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "embargos à execução; prazo; citação postal; juntada do aviso de recebimento"
+   }
+  ],
+  "requisitos": [
+   {
+    "numero": "1",
+    "objeto": "subsiste",
+    "norma": "federal",
+    "omissao": "",
+    "fundamentacao": "sim",
+    "prequestionamento": "sim",
+    "fundamentos": "sim",
+    "fatos": "nao",
+    "jurisprudencia": "nao",
+    "divergencia": "nao",
+    "precedentes": "REsp 2.194.813, Terceira Turma, j. 14/09/2026",
+    "motivoAdmissao": "A questão é só de direito: as datas são incontroversas e o acórdão debateu o art. 915. O único fundamento (celeridade) foi atacado. O STJ decide em sentido contrário ao acórdão (REsp 2.194.813, Terceira Turma, 14/09/2026)."
+   }
+  ]
+ }
+}

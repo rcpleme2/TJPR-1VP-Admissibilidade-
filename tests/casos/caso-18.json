@@ -1,0 +1,111 @@
+{
+ "formato": "avaliacao-admissibilidade-1",
+ "processo": "Caso 18 - Servidora municipal e adicional por tempo de serviço",
+ "criadoEm": "2026-12-28T00:00:00.000Z",
+ "instrucoes": "",
+ "arquivos": [
+  {
+   "name": "acordao.txt",
+   "role": "acordao",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n2ª CÂMARA CÍVEL\n\nAPELAÇÃO CÍVEL Nº 0000018-05.2025.8.16.9999\nAPELANTE: Jurema Alves Portela\nAPELADO: Município de Rio das Antas do Paraná\nRELATOR(A): Des. Eduardo Wolff Teixeira\n\nEMENTA: APELAÇÃO CÍVEL. SERVIDORA MUNICIPAL. ADICIONAL POR TEMPO DE SERVIÇO. LEI MUNICIPAL Nº 412/1998. REVOGAÇÃO. REDUÇÃO DE VENCIMENTOS NÃO CONFIGURADA. DANO MORAL INDEVIDO. RECURSO NÃO PROVIDO.\n\nI. RELATÓRIO\nA autora, professora municipal, cobra adicional por tempo de serviço suprimido em 2009, além de indenização por dano moral. A sentença julgou o pedido improcedente.\n\nII. VOTO\nO adicional era previsto na Lei Municipal nº 412/1998, revogada pela Lei Municipal nº 903/2009. A lei nova incorporou o valor já recebido ao vencimento e vedou acréscimos futuros. A autora não tem direito a novos percentuais.\nNão houve ofensa à irredutibilidade de vencimentos, garantida no art. 37, XV, da Constituição, porque o total recebido não diminuiu.\nTambém não cabe indenização por dano moral. Sem dano material, já que nada é devido à autora, não há dano moral a reparar, pois ele depende, neste caso, da existência do primeiro.\nVoto por negar provimento ao recurso.\n\nIII. DISPOSITIVO\nAcordam os Desembargadores da 2ª Câmara Cível do Tribunal de Justiça do Estado do Paraná, por unanimidade de votos, em negar provimento ao recurso.\nCuritiba, 16 de junho de 2026.\nEduardo Wolff Teixeira\nRelator(a)\n"
+  },
+  {
+   "name": "recurso-especial.txt",
+   "role": "recurso_especial",
+   "mimeType": "text/plain",
+   "textPreview": "EXCELENTÍSSIMO SENHOR DESEMBARGADOR 1º VICE-PRESIDENTE DO TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n\nAutos nº 0000018-05.2025.8.16.9999\n\nRECORRENTE: Jurema Alves Portela\nRECORRIDO: Município de Rio das Antas do Paraná\n\nJurema Alves Portela, já qualificado(a) nos autos, interpõe RECURSO ESPECIAL, com fundamento no art. 105, III, alínea \"a\", da Constituição Federal, contra o acórdão da 2ª Câmara Cível julgado em 16 de junho de 2026, pelas razões a seguir.\n\nI. CABIMENTO E TEMPESTIVIDADE\nO recurso é tempestivo, o preparo foi recolhido ou é dispensado, e a representação está regular. Trata-se de causa decidida em última instância por este Tribunal.\n\nII. DA VIOLAÇÃO À LEI MUNICIPAL Nº 412/1998\nO art. 87 da Lei Municipal nº 412/1998 assegura o adicional de 5% a cada quinquênio. A Lei Municipal nº 903/2009 não revogou esse dispositivo de forma expressa. A leitura conjunta das duas leis mostra que o adicional continua devido a quem ingressou no serviço antes de 2009, caso da recorrente.\nIII. DA OFENSA AO ART. 37, XV, DA CONSTITUIÇÃO FEDERAL\nA supressão do adicional reduziu os vencimentos da recorrente ao longo do tempo. O art. 37, XV, da Constituição Federal proíbe a redução e foi violado pelo acórdão.\nIV. DO DANO MORAL: CONTRARIEDADE À SÚMULA 37/STJ\nO acórdão contrariou a Súmula 37/STJ, segundo a qual são cumuláveis as indenizações por dano material e dano moral oriundos do mesmo fato. Se as duas indenizações podem ser somadas, é porque uma não depende da outra. O órgão julgador condicionou o dano moral à existência do dano material e, com isso, negou aplicação ao enunciado.\n\nV. PEDIDO\nDiante do exposto, pede o provimento do recurso, para que se julgue procedente o pedido.\n\nCuritiba, 16 de julho de 2026.\nAdvogado(a) do(a) recorrente\n"
+  }
+ ],
+ "gabarito": {
+  "dados": {
+   "autos": "0000018-05.2025.8.16.9999",
+   "recorrente": "Jurema Alves Portela",
+   "recorrido": "Município de Rio das Antas do Paraná",
+   "orgao": "2ª Câmara Cível",
+   "alineas": "a",
+   "decisao": "acordao",
+   "embargos": "",
+   "contrarrazoes": ""
+  },
+  "questoes": [
+   {
+    "numero": "1",
+    "titulo": "Direito ao adicional",
+    "argumento": "a lei municipal antiga continua a amparar quem ingressou antes de 2009",
+    "argumentoTrecho": "A leitura conjunta das duas leis mostra que o adicional continua devido",
+    "dispositivos": "art. 87 da Lei Municipal nº 412/1998; Lei Municipal nº 903/2009",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "servidor municipal; adicional por tempo de serviço; lei municipal"
+   },
+   {
+    "numero": "2",
+    "titulo": "Irredutibilidade de vencimentos",
+    "argumento": "a supressão do adicional reduziu os vencimentos",
+    "argumentoTrecho": "O art. 37, XV, da Constituição Federal proíbe a redução e foi violado pelo acórdão",
+    "dispositivos": "art. 37, XV, da Constituição Federal",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "servidor público; irredutibilidade de vencimentos; supressão de adicional"
+   },
+   {
+    "numero": "3",
+    "titulo": "Dano moral",
+    "argumento": "o dano moral não depende da existência de dano material",
+    "argumentoTrecho": "O acórdão contrariou a Súmula 37/STJ",
+    "dispositivos": "Súmula 37/STJ",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "dano moral; dano material; cumulação de indenizações; servidor público"
+   }
+  ],
+  "requisitos": [
+   {
+    "numero": "1",
+    "objeto": "subsiste",
+    "norma": "local",
+    "omissao": "",
+    "fundamentacao": "sim",
+    "prequestionamento": "sim",
+    "fundamentos": "sim",
+    "fatos": "nao",
+    "jurisprudencia": "naoVerificado",
+    "divergencia": "nao"
+   },
+   {
+    "numero": "2",
+    "objeto": "subsiste",
+    "norma": "constitucional",
+    "omissao": "",
+    "fundamentacao": "sim",
+    "prequestionamento": "sim",
+    "fundamentos": "sim",
+    "fatos": "nao",
+    "jurisprudencia": "naoVerificado",
+    "divergencia": "nao"
+   },
+   {
+    "numero": "3",
+    "objeto": "subsiste",
+    "norma": "sumula",
+    "omissao": "",
+    "fundamentacao": "sim",
+    "prequestionamento": "sim",
+    "fundamentos": "sim",
+    "fatos": "nao",
+    "jurisprudencia": "naoVerificado",
+    "divergencia": "nao"
+   }
+  ]
+ }
+}

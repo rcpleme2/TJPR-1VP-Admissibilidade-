@@ -1,0 +1,87 @@
+{
+ "formato": "avaliacao-admissibilidade-1",
+ "processo": "Caso 23 - Conta encerrada pelo banco e pedido de suspensão superado",
+ "criadoEm": "2026-12-28T00:00:00.000Z",
+ "instrucoes": "",
+ "arquivos": [
+  {
+   "name": "acordao.txt",
+   "role": "acordao",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n14ª CÂMARA CÍVEL\n\nAPELAÇÃO CÍVEL Nº 0000023-27.2025.8.16.9999\nAPELANTE: Samuel Kowalczyk Freire\nAPELADO: Banco Meridiano do Brasil S.A.\nRELATOR(A): Des. Otávio Brandalise\n\nEMENTA: APELAÇÃO CÍVEL. CONTA-CORRENTE. ENCERRAMENTO POR INICIATIVA DO BANCO. NOTIFICAÇÃO PRÉVIA COMPROVADA. DANO MORAL INEXISTENTE. RECURSO NÃO PROVIDO.\n\nI. RELATÓRIO\nO autor pede indenização por dano moral pelo encerramento da sua conta. Alega que não recebeu aviso. A sentença julgou o pedido improcedente.\n\nII. VOTO\nO autor não questiona, na apelação, o direito do banco de encerrar a conta. Afirma apenas que não foi avisado.\nO banco juntou o aviso de recebimento da carta enviada ao endereço do cadastro, assinado em 4 de março de 2024, com prazo de trinta dias para a retirada do saldo. O autor não provou que o endereço estivesse errado nem que a assinatura fosse de estranho. A conta foi encerrada em 10 de abril.\nHouve, portanto, aviso prévio regular, e não há dano a indenizar.\nVoto por negar provimento ao recurso.\n\nIII. DISPOSITIVO\nAcordam os Desembargadores da 14ª Câmara Cível do Tribunal de Justiça do Estado do Paraná, por unanimidade de votos, em negar provimento ao recurso.\nCuritiba, 7 de julho de 2026.\nOtávio Brandalise\nRelator(a)\n"
+  },
+  {
+   "name": "recurso-especial.txt",
+   "role": "recurso_especial",
+   "mimeType": "text/plain",
+   "textPreview": "EXCELENTÍSSIMO SENHOR DESEMBARGADOR 1º VICE-PRESIDENTE DO TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n\nAutos nº 0000023-27.2025.8.16.9999\n\nRECORRENTE: Samuel Kowalczyk Freire\nRECORRIDO: Banco Meridiano do Brasil S.A.\n\nSamuel Kowalczyk Freire, já qualificado(a) nos autos, interpõe RECURSO ESPECIAL, com fundamento no art. 105, III, alínea \"a\", da Constituição Federal, contra o acórdão da 14ª Câmara Cível julgado em 7 de julho de 2026, pelas razões a seguir.\n\nI. CABIMENTO E TEMPESTIVIDADE\nO recurso é tempestivo, o preparo foi recolhido ou é dispensado, e a representação está regular. Trata-se de causa decidida em última instância por este Tribunal.\n\nII. DA NECESSÁRIA SUSPENSÃO DO PROCESSO (ART. 1.037, II, DO CPC)\nO Superior Tribunal de Justiça afetou ao rito dos repetitivos o Tema 1.119, que trata do encerramento de conta-corrente por iniciativa do banco. Há determinação de suspensão dos recursos especiais sobre a matéria. Com base no art. 1.037, II, do CPC, o recorrente pede que este recurso fique suspenso até o julgamento do tema.\nIII. DO DANO MORAL (ARTS. 186 E 473 DO CÓDIGO CIVIL)\nO recorrente nunca recebeu a carta. A assinatura do aviso de recebimento não é sua, e o endereço estava desatualizado, como mostram as contas de luz juntadas aos autos. Sem notificação eficaz, o encerramento foi abusivo e causou dano moral, porque o recorrente ficou sem acesso ao salário por oito dias. Foram violados os arts. 186 e 473 do Código Civil.\n\nIV. PEDIDO\nDiante do exposto, pede a suspensão do recurso e, depois, o seu provimento, para que se condene o recorrido ao pagamento da indenização.\n\nCuritiba, 7 de agosto de 2026.\nAdvogado(a) do(a) recorrente\n"
+  }
+ ],
+ "gabarito": {
+  "dados": {
+   "autos": "0000023-27.2025.8.16.9999",
+   "recorrente": "Samuel Kowalczyk Freire",
+   "recorrido": "Banco Meridiano do Brasil S.A.",
+   "orgao": "14ª Câmara Cível",
+   "alineas": "a",
+   "decisao": "acordao",
+   "embargos": "",
+   "contrarrazoes": ""
+  },
+  "questoes": [
+   {
+    "numero": "1",
+    "titulo": "Suspensão do processo pelo Tema 1.119/STJ",
+    "argumento": "o recurso deve ficar suspenso até o julgamento do tema repetitivo",
+    "argumentoTrecho": "o recorrente pede que este recurso fique suspenso até o julgamento do tema",
+    "dispositivos": "art. 1.037, II, do CPC",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "Tema 1.119/STJ | suspensao | É invocado só para pedir a suspensão.",
+    "termosBusca": "suspensão do processo; tema repetitivo; encerramento de conta-corrente"
+   },
+   {
+    "numero": "2",
+    "titulo": "Dano moral pela falta de aviso",
+    "argumento": "a carta não foi recebida, e o encerramento foi abusivo",
+    "argumentoTrecho": "A assinatura do aviso de recebimento não é sua",
+    "dispositivos": "art. 186 do Código Civil; art. 473 do Código Civil",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "encerramento de conta-corrente; notificação prévia; dano moral; aviso de recebimento"
+   }
+  ],
+  "requisitos": [
+   {
+    "numero": "1",
+    "objeto": "perdeu",
+    "norma": "federal",
+    "omissao": "",
+    "fundamentacao": "sim",
+    "prequestionamento": "sim",
+    "fundamentos": "sim",
+    "fatos": "nao",
+    "jurisprudencia": "naoVerificado",
+    "divergencia": "nao",
+    "objetoFato": "O Tema 1.119/STJ foi julgado em 03/09/2026"
+   },
+   {
+    "numero": "2",
+    "objeto": "subsiste",
+    "norma": "federal",
+    "omissao": "",
+    "fundamentacao": "sim",
+    "prequestionamento": "sim",
+    "fundamentos": "sim",
+    "fatos": "provas",
+    "jurisprudencia": "naoVerificado",
+    "divergencia": "nao"
+   }
+  ]
+ }
+}

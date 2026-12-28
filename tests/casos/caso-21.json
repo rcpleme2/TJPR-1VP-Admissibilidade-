@@ -1,0 +1,61 @@
+{
+ "formato": "avaliacao-admissibilidade-1",
+ "processo": "Caso 21 - Direito de laje e preferência na dação em pagamento",
+ "criadoEm": "2026-12-28T00:00:00.000Z",
+ "instrucoes": "",
+ "arquivos": [
+  {
+   "name": "acordao.txt",
+   "role": "acordao",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n18ª CÂMARA CÍVEL\n\nAPELAÇÃO CÍVEL Nº 0000021-57.2025.8.16.9999\nAPELANTE: Adalgisa Moraes Quadros\nAPELADO: Construções Bela Vista Ltda.\nRELATOR(A): Des. Marcos Prado Lacerda\n\nEMENTA: APELAÇÃO CÍVEL. DIREITO REAL DE LAJE. DIREITO DE PREFERÊNCIA. TRANSFERÊNCIA DA CONSTRUÇÃO-BASE POR DAÇÃO EM PAGAMENTO. INAPLICABILIDADE. RECURSO NÃO PROVIDO.\n\nI. RELATÓRIO\nA autora é titular de laje registrada. A proprietária da construção-base entregou o imóvel à ré em dação em pagamento, sem avisar a autora, que pede a preferência. A sentença julgou o pedido improcedente.\n\nII. VOTO\nNão há dúvida sobre os fatos: a laje está registrada, a construção-base foi transferida por dação em pagamento, e a autora não foi cientificada.\nO art. 1.510-D do Código Civil garante a preferência em caso de alienação, em igualdade de condições com terceiros. A igualdade de condições supõe um preço em dinheiro que o titular da laje possa cobrir. Na dação em pagamento, não há preço, mas extinção de uma dívida. A regra se limita, portanto, à compra e venda.\nVoto por negar provimento ao recurso.\n\nIII. DISPOSITIVO\nAcordam os Desembargadores da 18ª Câmara Cível do Tribunal de Justiça do Estado do Paraná, por unanimidade de votos, em negar provimento ao recurso.\nCuritiba, 18 de agosto de 2026.\nMarcos Prado Lacerda\nRelator(a)\n"
+  },
+  {
+   "name": "recurso-especial.txt",
+   "role": "recurso_especial",
+   "mimeType": "text/plain",
+   "textPreview": "EXCELENTÍSSIMO SENHOR DESEMBARGADOR 1º VICE-PRESIDENTE DO TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n\nAutos nº 0000021-57.2025.8.16.9999\n\nRECORRENTE: Adalgisa Moraes Quadros\nRECORRIDO: Construções Bela Vista Ltda.\n\nAdalgisa Moraes Quadros, já qualificado(a) nos autos, interpõe RECURSO ESPECIAL, com fundamento no art. 105, III, alínea \"a\", da Constituição Federal, contra o acórdão da 18ª Câmara Cível julgado em 18 de agosto de 2026, pelas razões a seguir.\n\nI. CABIMENTO E TEMPESTIVIDADE\nO recurso é tempestivo, o preparo foi recolhido ou é dispensado, e a representação está regular. Trata-se de causa decidida em última instância por este Tribunal.\n\nII. DA VIOLAÇÃO AO ART. 1.510-D DO CÓDIGO CIVIL\nO art. 1.510-D do Código Civil assegura a preferência em caso de alienação de qualquer das unidades sobrepostas. A lei usa a palavra alienação, que é gênero e abrange toda transferência onerosa. A dação em pagamento é uma delas. O acórdão restringiu o texto à compra e venda sem que a lei o autorize.\nO argumento de que não há preço também não convence. O art. 357 do Código Civil dispõe que, determinado o preço da coisa dada em pagamento, as relações entre as partes se regulam pelas normas da compra e venda. O valor da dívida extinta serve de parâmetro para a igualdade de condições.\nNão se pretende rever fatos, que são incontroversos. Discute-se apenas o alcance da palavra alienação.\n\nIII. PEDIDO\nDiante do exposto, pede o provimento do recurso, para que se reconheça o direito de preferência da recorrente.\n\nCuritiba, 28 de agosto de 2026.\nAdvogado(a) do(a) recorrente\n"
+  }
+ ],
+ "gabarito": {
+  "dados": {
+   "autos": "0000021-57.2025.8.16.9999",
+   "recorrente": "Adalgisa Moraes Quadros",
+   "recorrido": "Construções Bela Vista Ltda.",
+   "orgao": "18ª Câmara Cível",
+   "alineas": "a",
+   "decisao": "acordao",
+   "embargos": "",
+   "contrarrazoes": ""
+  },
+  "questoes": [
+   {
+    "numero": "1",
+    "titulo": "Preferência do titular da laje na dação em pagamento",
+    "argumento": "a palavra alienação abrange a dação em pagamento",
+    "argumentoTrecho": "O acórdão restringiu o texto à compra e venda sem que a lei o autorize",
+    "dispositivos": "art. 1.510-D do Código Civil; art. 357 do Código Civil",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "direito real de laje; direito de preferência; alienação; dação em pagamento"
+   }
+  ],
+  "requisitos": [
+   {
+    "numero": "1",
+    "objeto": "subsiste",
+    "norma": "federal",
+    "omissao": "",
+    "fundamentacao": "sim",
+    "prequestionamento": "sim",
+    "fundamentos": "sim",
+    "fatos": "nao",
+    "jurisprudencia": "naoVerificado",
+    "divergencia": "nao"
+   }
+  ]
+ }
+}

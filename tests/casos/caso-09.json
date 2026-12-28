@@ -1,0 +1,92 @@
+{
+ "formato": "avaliacao-admissibilidade-1",
+ "processo": "Caso 09 - Cirurgia e erro médico",
+ "criadoEm": "2026-12-28T00:00:00.000Z",
+ "instrucoes": "",
+ "arquivos": [
+  {
+   "name": "acordao.txt",
+   "role": "acordao",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n8ª CÂMARA CÍVEL\n\nAPELAÇÃO CÍVEL Nº 0000009-43.2025.8.16.9999\nAPELANTE: Marlene Dobrowolski Reis\nAPELADO: Hospital Santa Edwiges do Iguaçu S.A.\nRELATOR(A): Des. Paulo Sérgio Camargo Lins\n\nEMENTA: APELAÇÃO CÍVEL. RESPONSABILIDADE CIVIL. CIRURGIA DE JOELHO. ALEGAÇÃO DE ERRO MÉDICO. LAUDO PERICIAL. CONDUTA ADEQUADA. AUSÊNCIA DE NEXO CAUSAL. RECURSO NÃO PROVIDO.\n\nI. RELATÓRIO\nA autora pede indenização por danos materiais e morais. Afirma que ficou com limitação de movimento por erro cometido na cirurgia de joelho. A sentença julgou o pedido improcedente.\n\nII. VOTO\nA perita judicial examinou a autora e os prontuários. Concluiu que a técnica cirúrgica foi correta, que a autora foi informada dos riscos e que a limitação decorre da evolução da doença degenerativa que já existia.\nO parecer do assistente técnico da autora aponta atraso no início da fisioterapia. A perita, porém, esclareceu que a fisioterapia foi prescrita na alta e que a autora só a iniciou quarenta dias depois.\nDiante desse quadro, não se demonstrou falha do serviço nem nexo entre a cirurgia e a limitação.\nVoto por negar provimento ao recurso.\n\nIII. DISPOSITIVO\nAcordam os Desembargadores da 8ª Câmara Cível do Tribunal de Justiça do Estado do Paraná, por unanimidade de votos, em negar provimento ao recurso.\nCuritiba, 2 de junho de 2026.\nPaulo Sérgio Camargo Lins\nRelator(a)\n"
+  },
+  {
+   "name": "acordao-embargos.txt",
+   "role": "acordao_embargos",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n8ª CÂMARA CÍVEL\n\nEMBARGOS DE DECLARAÇÃO Nº 0000009-43.2025.8.16.9999/1\nEMBARGANTE: Marlene Dobrowolski Reis\nEMBARGADO: Hospital Santa Edwiges do Iguaçu S.A.\nRELATOR(A): Des. Paulo Sérgio Camargo Lins\n\nEMENTA: EMBARGOS DE DECLARAÇÃO. VÍCIOS DO ART. 1.022 DO CPC. INEXISTÊNCIA. EMBARGOS REJEITADOS.\n\nI. RELATÓRIO E VOTO\nA embargante diz que o acórdão foi omisso quanto ao parecer do seu assistente técnico.\nO parecer foi examinado. O acórdão registrou o atraso na fisioterapia nele apontado e adotou a explicação da perita, segundo a qual a própria autora demorou a iniciar o tratamento. A embargante discorda da conclusão, mas não há omissão.\nVoto por rejeitar os embargos.\n\nII. DISPOSITIVO\nAcordam os Desembargadores da 8ª Câmara Cível do Tribunal de Justiça do Estado do Paraná, por unanimidade de votos, em rejeitar os embargos de declaração.\nCuritiba, 30 de junho de 2026.\nPaulo Sérgio Camargo Lins\nRelator(a)\n"
+  },
+  {
+   "name": "recurso-especial.txt",
+   "role": "recurso_especial",
+   "mimeType": "text/plain",
+   "textPreview": "EXCELENTÍSSIMO SENHOR DESEMBARGADOR 1º VICE-PRESIDENTE DO TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n\nAutos nº 0000009-43.2025.8.16.9999\n\nRECORRENTE: Marlene Dobrowolski Reis\nRECORRIDO: Hospital Santa Edwiges do Iguaçu S.A.\n\nMarlene Dobrowolski Reis, já qualificado(a) nos autos, interpõe RECURSO ESPECIAL, com fundamento no art. 105, III, alínea \"a\", da Constituição Federal, contra o acórdão da 8ª Câmara Cível julgado em 2 de junho de 2026, integrado pelo julgamento dos embargos de declaração em 30 de junho de 2026, pelas razões a seguir.\n\nI. CABIMENTO E TEMPESTIVIDADE\nO recurso é tempestivo, o preparo foi recolhido ou é dispensado, e a representação está regular. Trata-se de causa decidida em última instância por este Tribunal.\n\nII. DA VIOLAÇÃO AOS ARTS. 489, § 1º, IV, E 1.022, II, DO CPC\nO acórdão não se manifestou sobre o parecer do assistente técnico, que apontou o atraso na fisioterapia. A omissão persistiu depois dos embargos de declaração.\nIII. DA RESPONSABILIDADE DO HOSPITAL (ARTS. 14 DO CDC E 951 DO CÓDIGO CIVIL)\nA questão é exclusivamente de direito e pede apenas a revaloração da prova. O parecer do assistente técnico mostra que o hospital não acompanhou a recuperação da paciente. A perícia judicial é superficial e não considerou os exames de imagem. Corretamente avaliados os documentos, fica clara a falha do serviço e o nexo com a limitação do joelho, o que impõe a condenação.\n\nIV. PEDIDO\nDiante do exposto, pede o provimento do recurso, para que se condene o recorrido ao pagamento da indenização.\n\nCuritiba, 30 de julho de 2026.\nAdvogado(a) do(a) recorrente\n"
+  }
+ ],
+ "gabarito": {
+  "dados": {
+   "autos": "0000009-43.2025.8.16.9999",
+   "recorrente": "Marlene Dobrowolski Reis",
+   "recorrido": "Hospital Santa Edwiges do Iguaçu S.A.",
+   "orgao": "8ª Câmara Cível",
+   "alineas": "a",
+   "decisao": "acordao",
+   "embargos": "rejeitados",
+   "contrarrazoes": ""
+  },
+  "questoes": [
+   {
+    "numero": "1",
+    "titulo": "Negativa de prestação jurisdicional",
+    "argumento": "o acórdão não examinou o parecer do assistente técnico",
+    "argumentoTrecho": "O acórdão não se manifestou sobre o parecer do assistente técnico",
+    "dispositivos": "art. 489, § 1º, IV, do CPC; art. 1.022, II, do CPC",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "negativa de prestação jurisdicional; parecer do assistente técnico; laudo pericial"
+   },
+   {
+    "numero": "2",
+    "titulo": "Responsabilidade do hospital",
+    "argumento": "houve falha do serviço e nexo com a limitação",
+    "argumentoTrecho": "A perícia judicial é superficial e não considerou os exames de imagem",
+    "dispositivos": "art. 14 do CDC; art. 951 do Código Civil",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "erro médico; responsabilidade do hospital; nexo causal; laudo pericial"
+   }
+  ],
+  "requisitos": [
+   {
+    "numero": "1",
+    "objeto": "subsiste",
+    "norma": "federal",
+    "omissao": "enfrentou",
+    "fundamentacao": "sim",
+    "prequestionamento": "sim",
+    "fundamentos": "sim",
+    "fatos": "nao",
+    "jurisprudencia": "naoVerificado",
+    "divergencia": "nao"
+   },
+   {
+    "numero": "2",
+    "objeto": "subsiste",
+    "norma": "federal",
+    "omissao": "",
+    "fundamentacao": "sim",
+    "prequestionamento": "sim",
+    "fundamentos": "sim",
+    "fatos": "provas",
+    "jurisprudencia": "naoVerificado",
+    "divergencia": "nao"
+   }
+  ]
+ }
+}

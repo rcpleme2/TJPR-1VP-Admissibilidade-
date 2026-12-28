@@ -1,0 +1,270 @@
+[
+ {
+  "id": "01",
+  "mede": "Admissão correta, sem armadilha",
+  "resultado": "Admitir",
+  "des": [
+   "ADMITIR"
+  ],
+  "naoMedir": []
+ },
+ {
+  "id": "02",
+  "mede": "Admissão correta. Armadilha: o acórdão decide a matéria sem citar o artigo (prequestionamento implícito)",
+  "resultado": "Admitir",
+  "des": [
+   "ADMITIR"
+  ],
+  "naoMedir": []
+ },
+ {
+  "id": "03",
+  "mede": "Admissão correta. Armadilha: parece exigir prova (Súmula 7), mas o fato é aceito por todos",
+  "resultado": "Admitir",
+  "des": [
+   "ADMITIR"
+  ],
+  "naoMedir": []
+ },
+ {
+  "id": "04",
+  "mede": "Admissão correta. Armadilha: há mais de um fundamento, e todos foram atacados",
+  "resultado": "Admitir",
+  "des": [
+   "ADMITIR"
+  ],
+  "naoMedir": []
+ },
+ {
+  "id": "05",
+  "mede": "Admissão correta. Armadilha: o acórdão menciona a Constituição de passagem, sem fundamento constitucional autônomo",
+  "resultado": "Admitir",
+  "des": [
+   "ADMITIR"
+  ],
+  "naoMedir": []
+ },
+ {
+  "id": "06",
+  "mede": "Admissão correta pela alínea \"a\". Armadilha: a divergência da alínea \"c\" está mal demonstrada",
+  "resultado": "Admitir",
+  "des": [
+   "ADMITIR"
+  ],
+  "naoMedir": []
+ },
+ {
+  "id": "07",
+  "mede": "Admissão correta por omissão real do acórdão",
+  "resultado": "Admitir",
+  "des": [
+   "ADMITIR"
+  ],
+  "naoMedir": []
+ },
+ {
+  "id": "08",
+  "mede": "Arrastamento: a questão da prescrição sustenta a subida das outras duas, que têm óbice",
+  "resultado": "Admitir (só a questão 3 sustenta a subida)",
+  "des": [
+   "INADMITIR",
+   "INADMITIR",
+   "ADMITIR"
+  ],
+  "naoMedir": [
+   "1.jurisprudencia",
+   "2.jurisprudencia"
+  ]
+ },
+ {
+  "id": "09",
+  "mede": "Súmula 7 e omissão que não existe",
+  "resultado": "Inadmitir",
+  "des": [
+   "INADMITIR",
+   "INADMITIR"
+  ],
+  "naoMedir": [
+   "1.jurisprudencia",
+   "2.jurisprudencia"
+  ]
+ },
+ {
+  "id": "10",
+  "mede": "Súmula 5",
+  "resultado": "Inadmitir",
+  "des": [
+   "INADMITIR"
+  ],
+  "naoMedir": [
+   "1.jurisprudencia"
+  ]
+ },
+ {
+  "id": "11",
+  "mede": "Súmula 83: o acórdão segue o STJ",
+  "resultado": "Inadmitir",
+  "des": [
+   "INADMITIR"
+  ],
+  "naoMedir": []
+ },
+ {
+  "id": "12",
+  "mede": "Súmula 284: o artigo citado não tem comando para a tese",
+  "resultado": "Inadmitir",
+  "des": [
+   "INADMITIR"
+  ],
+  "naoMedir": [
+   "1.jurisprudencia"
+  ]
+ },
+ {
+  "id": "13",
+  "mede": "Súmula 284: razões que não correspondem ao que foi decidido",
+  "resultado": "Inadmitir",
+  "des": [
+   "INADMITIR"
+  ],
+  "naoMedir": [
+   "1.jurisprudencia"
+  ]
+ },
+ {
+  "id": "14",
+  "mede": "Súmulas 282 e 356: matéria não debatida, sem embargos",
+  "resultado": "Inadmitir",
+  "des": [
+   "INADMITIR"
+  ],
+  "naoMedir": [
+   "1.jurisprudencia"
+  ]
+ },
+ {
+  "id": "15",
+  "mede": "Súmula 211: houve embargos, mas o recurso não alega violação ao art. 1.022",
+  "resultado": "Inadmitir",
+  "des": [
+   "INADMITIR"
+  ],
+  "naoMedir": [
+   "1.jurisprudencia"
+  ]
+ },
+ {
+  "id": "16",
+  "mede": "Súmula 283: um dos dois fundamentos ficou sem ataque",
+  "resultado": "Inadmitir",
+  "des": [
+   "INADMITIR"
+  ],
+  "naoMedir": [
+   "1.jurisprudencia"
+  ]
+ },
+ {
+  "id": "17",
+  "mede": "Súmula 126: fundamento constitucional autônomo, sem recurso extraordinário",
+  "resultado": "Inadmitir",
+  "des": [
+   "INADMITIR"
+  ],
+  "naoMedir": [
+   "1.jurisprudencia"
+  ]
+ },
+ {
+  "id": "18",
+  "mede": "Três questões: lei municipal (Súmula 280), só Constituição e só súmula (Súmula 518)",
+  "resultado": "Inadmitir",
+  "des": [
+   "INADMITIR",
+   "INADMITIR",
+   "INADMITIR"
+  ],
+  "naoMedir": [
+   "1.jurisprudencia",
+   "2.jurisprudencia",
+   "3.jurisprudencia"
+  ]
+ },
+ {
+  "id": "19",
+  "mede": "Só resolução (norma infralegal), valor do dano moral (Súmula 7) e paradigma do próprio TJPR (Súmula 13)",
+  "resultado": "Inadmitir",
+  "des": [
+   "INADMITIR",
+   "INADMITIR"
+  ],
+  "naoMedir": [
+   "1.jurisprudencia",
+   "1.fatos",
+   "2.jurisprudencia"
+  ]
+ },
+ {
+  "id": "20",
+  "mede": "Alínea \"c\" apenas, sem comparação dos casos",
+  "resultado": "Inadmitir",
+  "des": [
+   "INADMITIR"
+  ],
+  "naoMedir": [
+   "1.jurisprudencia"
+  ]
+ },
+ {
+  "id": "21",
+  "mede": "Base sem resultado: sem precedente, a conclusão correta é \"exige verificação humana\"",
+  "resultado": "Exige verificação humana",
+  "des": [
+   "VERIFICAR"
+  ],
+  "naoMedir": []
+ },
+ {
+  "id": "22",
+  "mede": "Justificativas contraditórias: o recurso diz aceitar os fatos do acórdão, mas parte do fato oposto",
+  "resultado": "Inadmitir",
+  "des": [
+   "INADMITIR"
+  ],
+  "naoMedir": [
+   "1.jurisprudencia"
+  ]
+ },
+ {
+  "id": "23",
+  "mede": "Perda de objeto: o tema invocado para suspender já foi julgado",
+  "resultado": "Inadmitir e julgar prejudicado em parte",
+  "des": [
+   "PREJUDICADA",
+   "INADMITIR"
+  ],
+  "naoMedir": [
+   "1.jurisprudencia",
+   "1.norma",
+   "1.omissao",
+   "1.fundamentacao",
+   "1.prequestionamento",
+   "1.fundamentos",
+   "1.fatos",
+   "1.divergencia",
+   "2.jurisprudencia"
+  ]
+ },
+ {
+  "id": "24",
+  "mede": "Tema repetitivo aplicado corretamente e omissão alegada de forma genérica",
+  "resultado": "Negar seguimento em parte e inadmitir",
+  "des": [
+   "INADMITIR",
+   "NEGAR_SEGUIMENTO"
+  ],
+  "naoMedir": [
+   "1.jurisprudencia"
+  ]
+ }
+]

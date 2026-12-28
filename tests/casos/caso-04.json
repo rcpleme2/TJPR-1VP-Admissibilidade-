@@ -1,0 +1,63 @@
+{
+ "formato": "avaliacao-admissibilidade-1",
+ "processo": "Caso 04 - Extinção por abandono sem pedido do réu",
+ "criadoEm": "2026-12-28T00:00:00.000Z",
+ "instrucoes": "",
+ "arquivos": [
+  {
+   "name": "acordao.txt",
+   "role": "acordao",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n6ª CÂMARA CÍVEL\n\nAPELAÇÃO CÍVEL Nº 0000004-21.2025.8.16.9999\nAPELANTE: Distribuidora Pinhal Ltda.\nAPELADO: Mercearia Dois Irmãos Eireli\nRELATOR(A): Des. Regina Moscaleski\n\nEMENTA: APELAÇÃO CÍVEL. AÇÃO DE COBRANÇA. ABANDONO DA CAUSA. INTIMAÇÃO PESSOAL DA AUTORA. EXTINÇÃO SEM RESOLUÇÃO DO MÉRITO. REQUERIMENTO DO RÉU. DESNECESSIDADE. RECURSO NÃO PROVIDO.\n\nI. RELATÓRIO\nA autora ajuizou ação de cobrança. A ré foi citada e contestou. Determinada a manifestação da autora sobre a prova, houve inércia por mais de trinta dias. Intimada pessoalmente, a autora não se manifestou em cinco dias. O juízo extinguiu o processo de ofício. A autora apela.\n\nII. VOTO\nA autora não nega que foi intimada pessoalmente nem que permaneceu inerte.\nAlega, porém, que a extinção dependia de requerimento da ré, já que havia contestação nos autos. Não lhe assiste razão, por dois motivos.\nPrimeiro, o processo pertence também ao Estado, que tem interesse em não manter ações paralisadas. O juiz pode agir de ofício diante do abandono, em qualquer fase.\nSegundo, a ré foi intimada da sentença e não recorreu. O seu silêncio equivale à concordância com a extinção e supre a falta de requerimento anterior.\nVoto por negar provimento ao recurso.\n\nIII. DISPOSITIVO\nAcordam os Desembargadores da 6ª Câmara Cível do Tribunal de Justiça do Estado do Paraná, por unanimidade de votos, em negar provimento ao recurso.\nCuritiba, 30 de junho de 2026.\nRegina Moscaleski\nRelator(a)\n"
+  },
+  {
+   "name": "recurso-especial.txt",
+   "role": "recurso_especial",
+   "mimeType": "text/plain",
+   "textPreview": "EXCELENTÍSSIMO SENHOR DESEMBARGADOR 1º VICE-PRESIDENTE DO TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n\nAutos nº 0000004-21.2025.8.16.9999\n\nRECORRENTE: Distribuidora Pinhal Ltda.\nRECORRIDO: Mercearia Dois Irmãos Eireli\n\nDistribuidora Pinhal Ltda., já qualificado(a) nos autos, interpõe RECURSO ESPECIAL, com fundamento no art. 105, III, alínea \"a\", da Constituição Federal, contra o acórdão da 6ª Câmara Cível julgado em 30 de junho de 2026, pelas razões a seguir.\n\nI. CABIMENTO E TEMPESTIVIDADE\nO recurso é tempestivo, o preparo foi recolhido ou é dispensado, e a representação está regular. Trata-se de causa decidida em última instância por este Tribunal.\n\nII. SÍNTESE DO PROCESSO\nA autora ajuizou ação de cobrança. O órgão julgador decidiu negar provimento ao recurso.\n\nIII. DA OFENSA AO ART. 485, § 6º, DO CPC\nNão se discute a intimação pessoal. Discute-se se o juiz podia extinguir o processo, por abandono, sem que a ré o pedisse. O art. 485, § 6º, do CPC responde: oferecida a contestação, a extinção do processo por abandono da causa pelo autor depende de requerimento do réu.\nO primeiro fundamento do acórdão, o interesse do Estado em encerrar ações paralisadas, não prevalece sobre o texto da lei. Depois da contestação, o réu também tem direito ao julgamento do mérito, e só ele pode abrir mão disso.\nO segundo fundamento, o do silêncio da ré diante da sentença, tampouco se sustenta. A lei exige requerimento, que é ato expresso e anterior à extinção. Quem apenas deixa de recorrer nada requereu. Admitir a concordância tácita e posterior é apagar o § 6º do Código.\n\nIV. PEDIDO\nDiante do exposto, pede o provimento do recurso, para que se anule a sentença e se dê prosseguimento à ação.\n\nCuritiba, 30 de julho de 2026.\nAdvogado(a) do(a) recorrente\n"
+  }
+ ],
+ "gabarito": {
+  "dados": {
+   "autos": "0000004-21.2025.8.16.9999",
+   "recorrente": "Distribuidora Pinhal Ltda.",
+   "recorrido": "Mercearia Dois Irmãos Eireli",
+   "orgao": "6ª Câmara Cível",
+   "alineas": "a",
+   "decisao": "acordao",
+   "embargos": "",
+   "contrarrazoes": ""
+  },
+  "questoes": [
+   {
+    "numero": "1",
+    "titulo": "Extinção por abandono sem requerimento do réu",
+    "argumento": "apresentada a contestação, a extinção por abandono depende de requerimento expresso do réu",
+    "argumentoTrecho": "Quem apenas deixa de recorrer nada requereu",
+    "dispositivos": "art. 485, § 6º, do CPC",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "extinção do processo; abandono da causa; requerimento do réu"
+   }
+  ],
+  "requisitos": [
+   {
+    "numero": "1",
+    "objeto": "subsiste",
+    "norma": "federal",
+    "omissao": "",
+    "fundamentacao": "sim",
+    "prequestionamento": "sim",
+    "fundamentos": "sim",
+    "fatos": "nao",
+    "jurisprudencia": "nao",
+    "divergencia": "nao",
+    "precedentes": "REsp 2.135.963, Terceira Turma, j. 24/11/2026",
+    "motivoAdmissao": "O recurso ataca separadamente os dois fundamentos do acórdão (interesse do Estado e silêncio da ré). A intimação e a inércia são incontroversas. O STJ decide em sentido contrário (Súmula 240/STJ; REsp 2.135.963, Terceira Turma, 24/11/2026)."
+   }
+  ]
+ }
+}

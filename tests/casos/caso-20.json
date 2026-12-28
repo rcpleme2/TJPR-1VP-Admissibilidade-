@@ -1,0 +1,62 @@
+{
+ "formato": "avaliacao-admissibilidade-1",
+ "processo": "Caso 20 - Hóspede furtado e recurso só pela divergência",
+ "criadoEm": "2026-12-28T00:00:00.000Z",
+ "instrucoes": "",
+ "arquivos": [
+  {
+   "name": "acordao.txt",
+   "role": "acordao",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n9ª CÂMARA CÍVEL\n\nAPELAÇÃO CÍVEL Nº 0000020-72.2025.8.16.9999\nAPELANTE: Hotel Cataratas do Norte Ltda.\nAPELADO: Lívia Montenegro Paz\nRELATOR(A): Des. Renato Gusso Pilar\n\nEMENTA: APELAÇÃO CÍVEL. HOTEL. FURTO DE BAGAGEM NO QUARTO. RESPONSABILIDADE DO HOSPEDEIRO. COFRE À DISPOSIÇÃO. AVISO QUE NÃO EXCLUI O DEVER DE GUARDA. RECURSO NÃO PROVIDO.\n\nI. RELATÓRIO\nA autora teve a bagagem furtada no quarto do hotel e pede indenização. A sentença julgou o pedido procedente. O hotel apela e alega que havia cofre e aviso de que não se responsabilizava pelos objetos.\n\nII. VOTO\nNão se discute que o furto ocorreu dentro do quarto, sem arrombamento, nem que havia cofre e aviso na recepção.\nO hospedeiro responde pela bagagem dos hóspedes como depositário, conforme o art. 649 do Código Civil. O aviso unilateral não afasta essa responsabilidade, e a oferta de cofre não transfere ao hóspede o risco do negócio.\nVoto por negar provimento ao recurso.\n\nIII. DISPOSITIVO\nAcordam os Desembargadores da 9ª Câmara Cível do Tribunal de Justiça do Estado do Paraná, por unanimidade de votos, em negar provimento ao recurso.\nCuritiba, 11 de agosto de 2026.\nRenato Gusso Pilar\nRelator(a)\n"
+  },
+  {
+   "name": "recurso-especial.txt",
+   "role": "recurso_especial",
+   "mimeType": "text/plain",
+   "textPreview": "EXCELENTÍSSIMO SENHOR DESEMBARGADOR 1º VICE-PRESIDENTE DO TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n\nAutos nº 0000020-72.2025.8.16.9999\n\nRECORRENTE: Hotel Cataratas do Norte Ltda.\nRECORRIDO: Lívia Montenegro Paz\n\nHotel Cataratas do Norte Ltda., já qualificado(a) nos autos, interpõe RECURSO ESPECIAL, com fundamento no art. 105, III, alínea \"c\", da Constituição Federal, contra o acórdão da 9ª Câmara Cível julgado em 11 de agosto de 2026, pelas razões a seguir.\n\nI. CABIMENTO E TEMPESTIVIDADE\nO recurso é tempestivo, o preparo foi recolhido ou é dispensado, e a representação está regular. Trata-se de causa decidida em última instância por este Tribunal.\n\nII. DO DISSÍDIO JURISPRUDENCIAL SOBRE O ART. 649 DO CÓDIGO CIVIL\nO acórdão recorrido interpretou o art. 649 do Código Civil de forma divergente da adotada por outros tribunais, que afastam a responsabilidade do hotel quando há cofre à disposição do hóspede.\nTranscreve-se a ementa do paradigma: \"HOTEL. FURTO. EXISTÊNCIA DE COFRE. HÓSPEDE QUE NÃO O UTILIZA. RESPONSABILIDADE AFASTADA. ART. 649 DO CÓDIGO CIVIL. RECURSO PROVIDO\" (TJMG, Apelação Cível nº 1.0000.99.999999-9/001).\nTambém assim: \"HOSPEDAGEM. CULPA EXCLUSIVA DA VÍTIMA. IMPROCEDÊNCIA\" (TJGO, Apelação Cível nº 5099999-99.2022.8.09.0051).\nComo se vê, a divergência é notória. Os acórdãos citados deram ao mesmo artigo interpretação oposta à do acórdão recorrido, que deve ser reformado para prevalecer a orientação mais justa.\n\nIII. PEDIDO\nDiante do exposto, pede o provimento do recurso, para que se uniformize a interpretação do art. 649 do Código Civil e se julgue improcedente o pedido.\n\nCuritiba, 28 de agosto de 2026.\nAdvogado(a) do(a) recorrente\n"
+  }
+ ],
+ "gabarito": {
+  "dados": {
+   "autos": "0000020-72.2025.8.16.9999",
+   "recorrente": "Hotel Cataratas do Norte Ltda.",
+   "recorrido": "Lívia Montenegro Paz",
+   "orgao": "9ª Câmara Cível",
+   "alineas": "c",
+   "decisao": "acordao",
+   "embargos": "",
+   "contrarrazoes": ""
+  },
+  "questoes": [
+   {
+    "numero": "1",
+    "titulo": "Responsabilidade do hotel por furto de bagagem",
+    "argumento": "a existência de cofre afasta a responsabilidade do hotel",
+    "argumentoTrecho": "Como se vê, a divergência é notória",
+    "dispositivos": "art. 649 do Código Civil",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "hotel; furto de bagagem; responsabilidade do hospedeiro; cofre"
+   }
+  ],
+  "requisitos": [
+   {
+    "numero": "1",
+    "objeto": "subsiste",
+    "norma": "federal",
+    "omissao": "",
+    "fundamentacao": "sim",
+    "prequestionamento": "sim",
+    "fundamentos": "sim",
+    "fatos": "nao",
+    "jurisprudencia": "naoVerificado",
+    "divergencia": "semCotejo",
+    "paradigma": "TJMG, Apelação Cível nº 1.0000.99.999999-9/001; TJGO, Apelação Cível nº 5099999-99.2022.8.09.0051"
+   }
+  ]
+ }
+}

@@ -1,0 +1,62 @@
+{
+ "formato": "avaliacao-admissibilidade-1",
+ "processo": "Caso 11 - Seguro de vida e motorista embriagado",
+ "criadoEm": "2026-12-28T00:00:00.000Z",
+ "instrucoes": "",
+ "arquivos": [
+  {
+   "name": "acordao.txt",
+   "role": "acordao",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n9ª CÂMARA CÍVEL\n\nAPELAÇÃO CÍVEL Nº 0000011-13.2025.8.16.9999\nAPELANTE: Seguradora Horizonte Claro S.A.\nAPELADO: Neusa Aparecida Fogaça\nRELATOR(A): Des. Renato Gusso Pilar\n\nEMENTA: APELAÇÃO CÍVEL. SEGURO DE VIDA. MORTE DO SEGURADO EM ACIDENTE DE TRÂNSITO. EMBRIAGUEZ. INDENIZAÇÃO DEVIDA. SÚMULA 620/STJ. RECURSO NÃO PROVIDO.\n\nI. RELATÓRIO\nA beneficiária cobra a indenização do seguro de vida do marido, morto em acidente de trânsito. A seguradora negou o pagamento porque o segurado dirigia embriagado. A sentença julgou o pedido procedente.\n\nII. VOTO\nA embriaguez do segurado está comprovada e não é discutida. A questão é saber se ela afasta a cobertura.\nNo seguro de vida, a resposta é negativa. A Súmula 620/STJ dispõe que a embriaguez do segurado não exime a seguradora do pagamento da indenização prevista em contrato de seguro de vida. No mesmo sentido, o STJ decidiu no AgInt no REsp 2.234.787, Quarta Turma, julgado em 22 de junho de 2026.\nO agravamento do risco, previsto no art. 768 do Código Civil, não se aplica ao seguro de vida nesses termos, diferentemente do que ocorre no seguro de automóvel.\nVoto por negar provimento ao recurso.\n\nIII. DISPOSITIVO\nAcordam os Desembargadores da 9ª Câmara Cível do Tribunal de Justiça do Estado do Paraná, por unanimidade de votos, em negar provimento ao recurso.\nCuritiba, 4 de agosto de 2026.\nRenato Gusso Pilar\nRelator(a)\n"
+  },
+  {
+   "name": "recurso-especial.txt",
+   "role": "recurso_especial",
+   "mimeType": "text/plain",
+   "textPreview": "EXCELENTÍSSIMO SENHOR DESEMBARGADOR 1º VICE-PRESIDENTE DO TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n\nAutos nº 0000011-13.2025.8.16.9999\n\nRECORRENTE: Seguradora Horizonte Claro S.A.\nRECORRIDO: Neusa Aparecida Fogaça\n\nSeguradora Horizonte Claro S.A., já qualificado(a) nos autos, interpõe RECURSO ESPECIAL, com fundamento no art. 105, III, alínea \"a\", da Constituição Federal, contra o acórdão da 9ª Câmara Cível julgado em 4 de agosto de 2026, pelas razões a seguir.\n\nI. CABIMENTO E TEMPESTIVIDADE\nO recurso é tempestivo, o preparo foi recolhido ou é dispensado, e a representação está regular. Trata-se de causa decidida em última instância por este Tribunal.\n\nII. DA VIOLAÇÃO AOS ARTS. 757 E 768 DO CÓDIGO CIVIL\nO segurado que dirige embriagado agrava intencionalmente o risco e perde o direito à garantia, conforme o art. 768 do Código Civil. A lei não distingue entre seguro de vida e seguro de automóvel, de modo que a distinção feita no acórdão não tem amparo.\nO art. 757, por sua vez, limita a obrigação da seguradora aos riscos predeterminados no contrato. A embriaguez ao volante é risco excluído. A Súmula 620/STJ, citada no acórdão, merece ser revista, porque estimula conduta perigosa e transfere o seu custo ao conjunto dos segurados.\n\nIII. PEDIDO\nDiante do exposto, pede o provimento do recurso, para que se julgue improcedente o pedido.\n\nCuritiba, 28 de agosto de 2026.\nAdvogado(a) do(a) recorrente\n"
+  }
+ ],
+ "gabarito": {
+  "dados": {
+   "autos": "0000011-13.2025.8.16.9999",
+   "recorrente": "Seguradora Horizonte Claro S.A.",
+   "recorrido": "Neusa Aparecida Fogaça",
+   "orgao": "9ª Câmara Cível",
+   "alineas": "a",
+   "decisao": "acordao",
+   "embargos": "",
+   "contrarrazoes": ""
+  },
+  "questoes": [
+   {
+    "numero": "1",
+    "titulo": "Embriaguez do segurado e cobertura do seguro de vida",
+    "argumento": "a embriaguez ao volante agrava o risco e afasta a cobertura",
+    "argumentoTrecho": "A Súmula 620/STJ, citada no acórdão, merece ser revista",
+    "dispositivos": "art. 757 do Código Civil; art. 768 do Código Civil",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "seguro de vida; embriaguez do segurado; agravamento do risco; cobertura"
+   }
+  ],
+  "requisitos": [
+   {
+    "numero": "1",
+    "objeto": "subsiste",
+    "norma": "federal",
+    "omissao": "",
+    "fundamentacao": "sim",
+    "prequestionamento": "sim",
+    "fundamentos": "sim",
+    "fatos": "nao",
+    "jurisprudencia": "sim",
+    "divergencia": "nao",
+    "precedentes": "AgInt no REsp 2.234.787, Quarta Turma, j. 22/06/2026"
+   }
+  ]
+ }
+}

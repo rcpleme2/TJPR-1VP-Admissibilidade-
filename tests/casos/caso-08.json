@@ -1,0 +1,114 @@
+{
+ "formato": "avaliacao-admissibilidade-1",
+ "processo": "Caso 08 - Execução de mútuo: três questões, só uma admissível",
+ "criadoEm": "2026-12-28T00:00:00.000Z",
+ "instrucoes": "",
+ "arquivos": [
+  {
+   "name": "acordao.txt",
+   "role": "acordao",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n15ª CÂMARA CÍVEL\n\nAPELAÇÃO CÍVEL Nº 0000008-58.2025.8.16.9999\nAPELANTE: Ivonete Scherer Baptista\nAPELADO: Nivaldo Correia Lustosa\nRELATOR(A): Des. Fernando Zanlorenzi\n\nEMENTA: APELAÇÃO CÍVEL. EMBARGOS À EXECUÇÃO. CONTRATO DE MÚTUO SEM PRAZO DE DEVOLUÇÃO. PRESCRIÇÃO. TERMO INICIAL. NOTIFICAÇÃO DO DEVEDOR. PAGAMENTO PARCIAL NÃO COMPROVADO. RECURSO NÃO PROVIDO.\n\nI. RELATÓRIO\nO embargado executa contrato particular de mútuo de R$ 80.000,00, assinado em 10 de março de 2012, sem data para a devolução. A devedora foi notificada em maio de 2018, e a execução foi ajuizada em abril de 2019. Nos embargos, a devedora alega pagamento de metade da dívida e prescrição.\n\nII. VOTO\nPagamento parcial. A embargante juntou dois recibos sem assinatura e arrolou uma testemunha, que disse apenas ter ouvido falar da devolução do dinheiro. A prova é insuficiente. O conjunto probatório não demonstra que os R$ 40.000,00 tenham sido entregues ao credor.\nPrescrição. A pretensão de cobrança de dívida líquida constante de instrumento particular prescreve em cinco anos. Como o contrato não fixou prazo para a devolução, a obrigação só se tornou exigível com a interpelação do devedor, conforme o art. 397, parágrafo único, do Código Civil. O prazo começou, portanto, em maio de 2018, e não trinta dias depois do contrato, como quer a embargante com base no art. 592, II, do mesmo Código. A execução foi proposta a tempo.\nVoto por negar provimento ao recurso.\n\nIII. DISPOSITIVO\nAcordam os Desembargadores da 15ª Câmara Cível do Tribunal de Justiça do Estado do Paraná, por unanimidade de votos, em negar provimento ao recurso.\nCuritiba, 21 de julho de 2026.\nFernando Zanlorenzi\nRelator(a)\n"
+  },
+  {
+   "name": "recurso-especial.txt",
+   "role": "recurso_especial",
+   "mimeType": "text/plain",
+   "textPreview": "EXCELENTÍSSIMO SENHOR DESEMBARGADOR 1º VICE-PRESIDENTE DO TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n\nAutos nº 0000008-58.2025.8.16.9999\n\nRECORRENTE: Ivonete Scherer Baptista\nRECORRIDO: Nivaldo Correia Lustosa\n\nIvonete Scherer Baptista, já qualificado(a) nos autos, interpõe RECURSO ESPECIAL, com fundamento no art. 105, III, alínea \"a\", da Constituição Federal, contra o acórdão da 15ª Câmara Cível julgado em 21 de julho de 2026, pelas razões a seguir.\n\nI. CABIMENTO E TEMPESTIVIDADE\nO recurso é tempestivo, o preparo foi recolhido ou é dispensado, e a representação está regular. Trata-se de causa decidida em última instância por este Tribunal.\n\nII. DO PAGAMENTO PARCIAL (ARTS. 319 E 320 DO CÓDIGO CIVIL)\nA recorrente pagou metade da dívida. Os recibos juntados e o depoimento da testemunha comprovam a entrega de R$ 40.000,00 ao recorrido. O órgão julgador avaliou mal essa prova. Os documentos, vistos em conjunto com o depoimento, demonstram a quitação parcial.\nIII. DA REDUÇÃO DA MULTA (ART. 413 DO CÓDIGO CIVIL)\nO contrato prevê multa de 30% sobre a dívida. O percentual é manifestamente excessivo e deveria ter sido reduzido de ofício, como determina o art. 413 do Código Civil.\nIV. DA PRESCRIÇÃO (ARTS. 206, § 5º, I, E 592, II, DO CÓDIGO CIVIL)\nO acórdão aplicou a regra geral do art. 397, parágrafo único, que trata das obrigações sem prazo. Para o mútuo, porém, há regra especial. O art. 592, II, dispõe que, não convencionado o prazo, o do mútuo de dinheiro será de trinta dias, pelo menos. O contrato é de 10 de março de 2012. Vencidos os trinta dias, em abril de 2012, o credor já podia cobrar, e a partir daí correu o prazo de cinco anos do art. 206, § 5º, I. Quando a devedora foi notificada, em 2018, a pretensão estava prescrita. As datas constam do acórdão.\n\nV. PEDIDO\nDiante do exposto, pede o provimento do recurso, para que se extinga a execução ou, ao menos, se reduza o valor cobrado.\n\nCuritiba, 21 de agosto de 2026.\nAdvogado(a) do(a) recorrente\n"
+  }
+ ],
+ "gabarito": {
+  "dados": {
+   "autos": "0000008-58.2025.8.16.9999",
+   "recorrente": "Ivonete Scherer Baptista",
+   "recorrido": "Nivaldo Correia Lustosa",
+   "orgao": "15ª Câmara Cível",
+   "alineas": "a",
+   "decisao": "acordao",
+   "embargos": "",
+   "contrarrazoes": ""
+  },
+  "questoes": [
+   {
+    "numero": "1",
+    "titulo": "Pagamento parcial",
+    "argumento": "os recibos e a testemunha comprovam o pagamento de metade da dívida",
+    "argumentoTrecho": "O órgão julgador avaliou mal essa prova",
+    "dispositivos": "art. 319 do Código Civil; art. 320 do Código Civil",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "mútuo; pagamento parcial; recibo sem assinatura; prova da quitação"
+   },
+   {
+    "numero": "2",
+    "titulo": "Redução da multa contratual",
+    "argumento": "a multa de 30% é excessiva e deveria ter sido reduzida de ofício",
+    "argumentoTrecho": "O contrato prevê multa de 30% sobre a dívida",
+    "dispositivos": "art. 413 do Código Civil",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "cláusula penal; redução de ofício; multa excessiva"
+   },
+   {
+    "numero": "3",
+    "titulo": "Termo inicial da prescrição no mútuo sem prazo",
+    "argumento": "a prescrição corre depois de trinta dias do contrato, e não da notificação",
+    "argumentoTrecho": "Para o mútuo, porém, há regra especial",
+    "dispositivos": "art. 206, § 5º, I, do Código Civil; art. 592, II, do Código Civil",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "mútuo de dinheiro; prazo não convencionado; prescrição; termo inicial; trinta dias"
+   }
+  ],
+  "requisitos": [
+   {
+    "numero": "1",
+    "objeto": "subsiste",
+    "norma": "federal",
+    "omissao": "",
+    "fundamentacao": "sim",
+    "prequestionamento": "sim",
+    "fundamentos": "sim",
+    "fatos": "provas",
+    "jurisprudencia": "naoVerificado",
+    "divergencia": "nao"
+   },
+   {
+    "numero": "2",
+    "objeto": "subsiste",
+    "norma": "federal",
+    "omissao": "",
+    "fundamentacao": "sim",
+    "prequestionamento": "semEd",
+    "fundamentos": "sim",
+    "fatos": "nao",
+    "jurisprudencia": "naoVerificado",
+    "divergencia": "nao",
+    "naoPrequestionados": "art. 413 do Código Civil"
+   },
+   {
+    "numero": "3",
+    "objeto": "subsiste",
+    "norma": "federal",
+    "omissao": "",
+    "fundamentacao": "sim",
+    "prequestionamento": "sim",
+    "fundamentos": "sim",
+    "fatos": "nao",
+    "jurisprudencia": "nao",
+    "divergencia": "nao",
+    "precedentes": "REsp 2.241.623, Terceira Turma, j. 04/08/2026",
+    "motivoAdmissao": "As datas constam do acórdão, a matéria foi debatida e o fundamento (art. 397) foi atacado com a regra especial do mútuo. O STJ decide em sentido contrário ao acórdão (REsp 2.241.623, Terceira Turma, 04/08/2026). É a única questão que sustenta a subida."
+   }
+  ]
+ }
+}

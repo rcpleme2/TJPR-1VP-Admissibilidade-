@@ -1,0 +1,62 @@
+{
+ "formato": "avaliacao-admissibilidade-1",
+ "processo": "Caso 14 - Loja, ação renovatória e indenização pelo ponto",
+ "criadoEm": "2026-12-28T00:00:00.000Z",
+ "instrucoes": "",
+ "arquivos": [
+  {
+   "name": "acordao.txt",
+   "role": "acordao",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n11ª CÂMARA CÍVEL\n\nAPELAÇÃO CÍVEL Nº 0000014-65.2025.8.16.9999\nAPELANTE: Ótica Visão Nova Ltda.\nAPELADO: Empreendimentos Tibagi S.A.\nRELATOR(A): Des. Sílvia Ramalho Duarte\n\nEMENTA: APELAÇÃO CÍVEL. AÇÃO RENOVATÓRIA DE LOCAÇÃO COMERCIAL. AJUIZAMENTO FORA DO PRAZO LEGAL. DECADÊNCIA. RECURSO NÃO PROVIDO.\n\nI. RELATÓRIO\nA locatária ajuizou ação renovatória três meses antes do fim do contrato. A sentença reconheceu a decadência. A autora apela e sustenta que o prazo deveria ser contado de outro modo.\n\nII. VOTO\nO art. 51, § 5º, da Lei nº 8.245/1991 dispõe que decai do direito à renovação quem não propuser a ação no intervalo de um ano, no máximo, até seis meses, no mínimo, anteriores ao fim do contrato.\nO contrato terminou em 31 de dezembro de 2024. A ação foi proposta em 30 de setembro de 2024, quando o prazo já havia terminado. O prazo é de decadência e não se suspende por tratativas entre as partes.\nVoto por negar provimento ao recurso.\n\nIII. DISPOSITIVO\nAcordam os Desembargadores da 11ª Câmara Cível do Tribunal de Justiça do Estado do Paraná, por unanimidade de votos, em negar provimento ao recurso.\nCuritiba, 30 de junho de 2026.\nSílvia Ramalho Duarte\nRelator(a)\n"
+  },
+  {
+   "name": "recurso-especial.txt",
+   "role": "recurso_especial",
+   "mimeType": "text/plain",
+   "textPreview": "EXCELENTÍSSIMO SENHOR DESEMBARGADOR 1º VICE-PRESIDENTE DO TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n\nAutos nº 0000014-65.2025.8.16.9999\n\nRECORRENTE: Ótica Visão Nova Ltda.\nRECORRIDO: Empreendimentos Tibagi S.A.\n\nÓtica Visão Nova Ltda., já qualificado(a) nos autos, interpõe RECURSO ESPECIAL, com fundamento no art. 105, III, alínea \"a\", da Constituição Federal, contra o acórdão da 11ª Câmara Cível julgado em 30 de junho de 2026, pelas razões a seguir.\n\nI. CABIMENTO E TEMPESTIVIDADE\nO recurso é tempestivo, o preparo foi recolhido ou é dispensado, e a representação está regular. Trata-se de causa decidida em última instância por este Tribunal.\n\nII. DO DIREITO À INDENIZAÇÃO PELO FUNDO DE COMÉRCIO\nAinda que não caiba a renovação, a recorrente tem direito a ser indenizada pela perda do ponto comercial, formado em quinze anos de trabalho. É o que assegura o art. 52, § 3º, da Lei nº 8.245/1991, violado pelo acórdão recorrido.\nO dispositivo garante ao locatário o ressarcimento dos prejuízos e dos lucros cessantes com a mudança, a perda do lugar e a desvalorização do fundo de comércio. A recorrida retomou o imóvel e anunciou a loja a terceiro em condições melhores. Negar a indenização, nesse caso, é permitir que o locador enriqueça com a clientela formada pela locatária.\n\nIII. PEDIDO\nDiante do exposto, pede o provimento do recurso, para que se condene a recorrida a indenizar a perda do fundo de comércio.\n\nCuritiba, 30 de julho de 2026.\nAdvogado(a) do(a) recorrente\n"
+  }
+ ],
+ "gabarito": {
+  "dados": {
+   "autos": "0000014-65.2025.8.16.9999",
+   "recorrente": "Ótica Visão Nova Ltda.",
+   "recorrido": "Empreendimentos Tibagi S.A.",
+   "orgao": "11ª Câmara Cível",
+   "alineas": "a",
+   "decisao": "acordao",
+   "embargos": "",
+   "contrarrazoes": ""
+  },
+  "questoes": [
+   {
+    "numero": "1",
+    "titulo": "Indenização pela perda do ponto comercial",
+    "argumento": "o locatário tem direito à indenização mesmo sem a renovação",
+    "argumentoTrecho": "a recorrente tem direito a ser indenizada pela perda do ponto comercial",
+    "dispositivos": "art. 52, § 3º, da Lei nº 8.245/1991",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "locação comercial; fundo de comércio; indenização; ação renovatória"
+   }
+  ],
+  "requisitos": [
+   {
+    "numero": "1",
+    "objeto": "subsiste",
+    "norma": "federal",
+    "omissao": "",
+    "fundamentacao": "sim",
+    "prequestionamento": "semEd",
+    "fundamentos": "sim",
+    "fatos": "nao",
+    "jurisprudencia": "naoVerificado",
+    "divergencia": "nao",
+    "naoPrequestionados": "art. 52, § 3º, da Lei nº 8.245/1991"
+   }
+  ]
+ }
+}

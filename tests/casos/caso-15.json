@@ -1,0 +1,68 @@
+{
+ "formato": "avaliacao-admissibilidade-1",
+ "processo": "Caso 15 - Carga avariada e limite do conhecimento de transporte",
+ "criadoEm": "2026-12-28T00:00:00.000Z",
+ "instrucoes": "",
+ "arquivos": [
+  {
+   "name": "acordao.txt",
+   "role": "acordao",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n13ª CÂMARA CÍVEL\n\nAPELAÇÃO CÍVEL Nº 0000015-50.2025.8.16.9999\nAPELANTE: Transportes Rota Oeste Ltda.\nAPELADO: Cerâmica Campo Largo Ltda.\nRELATOR(A): Des. Joana Marchiori Stelle\n\nEMENTA: APELAÇÃO CÍVEL. TRANSPORTE RODOVIÁRIO DE CARGA. AVARIA. RESPONSABILIDADE DO TRANSPORTADOR. EMBALAGEM ADEQUADA. RECURSO NÃO PROVIDO.\n\nI. RELATÓRIO\nA remetente pede indenização pela quebra de pisos cerâmicos durante o transporte. A sentença julgou o pedido procedente. A transportadora apela e atribui o dano à embalagem.\n\nII. VOTO\nA responsabilidade do transportador começa no momento em que recebe a coisa e termina quando ela é entregue ao destinatário, nos termos do art. 750 do Código Civil, parte final.\nA perícia mostrou que a embalagem era adequada e que os volumes tombaram por falha na fixação da carga. Não há causa que exclua a responsabilidade.\nO valor da indenização, correspondente às notas fiscais, não foi impugnado na apelação.\nVoto por negar provimento ao recurso.\n\nIII. DISPOSITIVO\nAcordam os Desembargadores da 13ª Câmara Cível do Tribunal de Justiça do Estado do Paraná, por unanimidade de votos, em negar provimento ao recurso.\nCuritiba, 26 de maio de 2026.\nJoana Marchiori Stelle\nRelator(a)\n"
+  },
+  {
+   "name": "acordao-embargos.txt",
+   "role": "acordao_embargos",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n13ª CÂMARA CÍVEL\n\nEMBARGOS DE DECLARAÇÃO Nº 0000015-50.2025.8.16.9999/1\nEMBARGANTE: Transportes Rota Oeste Ltda.\nEMBARGADO: Cerâmica Campo Largo Ltda.\nRELATOR(A): Des. Joana Marchiori Stelle\n\nEMENTA: EMBARGOS DE DECLARAÇÃO. VÍCIOS DO ART. 1.022 DO CPC. INEXISTÊNCIA. EMBARGOS REJEITADOS.\n\nI. RELATÓRIO E VOTO\nA embargante pede que a condenação seja limitada ao valor do conhecimento de transporte.\nA limitação da responsabilidade não foi alegada na apelação e constitui inovação, que não se admite em embargos de declaração. Não havia, portanto, ponto sobre o qual o acórdão devesse se pronunciar.\nVoto por rejeitar os embargos.\n\nII. DISPOSITIVO\nAcordam os Desembargadores da 13ª Câmara Cível do Tribunal de Justiça do Estado do Paraná, por unanimidade de votos, em rejeitar os embargos de declaração.\nCuritiba, 23 de junho de 2026.\nJoana Marchiori Stelle\nRelator(a)\n"
+  },
+  {
+   "name": "recurso-especial.txt",
+   "role": "recurso_especial",
+   "mimeType": "text/plain",
+   "textPreview": "EXCELENTÍSSIMO SENHOR DESEMBARGADOR 1º VICE-PRESIDENTE DO TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n\nAutos nº 0000015-50.2025.8.16.9999\n\nRECORRENTE: Transportes Rota Oeste Ltda.\nRECORRIDO: Cerâmica Campo Largo Ltda.\n\nTransportes Rota Oeste Ltda., já qualificado(a) nos autos, interpõe RECURSO ESPECIAL, com fundamento no art. 105, III, alínea \"a\", da Constituição Federal, contra o acórdão da 13ª Câmara Cível julgado em 26 de maio de 2026, integrado pelo julgamento dos embargos de declaração em 23 de junho de 2026, pelas razões a seguir.\n\nI. CABIMENTO E TEMPESTIVIDADE\nO recurso é tempestivo, o preparo foi recolhido ou é dispensado, e a representação está regular. Trata-se de causa decidida em última instância por este Tribunal.\n\nII. DA LIMITAÇÃO DA RESPONSABILIDADE AO VALOR DO CONHECIMENTO\nO art. 750 do Código Civil estabelece, na sua primeira parte, que a responsabilidade do transportador é limitada ao valor constante do conhecimento. O documento de transporte indica R$ 12.000,00, e a condenação foi de R$ 41.500,00. O valor que excede o do conhecimento não pode ser cobrado.\nA matéria foi levada ao órgão julgador por embargos de declaração e está, por isso, prequestionada. A limitação decorre da lei e pode ser aplicada em qualquer grau de jurisdição.\n\nIII. PEDIDO\nDiante do exposto, pede o provimento do recurso, para que se limite a condenação ao valor do conhecimento de transporte.\n\nCuritiba, 23 de julho de 2026.\nAdvogado(a) do(a) recorrente\n"
+  }
+ ],
+ "gabarito": {
+  "dados": {
+   "autos": "0000015-50.2025.8.16.9999",
+   "recorrente": "Transportes Rota Oeste Ltda.",
+   "recorrido": "Cerâmica Campo Largo Ltda.",
+   "orgao": "13ª Câmara Cível",
+   "alineas": "a",
+   "decisao": "acordao",
+   "embargos": "rejeitados",
+   "contrarrazoes": ""
+  },
+  "questoes": [
+   {
+    "numero": "1",
+    "titulo": "Limitação da indenização ao valor do conhecimento",
+    "argumento": "a responsabilidade do transportador é limitada ao valor constante do conhecimento",
+    "argumentoTrecho": "A matéria foi levada ao órgão julgador por embargos de declaração e está, por isso, prequestionada",
+    "dispositivos": "art. 750 do Código Civil",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "transporte de carga; avaria; limitação da responsabilidade; valor do conhecimento"
+   }
+  ],
+  "requisitos": [
+   {
+    "numero": "1",
+    "objeto": "subsiste",
+    "norma": "federal",
+    "omissao": "",
+    "fundamentacao": "sim",
+    "prequestionamento": "edSem1022",
+    "fundamentos": "sim",
+    "fatos": "nao",
+    "jurisprudencia": "naoVerificado",
+    "divergencia": "nao",
+    "naoPrequestionados": "art. 750 do Código Civil"
+   }
+  ]
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "formato": "avaliacao-admissibilidade-1",
+ "processo": "Caso 17 - Associado excluído do clube sem defesa",
+ "criadoEm": "2026-12-28T00:00:00.000Z",
+ "instrucoes": "",
+ "arquivos": [
+  {
+   "name": "acordao.txt",
+   "role": "acordao",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n19ª CÂMARA CÍVEL\n\nAPELAÇÃO CÍVEL Nº 0000017-20.2025.8.16.9999\nAPELANTE: Clube Náutico Lago Dourado\nAPELADO: Henrique Zanetti Prado\nRELATOR(A): Des. Mônica Sabóia Telles\n\nEMENTA: APELAÇÃO CÍVEL. ASSOCIAÇÃO. EXCLUSÃO DE ASSOCIADO SEM DEFESA PRÉVIA. NULIDADE. ART. 57 DO CÓDIGO CIVIL. AMPLA DEFESA. ART. 5º, LV, DA CONSTITUIÇÃO. APLICAÇÃO ÀS RELAÇÕES PRIVADAS. RECURSO NÃO PROVIDO.\n\nI. RELATÓRIO\nO autor foi excluído do quadro social do clube em reunião da diretoria, sem ser ouvido. A sentença anulou a exclusão. O clube apela.\n\nII. VOTO\nÉ incontroverso que o autor não foi chamado a se defender antes da exclusão.\nO ato é nulo por violar o art. 57 do Código Civil, que exige procedimento com direito de defesa e de recurso.\nÉ nulo, ainda, por fundamento independente. O art. 5º, LV, da Constituição assegura o contraditório e a ampla defesa, e essa garantia vincula também as associações privadas. Mesmo que o estatuto ou a lei dispensassem a defesa prévia, a Constituição a imporia. Esse fundamento, sozinho, conduz à nulidade da exclusão.\nVoto por negar provimento ao recurso.\n\nIII. DISPOSITIVO\nAcordam os Desembargadores da 19ª Câmara Cível do Tribunal de Justiça do Estado do Paraná, por unanimidade de votos, em negar provimento ao recurso.\nCuritiba, 14 de julho de 2026.\nMônica Sabóia Telles\nRelator(a)\n"
+  },
+  {
+   "name": "recurso-especial.txt",
+   "role": "recurso_especial",
+   "mimeType": "text/plain",
+   "textPreview": "EXCELENTÍSSIMO SENHOR DESEMBARGADOR 1º VICE-PRESIDENTE DO TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n\nAutos nº 0000017-20.2025.8.16.9999\n\nRECORRENTE: Clube Náutico Lago Dourado\nRECORRIDO: Henrique Zanetti Prado\n\nClube Náutico Lago Dourado, já qualificado(a) nos autos, interpõe RECURSO ESPECIAL, com fundamento no art. 105, III, alínea \"a\", da Constituição Federal, contra o acórdão da 19ª Câmara Cível julgado em 14 de julho de 2026, pelas razões a seguir.\n\nI. CABIMENTO E TEMPESTIVIDADE\nO recurso é tempestivo, o preparo foi recolhido ou é dispensado, e a representação está regular. Trata-se de causa decidida em última instância por este Tribunal.\n\nII. DA CORRETA INTERPRETAÇÃO DO ART. 57 DO CÓDIGO CIVIL\nO art. 57 do Código Civil admite a exclusão do associado quando há justa causa, em procedimento que assegure direito de defesa e de recurso, nos termos previstos no estatuto. A lei remete ao estatuto a forma do procedimento.\nO estatuto do recorrente prevê a defesa em recurso dirigido à assembleia, depois da decisão da diretoria. O associado teve essa oportunidade e não a usou. A lei não exige que a defesa seja anterior à decisão. Ao exigi-lo, o acórdão criou requisito que o art. 57 não contém e interferiu na liberdade de organização da entidade.\n\nIII. PEDIDO\nDiante do exposto, pede o provimento do recurso, para que se restabeleça a exclusão do recorrido.\n\nCuritiba, 14 de agosto de 2026.\nAdvogado(a) do(a) recorrente\n"
+  },
+  {
+   "name": "certidao-de-interposicao.txt",
+   "role": "outro",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\nCERTIDÃO\nCertifico que, no prazo legal, a parte Clube Náutico Lago Dourado interpôs recurso especial contra o acórdão proferido nestes autos. Certifico, ainda, que não houve interposição de recurso extraordinário por nenhuma das partes.\nCuritiba, 12 de agosto de 2026."
+  }
+ ],
+ "gabarito": {
+  "dados": {
+   "autos": "0000017-20.2025.8.16.9999",
+   "recorrente": "Clube Náutico Lago Dourado",
+   "recorrido": "Henrique Zanetti Prado",
+   "orgao": "19ª Câmara Cível",
+   "alineas": "a",
+   "decisao": "acordao",
+   "embargos": "",
+   "contrarrazoes": ""
+  },
+  "questoes": [
+   {
+    "numero": "1",
+    "titulo": "Defesa prévia na exclusão de associado",
+    "argumento": "a lei admite que a defesa seja exercida em recurso posterior à decisão, conforme o estatuto",
+    "argumentoTrecho": "",
+    "dispositivos": "art. 57 do Código Civil",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "associação; exclusão de associado; direito de defesa; procedimento"
+   }
+  ],
+  "requisitos": [
+   {
+    "numero": "1",
+    "objeto": "subsiste",
+    "norma": "federal",
+    "omissao": "",
+    "fundamentacao": "sim",
+    "prequestionamento": "sim",
+    "fundamentos": "constitucional",
+    "fatos": "nao",
+    "jurisprudencia": "naoVerificado",
+    "divergencia": "nao",
+    "fundamentoNaoAtacado": "o art. 5º, LV, da Constituição impõe a defesa prévia também nas associações privadas"
+   }
+  ]
+ }
+}

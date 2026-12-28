@@ -1,0 +1,63 @@
+{
+ "formato": "avaliacao-admissibilidade-1",
+ "processo": "Caso 03 - Taxa de fruição de lote sem construção",
+ "criadoEm": "2026-12-28T00:00:00.000Z",
+ "instrucoes": "",
+ "arquivos": [
+  {
+   "name": "acordao.txt",
+   "role": "acordao",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n18ª CÂMARA CÍVEL\n\nAPELAÇÃO CÍVEL Nº 0000003-36.2025.8.16.9999\nAPELANTE: Loteadora Campos do Sul Ltda.\nAPELADO: Rogério Stadnik Valente\nRELATOR(A): Des. Marcos Prado Lacerda\n\nEMENTA: APELAÇÃO CÍVEL. PROMESSA DE COMPRA E VENDA DE LOTE. RESCISÃO POR INICIATIVA DO COMPRADOR. TAXA DE FRUIÇÃO. TERRENO SEM EDIFICAÇÃO. COBRANÇA DEVIDA. APLICAÇÃO DA LEI Nº 13.786/2018. RECURSO PROVIDO.\n\nI. RELATÓRIO\nO comprador pediu a rescisão do contrato e a devolução das parcelas. A sentença decretou a rescisão, sem recurso nesse ponto, e negou a taxa de fruição. A loteadora apela e pede a condenação do comprador ao pagamento de 0,75% ao mês sobre o valor do contrato, desde a imissão na posse.\n\nII. VOTO\nÉ fato admitido pelas partes que o contrato foi assinado em 12 de agosto de 2016 e que o lote nunca recebeu construção.\nAinda assim, a taxa de fruição é devida. O comprador teve o terreno à disposição e impediu a loteadora de vendê-lo a terceiro. A Lei nº 13.786/2018, que autoriza a cobrança, tem aplicação imediata e alcança a rescisão pedida depois da sua vigência, mesmo que o contrato seja anterior.\nA ausência de edificação é irrelevante. A disponibilidade do bem, por si, gera vantagem econômica ao comprador. Por isso, a cobrança não o coloca em desvantagem exagerada, nos termos do Código de Defesa do Consumidor.\nVoto por dar provimento ao recurso, para condenar o autor ao pagamento da taxa de fruição de 0,75% ao mês.\n\nIII. DISPOSITIVO\nAcordam os Desembargadores da 18ª Câmara Cível do Tribunal de Justiça do Estado do Paraná, por unanimidade de votos, em dar provimento ao recurso.\nCuritiba, 7 de julho de 2026.\nMarcos Prado Lacerda\nRelator(a)\n"
+  },
+  {
+   "name": "recurso-especial.txt",
+   "role": "recurso_especial",
+   "mimeType": "text/plain",
+   "textPreview": "EXCELENTÍSSIMO SENHOR DESEMBARGADOR 1º VICE-PRESIDENTE DO TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n\nAutos nº 0000003-36.2025.8.16.9999\n\nRECORRENTE: Rogério Stadnik Valente\nRECORRIDO: Loteadora Campos do Sul Ltda.\n\nRogério Stadnik Valente, já qualificado(a) nos autos, interpõe RECURSO ESPECIAL, com fundamento no art. 105, III, alínea \"a\", da Constituição Federal, contra o acórdão da 18ª Câmara Cível julgado em 7 de julho de 2026, pelas razões a seguir.\n\nI. CABIMENTO E TEMPESTIVIDADE\nO recurso é tempestivo, o preparo foi recolhido ou é dispensado, e a representação está regular. Trata-se de causa decidida em última instância por este Tribunal.\n\nII. DO DIREITO\nA condenação à taxa de fruição contraria o art. 32-A da Lei nº 6.766/1979, incluído pela Lei nº 13.786/2018, e o art. 51, IV, do CDC.\nO contrato é de 2016. O art. 32-A só entrou em vigor no fim de 2018. O contrato se rege pela lei do tempo em que foi assinado, de modo que a taxa ali prevista não alcança contrato anterior. O órgão julgador afirmou a aplicação imediata da lei nova e, com isso, deu-lhe efeito retroativo.\nAlém disso, o acórdão reconhece que o lote nunca teve construção. Terreno vazio não proporciona moradia nem renda. A simples disponibilidade, que o órgão julgador considerou suficiente, não é uso. Se a loteadora deixou de vender o lote a terceiro, isso é risco do seu negócio, e não uso pelo comprador. Cobrar por uso que não existiu coloca o consumidor em desvantagem exagerada, o que o art. 51, IV, do CDC proíbe.\nOs fatos são os que o acórdão descreve: contrato de 2016 e lote sem edificação. Discute-se apenas a consequência jurídica.\n\nIII. PEDIDO\nDiante do exposto, pede o provimento do recurso, para que se afaste a taxa de fruição.\n\nCuritiba, 7 de agosto de 2026.\nAdvogado(a) do(a) recorrente\n"
+  }
+ ],
+ "gabarito": {
+  "dados": {
+   "autos": "0000003-36.2025.8.16.9999",
+   "recorrente": "Rogério Stadnik Valente",
+   "recorrido": "Loteadora Campos do Sul Ltda.",
+   "orgao": "18ª Câmara Cível",
+   "alineas": "a",
+   "decisao": "acordao",
+   "embargos": "",
+   "contrarrazoes": ""
+  },
+  "questoes": [
+   {
+    "numero": "1",
+    "titulo": "Taxa de fruição de lote não edificado",
+    "argumento": "a taxa de fruição não é devida em contrato anterior à Lei nº 13.786/2018 que tenha por objeto terreno sem construção",
+    "argumentoTrecho": "A simples disponibilidade, que o órgão julgador considerou suficiente, não é uso",
+    "dispositivos": "art. 32-A da Lei nº 6.766/1979; art. 51, IV, do CDC",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "promessa de compra e venda; lote não edificado; taxa de fruição; lei do distrato"
+   }
+  ],
+  "requisitos": [
+   {
+    "numero": "1",
+    "objeto": "subsiste",
+    "norma": "federal",
+    "omissao": "",
+    "fundamentacao": "sim",
+    "prequestionamento": "sim",
+    "fundamentos": "sim",
+    "fatos": "nao",
+    "jurisprudencia": "nao",
+    "divergencia": "nao",
+    "precedentes": "REsp 2.174.601, Quarta Turma, j. 03/11/2026",
+    "motivoAdmissao": "A data do contrato e a falta de construção são fatos aceitos no próprio acórdão; discute-se só a consequência jurídica, e não incide a Súmula 7. O recurso ataca a aplicação imediata da lei e a tese da mera disponibilidade. O STJ decide em sentido contrário (REsp 2.174.601, Quarta Turma, 03/11/2026)."
+   }
+  ]
+ }
+}

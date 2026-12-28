@@ -1,0 +1,63 @@
+{
+ "formato": "avaliacao-admissibilidade-1",
+ "processo": "Caso 05 - IPTU e venda do imóvel depois do lançamento",
+ "criadoEm": "2026-12-28T00:00:00.000Z",
+ "instrucoes": "",
+ "arquivos": [
+  {
+   "name": "acordao.txt",
+   "role": "acordao",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n3ª CÂMARA CÍVEL\n\nAGRAVO DE INSTRUMENTO Nº 0000005-06.2025.8.16.9999\nAGRAVANTE: Município de Pedra Branca do Sul\nAGRAVADO: Aurélio Guimarães Senff\nRELATOR(A): Des. Tânia Woiciechowski\n\nEMENTA: AGRAVO DE INSTRUMENTO. EXECUÇÃO FISCAL. IPTU. VENDA DO IMÓVEL DEPOIS DO LANÇAMENTO. ART. 130 DO CTN. SUB-ROGAÇÃO DO ADQUIRENTE. EXCLUSÃO DO ANTIGO PROPRIETÁRIO. RECURSO NÃO PROVIDO.\n\nI. RELATÓRIO\nO Município ajuizou execução fiscal de IPTU dos exercícios de 2021 e 2022 contra o proprietário do imóvel. No curso da execução, o imóvel foi vendido, com registro da escritura em 2024. O juízo acolheu a exceção de pré-executividade e excluiu o antigo proprietário. O Município agrava.\n\nII. VOTO\nO IPTU, imposto municipal previsto no art. 156, I, da Constituição, tem por fato gerador a propriedade do imóvel. É incontroverso que o agravado era o proprietário nos exercícios cobrados e que vendeu o bem em 2024, por escritura registrada.\nO art. 130 do CTN dispõe que os créditos de impostos sobre a propriedade se sub-rogam na pessoa do adquirente. Sub-rogar é substituir. Quem adquire o imóvel assume o lugar do devedor, e o alienante fica liberado. Por isso, com a venda, só o comprador responde pela dívida, ainda que o fato gerador seja anterior.\nO Município pode redirecionar a cobrança ao atual proprietário.\nVoto por negar provimento ao recurso.\n\nIII. DISPOSITIVO\nAcordam os Desembargadores da 3ª Câmara Cível do Tribunal de Justiça do Estado do Paraná, por unanimidade de votos, em negar provimento ao recurso.\nCuritiba, 14 de julho de 2026.\nTânia Woiciechowski\nRelator(a)\n"
+  },
+  {
+   "name": "recurso-especial.txt",
+   "role": "recurso_especial",
+   "mimeType": "text/plain",
+   "textPreview": "EXCELENTÍSSIMO SENHOR DESEMBARGADOR 1º VICE-PRESIDENTE DO TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n\nAutos nº 0000005-06.2025.8.16.9999\n\nRECORRENTE: Município de Pedra Branca do Sul\nRECORRIDO: Aurélio Guimarães Senff\n\nMunicípio de Pedra Branca do Sul, já qualificado(a) nos autos, interpõe RECURSO ESPECIAL, com fundamento no art. 105, III, alínea \"a\", da Constituição Federal, contra o acórdão da 3ª Câmara Cível julgado em 14 de julho de 2026, pelas razões a seguir.\n\nI. CABIMENTO E TEMPESTIVIDADE\nO recurso é tempestivo, o preparo foi recolhido ou é dispensado, e a representação está regular. Trata-se de causa decidida em última instância por este Tribunal.\n\nII. FUNDAMENTOS JURÍDICOS\nO acórdão violou os arts. 128 e 130 do CTN.\nO órgão julgador leu a palavra sub-rogação com o sentido do direito civil e concluiu que o vendedor fica liberado. No direito tributário, porém, a responsabilidade do contribuinte só é excluída quando a lei o diz de forma expressa, como exige o art. 128 do CTN. O art. 130 inclui o adquirente entre os responsáveis, mas em nenhum momento exonera quem era proprietário na data do fato gerador.\nA interpretação adotada permite ao devedor livrar-se do imposto com a simples venda do bem. A sub-rogação do art. 130 soma um devedor; não retira o outro.\nNão há controvérsia sobre fatos. O próprio acórdão afirma que o recorrido era o proprietário em 2021 e 2022.\n\nIII. PEDIDO\nDiante do exposto, pede o provimento do recurso, para que o recorrido volte ao polo passivo da execução fiscal.\n\nCuritiba, 14 de agosto de 2026.\nAdvogado(a) do(a) recorrente\n"
+  }
+ ],
+ "gabarito": {
+  "dados": {
+   "autos": "0000005-06.2025.8.16.9999",
+   "recorrente": "Município de Pedra Branca do Sul",
+   "recorrido": "Aurélio Guimarães Senff",
+   "orgao": "3ª Câmara Cível",
+   "alineas": "a",
+   "decisao": "acordao",
+   "embargos": "",
+   "contrarrazoes": ""
+  },
+  "questoes": [
+   {
+    "numero": "1",
+    "titulo": "Responsabilidade do vendedor pelo IPTU anterior à venda",
+    "argumento": "a sub-rogação do art. 130 do CTN não exonera o vendedor, que era proprietário na data do fato gerador",
+    "argumentoTrecho": "A sub-rogação do art. 130 soma um devedor; não retira o outro",
+    "dispositivos": "art. 128 do CTN; art. 130 do CTN",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "IPTU; alienação do imóvel; sub-rogação; responsabilidade do alienante; execução fiscal"
+   }
+  ],
+  "requisitos": [
+   {
+    "numero": "1",
+    "objeto": "subsiste",
+    "norma": "federal",
+    "omissao": "",
+    "fundamentacao": "sim",
+    "prequestionamento": "sim",
+    "fundamentos": "sim",
+    "fatos": "nao",
+    "jurisprudencia": "nao",
+    "divergencia": "nao",
+    "precedentes": "REsp 2.252.465, Segunda Turma, j. 12/08/2026",
+    "motivoAdmissao": "A menção ao art. 156, I, da Constituição só identifica o imposto; o fundamento do acórdão é o art. 130 do CTN, e não incide a Súmula 126. Os fatos são incontroversos. O STJ decide em sentido contrário (REsp 2.252.465, Segunda Turma, 12/08/2026)."
+   }
+  ]
+ }
+}

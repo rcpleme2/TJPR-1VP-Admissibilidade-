@@ -1,0 +1,87 @@
+{
+ "formato": "avaliacao-admissibilidade-1",
+ "processo": "Caso 19 - Atraso na ligação de energia",
+ "criadoEm": "2026-12-28T00:00:00.000Z",
+ "instrucoes": "",
+ "arquivos": [
+  {
+   "name": "acordao.txt",
+   "role": "acordao",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n2ª CÂMARA CÍVEL\n\nAPELAÇÃO CÍVEL Nº 0000019-87.2025.8.16.9999\nAPELANTE: Companhia Sul Energia Distribuição S.A.\nAPELADO: Padaria Trigo Bom Ltda.\nRELATOR(A): Des. Eduardo Wolff Teixeira\n\nEMENTA: APELAÇÃO CÍVEL. ENERGIA ELÉTRICA. DEMORA NA LIGAÇÃO DE UNIDADE COMERCIAL. RESOLUÇÃO DA AGÊNCIA REGULADORA. DANO MORAL. R$ 15.000,00. RECURSO NÃO PROVIDO.\n\nI. RELATÓRIO\nA autora esperou cinco meses pela ligação de energia da sua nova loja e pede indenização. A sentença julgou o pedido procedente.\n\nII. VOTO\nA Resolução Normativa nº 1.000/2021 da agência reguladora fixa prazos para a ligação. A ré não provou que a obra na rede fosse complexa a ponto de justificar prazo maior. A demora foi de cinco meses.\nA pessoa jurídica pode sofrer dano moral. As testemunhas confirmaram que a inauguração, já divulgada, foi cancelada duas vezes, o que abalou o nome da autora perante clientes e fornecedores. O valor de R$ 15.000,00 é proporcional à gravidade do fato e à capacidade das partes.\nVoto por negar provimento ao recurso.\n\nIII. DISPOSITIVO\nAcordam os Desembargadores da 2ª Câmara Cível do Tribunal de Justiça do Estado do Paraná, por unanimidade de votos, em negar provimento ao recurso.\nCuritiba, 7 de julho de 2026.\nEduardo Wolff Teixeira\nRelator(a)\n"
+  },
+  {
+   "name": "recurso-especial.txt",
+   "role": "recurso_especial",
+   "mimeType": "text/plain",
+   "textPreview": "EXCELENTÍSSIMO SENHOR DESEMBARGADOR 1º VICE-PRESIDENTE DO TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n\nAutos nº 0000019-87.2025.8.16.9999\n\nRECORRENTE: Companhia Sul Energia Distribuição S.A.\nRECORRIDO: Padaria Trigo Bom Ltda.\n\nCompanhia Sul Energia Distribuição S.A., já qualificado(a) nos autos, interpõe RECURSO ESPECIAL, com fundamento no art. 105, III, alíneas \"a\" e \"c\", da Constituição Federal, contra o acórdão da 2ª Câmara Cível julgado em 7 de julho de 2026, pelas razões a seguir.\n\nI. CABIMENTO E TEMPESTIVIDADE\nO recurso é tempestivo, o preparo foi recolhido ou é dispensado, e a representação está regular. Trata-se de causa decidida em última instância por este Tribunal.\n\nII. DO PRAZO DE LIGAÇÃO: VIOLAÇÃO À RESOLUÇÃO NORMATIVA Nº 1.000/2021\nO acórdão contrariou o art. 88 da Resolução Normativa nº 1.000/2021 da agência reguladora. O prazo de ligação só corre depois de concluída a obra de reforço da rede. Contado desse modo, não houve atraso.\nIII. DO VALOR DO DANO MORAL: ART. 944 DO CÓDIGO CIVIL E DIVERGÊNCIA\nO valor de R$ 15.000,00 não corresponde à extensão do dano, em ofensa ao art. 944 do Código Civil. A recorrida não provou perda de clientes, e o cancelamento da inauguração foi mero aborrecimento.\nHá também divergência jurisprudencial. Em caso idêntico, a 9ª Câmara Cível do Tribunal de Justiça do Paraná fixou a indenização em R$ 5.000,00 (TJPR, Apelação Cível nº 0009999-99.2023.8.16.9999). Nos dois processos, uma empresa esperou meses pela ligação de energia. Aqui se arbitraram R$ 15.000,00; lá, R$ 5.000,00.\n\nIV. PEDIDO\nDiante do exposto, pede o provimento do recurso, para que se afaste a condenação ou se reduza o seu valor.\n\nCuritiba, 7 de agosto de 2026.\nAdvogado(a) do(a) recorrente\n"
+  }
+ ],
+ "gabarito": {
+  "dados": {
+   "autos": "0000019-87.2025.8.16.9999",
+   "recorrente": "Companhia Sul Energia Distribuição S.A.",
+   "recorrido": "Padaria Trigo Bom Ltda.",
+   "orgao": "2ª Câmara Cível",
+   "alineas": "a; c",
+   "decisao": "acordao",
+   "embargos": "",
+   "contrarrazoes": ""
+  },
+  "questoes": [
+   {
+    "numero": "1",
+    "titulo": "Prazo para a ligação de energia",
+    "argumento": "o prazo só corre depois da obra de reforço da rede",
+    "argumentoTrecho": "O acórdão contrariou o art. 88 da Resolução Normativa nº 1.000/2021 da agência reguladora",
+    "dispositivos": "art. 88 da Resolução Normativa nº 1.000/2021",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "energia elétrica; prazo de ligação; resolução da agência reguladora"
+   },
+   {
+    "numero": "2",
+    "titulo": "Valor do dano moral",
+    "argumento": "o valor é desproporcional à extensão do dano",
+    "argumentoTrecho": "a 9ª Câmara Cível do Tribunal de Justiça do Paraná fixou a indenização em R$ 5.000,00",
+    "dispositivos": "art. 944 do Código Civil",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "dano moral; pessoa jurídica; valor da indenização; energia elétrica"
+   }
+  ],
+  "requisitos": [
+   {
+    "numero": "1",
+    "objeto": "subsiste",
+    "norma": "infralegal",
+    "omissao": "",
+    "fundamentacao": "sim",
+    "prequestionamento": "sim",
+    "fundamentos": "sim",
+    "fatos": "nao",
+    "jurisprudencia": "naoVerificado",
+    "divergencia": "nao"
+   },
+   {
+    "numero": "2",
+    "objeto": "subsiste",
+    "norma": "federal",
+    "omissao": "",
+    "fundamentacao": "sim",
+    "prequestionamento": "sim",
+    "fundamentos": "sim",
+    "fatos": "provas",
+    "jurisprudencia": "naoVerificado",
+    "divergencia": "paradigmaProprio",
+    "paradigma": "TJPR, Apelação Cível nº 0009999-99.2023.8.16.9999"
+   }
+  ]
+ }
+}

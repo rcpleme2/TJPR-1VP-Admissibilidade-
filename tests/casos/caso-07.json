@@ -1,0 +1,69 @@
+{
+ "formato": "avaliacao-admissibilidade-1",
+ "processo": "Caso 07 - Fiador que alega exoneração não examinada",
+ "criadoEm": "2026-12-28T00:00:00.000Z",
+ "instrucoes": "",
+ "arquivos": [
+  {
+   "name": "acordao.txt",
+   "role": "acordao",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n16ª CÂMARA CÍVEL\n\nAPELAÇÃO CÍVEL Nº 0000007-73.2025.8.16.9999\nAPELANTE: Dirceu Mainardes Kuhn\nAPELADO: Imobiliária Alto da Glória Ltda.\nRELATOR(A): Des. Heloísa Tramontin\n\nEMENTA: APELAÇÃO CÍVEL. COBRANÇA DE ALUGUÉIS. FIANÇA. BENEFÍCIO DE ORDEM. RENÚNCIA EXPRESSA. RESPONSABILIDADE DO FIADOR. RECURSO NÃO PROVIDO.\n\nI. RELATÓRIO\nA imobiliária cobra aluguéis vencidos entre março e outubro de 2023. O fiador foi condenado ao pagamento. Na apelação, alega que tem direito ao benefício de ordem e que, em dezembro de 2022, já durante a prorrogação do contrato por prazo indeterminado, notificou a locadora da sua exoneração.\n\nII. VOTO\nO contrato de locação contém cláusula em que o fiador renuncia ao benefício de ordem e se obriga como devedor solidário. A renúncia é válida, nos termos do art. 828, I, do Código Civil.\nDesse modo, a credora podia cobrar a dívida diretamente do fiador, sem antes executar os bens da locatária.\nOs valores cobrados não foram impugnados de forma específica.\nVoto por negar provimento ao recurso.\n\nIII. DISPOSITIVO\nAcordam os Desembargadores da 16ª Câmara Cível do Tribunal de Justiça do Estado do Paraná, por unanimidade de votos, em negar provimento ao recurso.\nCuritiba, 9 de junho de 2026.\nHeloísa Tramontin\nRelator(a)\n"
+  },
+  {
+   "name": "acordao-embargos.txt",
+   "role": "acordao_embargos",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n16ª CÂMARA CÍVEL\n\nEMBARGOS DE DECLARAÇÃO Nº 0000007-73.2025.8.16.9999/1\nEMBARGANTE: Dirceu Mainardes Kuhn\nEMBARGADO: Imobiliária Alto da Glória Ltda.\nRELATOR(A): Des. Heloísa Tramontin\n\nEMENTA: EMBARGOS DE DECLARAÇÃO. VÍCIOS DO ART. 1.022 DO CPC. INEXISTÊNCIA. EMBARGOS REJEITADOS.\n\nI. RELATÓRIO E VOTO\nO embargante sustenta que o acórdão não examinou a exoneração da fiança, comunicada à locadora em dezembro de 2022.\nNão há omissão, obscuridade, contradição ou erro material a sanar. O órgão julgador não está obrigado a responder a todos os argumentos das partes. O que se pretende é a rediscussão do mérito, o que não cabe nesta via.\nVoto por rejeitar os embargos.\n\nII. DISPOSITIVO\nAcordam os Desembargadores da 16ª Câmara Cível do Tribunal de Justiça do Estado do Paraná, por unanimidade de votos, em rejeitar os embargos de declaração.\nCuritiba, 7 de julho de 2026.\nHeloísa Tramontin\nRelator(a)\n"
+  },
+  {
+   "name": "recurso-especial.txt",
+   "role": "recurso_especial",
+   "mimeType": "text/plain",
+   "textPreview": "EXCELENTÍSSIMO SENHOR DESEMBARGADOR 1º VICE-PRESIDENTE DO TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n\nAutos nº 0000007-73.2025.8.16.9999\n\nRECORRENTE: Dirceu Mainardes Kuhn\nRECORRIDO: Imobiliária Alto da Glória Ltda.\n\nDirceu Mainardes Kuhn, já qualificado(a) nos autos, interpõe RECURSO ESPECIAL, com fundamento no art. 105, III, alínea \"a\", da Constituição Federal, contra o acórdão da 16ª Câmara Cível julgado em 9 de junho de 2026, integrado pelo julgamento dos embargos de declaração em 7 de julho de 2026, pelas razões a seguir.\n\nI. CABIMENTO E TEMPESTIVIDADE\nO recurso é tempestivo, o preparo foi recolhido ou é dispensado, e a representação está regular. Trata-se de causa decidida em última instância por este Tribunal.\n\nII. DA NEGATIVA DE PRESTAÇÃO JURISDICIONAL: ARTS. 489, § 1º, IV, E 1.022, II, DO CPC\nNa apelação, o recorrente apresentou duas defesas: o benefício de ordem e a exoneração da fiança, comunicada por escrito à locadora em dezembro de 2022, quando a locação já vigorava por prazo indeterminado. O acórdão tratou apenas da primeira.\nOpostos embargos de declaração para que o órgão julgador examinasse a exoneração, a resposta foi a de que o recurso pretendia rediscutir o mérito. Não havia o que rediscutir, porque o ponto nunca foi discutido.\nA omissão é relevante. Se a exoneração for reconhecida, o fiador só responde pelos efeitos da fiança por cento e vinte dias depois da notificação, e a dívida cobrada vai de março a outubro de 2023. O exame do ponto pode, assim, afastar a maior parte da condenação.\nO art. 1.022, II, do CPC impõe suprir a omissão sobre ponto a respeito do qual o órgão devia se pronunciar, e o art. 489, § 1º, IV, considera não fundamentada a decisão que não enfrenta argumento capaz de infirmar a conclusão adotada.\n\nIII. PEDIDO\nDiante do exposto, pede o provimento do recurso, para que se anule o acórdão dos embargos de declaração e se determine novo julgamento, com exame da exoneração.\n\nCuritiba, 7 de agosto de 2026.\nAdvogado(a) do(a) recorrente\n"
+  }
+ ],
+ "gabarito": {
+  "dados": {
+   "autos": "0000007-73.2025.8.16.9999",
+   "recorrente": "Dirceu Mainardes Kuhn",
+   "recorrido": "Imobiliária Alto da Glória Ltda.",
+   "orgao": "16ª Câmara Cível",
+   "alineas": "a",
+   "decisao": "acordao",
+   "embargos": "rejeitados",
+   "contrarrazoes": ""
+  },
+  "questoes": [
+   {
+    "numero": "1",
+    "titulo": "Negativa de prestação jurisdicional",
+    "argumento": "o órgão julgador não examinou a exoneração da fiança, apesar dos embargos de declaração",
+    "argumentoTrecho": "Não havia o que rediscutir, porque o ponto nunca foi discutido",
+    "dispositivos": "art. 489, § 1º, IV, do CPC; art. 1.022, II, do CPC",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "negativa de prestação jurisdicional; omissão relevante; embargos de declaração; retorno dos autos"
+   }
+  ],
+  "requisitos": [
+   {
+    "numero": "1",
+    "objeto": "subsiste",
+    "norma": "federal",
+    "omissao": "omisso",
+    "fundamentacao": "sim",
+    "prequestionamento": "sim",
+    "fundamentos": "sim",
+    "fatos": "nao",
+    "jurisprudencia": "nao",
+    "divergencia": "nao",
+    "precedentes": "REsp 2.285.563, Segunda Turma, j. 08/10/2026",
+    "motivoAdmissao": "O ponto foi levado à apelação (consta do relatório) e aos embargos, é capaz de mudar o resultado e não foi examinado em nenhum dos dois acórdãos. O STJ anula o acórdão nessa situação (REsp 2.285.563, Segunda Turma, 08/10/2026)."
+   }
+  ]
+ }
+}

@@ -1,0 +1,61 @@
+{
+ "formato": "avaliacao-admissibilidade-1",
+ "processo": "Caso 10 - Reajuste em contrato de obra",
+ "criadoEm": "2026-12-28T00:00:00.000Z",
+ "instrucoes": "",
+ "arquivos": [
+  {
+   "name": "acordao.txt",
+   "role": "acordao",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n20ª CÂMARA CÍVEL\n\nAPELAÇÃO CÍVEL Nº 0000010-28.2025.8.16.9999\nAPELANTE: Construtora Vértice Sul Ltda.\nAPELADO: Condomínio Edifício Araucária Real\nRELATOR(A): Des. Beatriz Fontoura Lemos\n\nEMENTA: APELAÇÃO CÍVEL. CONTRATO DE EMPREITADA. REFORMA DE FACHADA. PEDIDO DE REAJUSTE. CLÁUSULA QUE CONDICIONA O REAJUSTE A ADITIVO ESCRITO. RECURSO NÃO PROVIDO.\n\nI. RELATÓRIO\nA construtora cobra diferença de reajuste do preço da obra. A sentença julgou o pedido improcedente, e a autora apela.\n\nII. VOTO\nA solução depende do que as partes combinaram. A cláusula oitava dispõe que o preço é fixo durante doze meses e que, ultrapassado esse prazo, poderá ser revisto pelo índice da construção civil, mediante termo aditivo.\nLida em conjunto com a cláusula décima segunda, que exige forma escrita para qualquer alteração do preço, a cláusula oitava não prevê reajuste automático. Ela apenas abre a possibilidade de nova negociação. As partes não assinaram aditivo.\nLogo, o reajuste não é devido.\nVoto por negar provimento ao recurso.\n\nIII. DISPOSITIVO\nAcordam os Desembargadores da 20ª Câmara Cível do Tribunal de Justiça do Estado do Paraná, por unanimidade de votos, em negar provimento ao recurso.\nCuritiba, 16 de junho de 2026.\nBeatriz Fontoura Lemos\nRelator(a)\n"
+  },
+  {
+   "name": "recurso-especial.txt",
+   "role": "recurso_especial",
+   "mimeType": "text/plain",
+   "textPreview": "EXCELENTÍSSIMO SENHOR DESEMBARGADOR 1º VICE-PRESIDENTE DO TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n\nAutos nº 0000010-28.2025.8.16.9999\n\nRECORRENTE: Construtora Vértice Sul Ltda.\nRECORRIDO: Condomínio Edifício Araucária Real\n\nConstrutora Vértice Sul Ltda., já qualificado(a) nos autos, interpõe RECURSO ESPECIAL, com fundamento no art. 105, III, alínea \"a\", da Constituição Federal, contra o acórdão da 20ª Câmara Cível julgado em 16 de junho de 2026, pelas razões a seguir.\n\nI. CABIMENTO E TEMPESTIVIDADE\nO recurso é tempestivo, o preparo foi recolhido ou é dispensado, e a representação está regular. Trata-se de causa decidida em última instância por este Tribunal.\n\nII. DA VIOLAÇÃO AOS ARTS. 113 E 422 DO CÓDIGO CIVIL\nA cláusula oitava do contrato garante o reajuste depois de doze meses. A expressão \"poderá ser revisto\" não cria simples faculdade: significa que, ultrapassado o prazo, o preço será corrigido pelo índice da construção civil. O termo aditivo ali mencionado é mera formalidade de registro, e não condição.\nO órgão julgador interpretou mal a cláusula e deixou de considerar a intenção das partes, que era preservar o valor da obra. A boa-fé, prevista nos arts. 113 e 422 do Código Civil, impõe a leitura defendida pela recorrente.\n\nIII. PEDIDO\nDiante do exposto, pede o provimento do recurso, para que se condene o recorrido ao pagamento do reajuste.\n\nCuritiba, 16 de julho de 2026.\nAdvogado(a) do(a) recorrente\n"
+  }
+ ],
+ "gabarito": {
+  "dados": {
+   "autos": "0000010-28.2025.8.16.9999",
+   "recorrente": "Construtora Vértice Sul Ltda.",
+   "recorrido": "Condomínio Edifício Araucária Real",
+   "orgao": "20ª Câmara Cível",
+   "alineas": "a",
+   "decisao": "acordao",
+   "embargos": "",
+   "contrarrazoes": ""
+  },
+  "questoes": [
+   {
+    "numero": "1",
+    "titulo": "Reajuste do preço da obra",
+    "argumento": "a cláusula contratual garante reajuste automático depois de doze meses",
+    "argumentoTrecho": "O órgão julgador interpretou mal a cláusula",
+    "dispositivos": "art. 113 do Código Civil; art. 422 do Código Civil",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "empreitada; reajuste do preço; interpretação de cláusula contratual; termo aditivo"
+   }
+  ],
+  "requisitos": [
+   {
+    "numero": "1",
+    "objeto": "subsiste",
+    "norma": "federal",
+    "omissao": "",
+    "fundamentacao": "sim",
+    "prequestionamento": "sim",
+    "fundamentos": "sim",
+    "fatos": "contrato",
+    "jurisprudencia": "naoVerificado",
+    "divergencia": "nao"
+   }
+  ]
+ }
+}

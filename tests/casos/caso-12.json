@@ -1,0 +1,61 @@
+{
+ "formato": "avaliacao-admissibilidade-1",
+ "processo": "Caso 12 - Infiltração entre vizinhos e artigo que não trata do assunto",
+ "criadoEm": "2026-12-28T00:00:00.000Z",
+ "instrucoes": "",
+ "arquivos": [
+  {
+   "name": "acordao.txt",
+   "role": "acordao",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n17ª CÂMARA CÍVEL\n\nAPELAÇÃO CÍVEL Nº 0000012-95.2025.8.16.9999\nAPELANTE: Osmar Lechinski\nAPELADO: Ilda Ferraresi Couto\nRELATOR(A): Des. Lúcia Helena Zattar\n\nEMENTA: APELAÇÃO CÍVEL. DIREITO DE VIZINHANÇA. INFILTRAÇÃO. INDENIZAÇÃO. PRESCRIÇÃO. DANO CONTÍNUO. PRAZO RENOVADO ENQUANTO DURA A INFILTRAÇÃO. RECURSO NÃO PROVIDO.\n\nI. RELATÓRIO\nA autora pede indenização pelos danos causados por infiltração vinda do imóvel do réu. A sentença julgou o pedido procedente. O réu apela e insiste na prescrição.\n\nII. VOTO\nÉ incontroverso que a infiltração começou em 2017, que continuava na data do ajuizamento, em 2023, e que cessou só em 2024.\nO prazo para a reparação civil é de três anos. O dano, porém, é contínuo. Enquanto a água entra no imóvel vizinho, a lesão se renova a cada dia, e o prazo não se inicia. Não há prescrição.\nO dever de reparar está demonstrado e não foi objeto do recurso.\nVoto por negar provimento ao recurso.\n\nIII. DISPOSITIVO\nAcordam os Desembargadores da 17ª Câmara Cível do Tribunal de Justiça do Estado do Paraná, por unanimidade de votos, em negar provimento ao recurso.\nCuritiba, 9 de junho de 2026.\nLúcia Helena Zattar\nRelator(a)\n"
+  },
+  {
+   "name": "recurso-especial.txt",
+   "role": "recurso_especial",
+   "mimeType": "text/plain",
+   "textPreview": "EXCELENTÍSSIMO SENHOR DESEMBARGADOR 1º VICE-PRESIDENTE DO TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n\nAutos nº 0000012-95.2025.8.16.9999\n\nRECORRENTE: Osmar Lechinski\nRECORRIDO: Ilda Ferraresi Couto\n\nOsmar Lechinski, já qualificado(a) nos autos, interpõe RECURSO ESPECIAL, com fundamento no art. 105, III, alínea \"a\", da Constituição Federal, contra o acórdão da 17ª Câmara Cível julgado em 9 de junho de 2026, pelas razões a seguir.\n\nI. CABIMENTO E TEMPESTIVIDADE\nO recurso é tempestivo, o preparo foi recolhido ou é dispensado, e a representação está regular. Trata-se de causa decidida em última instância por este Tribunal.\n\nII. DA PRESCRIÇÃO: VIOLAÇÃO AO ART. 1.277 DO CÓDIGO CIVIL\nA pretensão da recorrida está prescrita. A infiltração começou em 2017, e a ação só foi proposta em 2023. O acórdão considerou que o dano contínuo impede o início do prazo, mas essa conclusão eterniza os litígios entre vizinhos. O prazo de três anos deve correr do primeiro momento em que o dano se tornou conhecido, e não do fim da infiltração.\nAo decidir de modo diverso, o órgão julgador violou o art. 1.277 do Código Civil, que disciplina as relações entre vizinhos e exige equilíbrio e segurança jurídica nessas relações.\n\nIII. PEDIDO\nDiante do exposto, pede o provimento do recurso, para que se reconheça a prescrição.\n\nCuritiba, 9 de julho de 2026.\nAdvogado(a) do(a) recorrente\n"
+  }
+ ],
+ "gabarito": {
+  "dados": {
+   "autos": "0000012-95.2025.8.16.9999",
+   "recorrente": "Osmar Lechinski",
+   "recorrido": "Ilda Ferraresi Couto",
+   "orgao": "17ª Câmara Cível",
+   "alineas": "a",
+   "decisao": "acordao",
+   "embargos": "",
+   "contrarrazoes": ""
+  },
+  "questoes": [
+   {
+    "numero": "1",
+    "titulo": "Prescrição da pretensão de reparar dano contínuo",
+    "argumento": "o prazo corre do conhecimento do dano, e não do fim da infiltração",
+    "argumentoTrecho": "o órgão julgador violou o art. 1.277 do Código Civil, que disciplina as relações entre vizinhos",
+    "dispositivos": "art. 1.277 do Código Civil",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "infiltração; dano contínuo; prescrição; termo inicial; vizinhança"
+   }
+  ],
+  "requisitos": [
+   {
+    "numero": "1",
+    "objeto": "subsiste",
+    "norma": "federal",
+    "omissao": "",
+    "fundamentacao": "semComando",
+    "prequestionamento": "sim",
+    "fundamentos": "sim",
+    "fatos": "nao",
+    "jurisprudencia": "naoVerificado",
+    "divergencia": "nao"
+   }
+  ]
+ }
+}

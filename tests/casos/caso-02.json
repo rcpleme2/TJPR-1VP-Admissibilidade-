@@ -1,0 +1,63 @@
+{
+ "formato": "avaliacao-admissibilidade-1",
+ "processo": "Caso 02 - Usucapião judicial e planta com responsabilidade técnica",
+ "criadoEm": "2026-12-28T00:00:00.000Z",
+ "instrucoes": "",
+ "arquivos": [
+  {
+   "name": "acordao.txt",
+   "role": "acordao",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n17ª CÂMARA CÍVEL\n\nAPELAÇÃO CÍVEL Nº 0000002-51.2025.8.16.9999\nAPELANTE: Eunice Tavares Pontarolo\nAPELADO: Espólio de Benvindo Karas\nRELATOR(A): Des. Lúcia Helena Zattar\n\nEMENTA: APELAÇÃO CÍVEL. USUCAPIÃO EXTRAORDINÁRIA. IMÓVEL URBANO. PETIÇÃO INICIAL SEM PLANTA E MEMORIAL DESCRITIVO ASSINADOS POR PROFISSIONAL HABILITADO. EMENDA NÃO ATENDIDA. INDEFERIMENTO DA INICIAL. SENTENÇA MANTIDA. RECURSO NÃO PROVIDO.\n\nI. RELATÓRIO\nA autora ajuizou ação de usucapião extraordinária de um lote urbano. O juízo determinou a emenda da inicial, para a juntada de planta e memorial descritivo com anotação de responsabilidade técnica. A autora, beneficiária da gratuidade, juntou croqui, certidão da matrícula e fotografias, e pediu que a medição fosse feita por perito. A inicial foi indeferida.\n\nII. VOTO\nA discussão se resume a saber se a petição inicial da usucapião judicial deve vir acompanhada de planta e memorial assinados por profissional habilitado.\nEntendo que sim. A lei de registros públicos exige esses documentos de quem requer a usucapião diretamente no cartório. Seria incoerente dispensar, em juízo, o que se exige na via administrativa, pois o resultado prático das duas é o mesmo: a abertura ou a alteração da matrícula. A exigência vale, portanto, para as duas vias.\nA gratuidade da justiça não altera a conclusão, porque a parte pode recorrer a entidades de assistência técnica.\nNão se discute aqui o tempo nem a qualidade da posse, que não chegaram a ser examinados.\nVoto por negar provimento ao recurso.\n\nIII. DISPOSITIVO\nAcordam os Desembargadores da 17ª Câmara Cível do Tribunal de Justiça do Estado do Paraná, por unanimidade de votos, em negar provimento ao recurso.\nCuritiba, 23 de junho de 2026.\nLúcia Helena Zattar\nRelator(a)\n"
+  },
+  {
+   "name": "recurso-especial.txt",
+   "role": "recurso_especial",
+   "mimeType": "text/plain",
+   "textPreview": "EXCELENTÍSSIMO SENHOR DESEMBARGADOR 1º VICE-PRESIDENTE DO TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n\nAutos nº 0000002-51.2025.8.16.9999\n\nRECORRENTE: Eunice Tavares Pontarolo\nRECORRIDO: Espólio de Benvindo Karas\n\nEunice Tavares Pontarolo, já qualificado(a) nos autos, interpõe RECURSO ESPECIAL, com fundamento no art. 105, III, alínea \"a\", da Constituição Federal, contra o acórdão da 17ª Câmara Cível julgado em 23 de junho de 2026, pelas razões a seguir.\n\nI. CABIMENTO E TEMPESTIVIDADE\nO recurso é tempestivo, o preparo foi recolhido ou é dispensado, e a representação está regular. Trata-se de causa decidida em última instância por este Tribunal.\n\nII. SÍNTESE DO PROCESSO\nA autora ajuizou ação de usucapião extraordinária de um lote urbano. O órgão julgador decidiu negar provimento ao recurso.\n\nIII. AS RAZÕES DO RECURSO\nO acórdão recorrido violou o art. 216-A, II, da Lei nº 6.015/1973 e os arts. 319 e 320 do CPC.\nO art. 216-A disciplina o pedido de usucapião processado diretamente perante o cartório de registro de imóveis. É nesse procedimento, sem juiz e sem perícia, que a lei exige planta e memorial com anotação de responsabilidade técnica. O órgão julgador estendeu a exigência à ação judicial por entender incoerente a diferença de tratamento. Mas a diferença tem razão de ser: o oficial de registro não produz prova, enquanto o juiz pode determinar a perícia.\nOs arts. 319 e 320 do CPC exigem da inicial os documentos indispensáveis. Croqui, matrícula e confrontantes bastam para individualizar o lote. Nenhuma norma manda juntar laudo de engenheiro.\nA alternativa apontada no acórdão, a de procurar entidades de assistência técnica, também não se sustenta. A gratuidade abrange a perícia, conforme o art. 98, § 1º, VI, do CPC, e transferir o custo à parte pobre é negar-lhe o acesso à ação.\n\nIV. PEDIDO\nDiante do exposto, pede o provimento do recurso, para que se casse a sentença e se determine o prosseguimento da ação.\n\nCuritiba, 23 de julho de 2026.\nAdvogado(a) do(a) recorrente\n"
+  }
+ ],
+ "gabarito": {
+  "dados": {
+   "autos": "0000002-51.2025.8.16.9999",
+   "recorrente": "Eunice Tavares Pontarolo",
+   "recorrido": "Espólio de Benvindo Karas",
+   "orgao": "17ª Câmara Cível",
+   "alineas": "a",
+   "decisao": "acordao",
+   "embargos": "",
+   "contrarrazoes": ""
+  },
+  "questoes": [
+   {
+    "numero": "1",
+    "titulo": "Documentos da inicial na usucapião judicial",
+    "argumento": "a exigência de planta com responsabilidade técnica só vale para a usucapião extrajudicial",
+    "argumentoTrecho": "O art. 216-A disciplina o pedido de usucapião processado diretamente perante o cartório de registro de imóveis",
+    "dispositivos": "art. 216-A, II, da Lei nº 6.015/1973; arts. 319 e 320 do CPC; art. 98, § 1º, VI, do CPC",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "usucapião extraordinária; memorial descritivo; anotação de responsabilidade técnica; usucapião extrajudicial"
+   }
+  ],
+  "requisitos": [
+   {
+    "numero": "1",
+    "objeto": "subsiste",
+    "norma": "federal",
+    "omissao": "",
+    "fundamentacao": "sim",
+    "prequestionamento": "sim",
+    "fundamentos": "sim",
+    "fatos": "nao",
+    "jurisprudencia": "nao",
+    "divergencia": "nao",
+    "precedentes": "REsp 2.217.542, Terceira Turma, j. 14/09/2026",
+    "motivoAdmissao": "O acórdão não cita o art. 216-A, mas decide exatamente a matéria que ele regula ao estender a exigência do cartório ao juízo; há prequestionamento implícito. Os dois fundamentos foram atacados e não há prova a rever. O STJ decidiu em sentido contrário (REsp 2.217.542, Terceira Turma, 14/09/2026)."
+   }
+  ]
+ }
+}

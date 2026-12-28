@@ -1,0 +1,80 @@
+{
+ "formato": "avaliacao-admissibilidade-1",
+ "processo": "Caso 24 - Empresa sem bens e pedido de atingir os sócios",
+ "criadoEm": "2026-12-28T00:00:00.000Z",
+ "instrucoes": "",
+ "arquivos": [
+  {
+   "name": "acordao.txt",
+   "role": "acordao",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n15ª CÂMARA CÍVEL\n\nAGRAVO DE INSTRUMENTO Nº 0000024-12.2025.8.16.9999\nAGRAVANTE: Fomento Mercantil Ipê Ltda.\nAGRAVADO: Confecções Linha Fina Ltda. e outros\nRELATOR(A): Des. Fernando Zanlorenzi\n\nEMENTA: AGRAVO DE INSTRUMENTO. EXECUÇÃO. DESCONSIDERAÇÃO DA PERSONALIDADE JURÍDICA. FALTA DE BENS E ENCERRAMENTO IRREGULAR. INSUFICIÊNCIA. ART. 50 DO CÓDIGO CIVIL. TEMA 1.210/STJ. RECURSO NÃO PROVIDO.\n\nI. RELATÓRIO\nA exequente pede que a execução alcance os sócios da devedora, que encerrou as atividades sem baixa na junta comercial e não tem bens. O juízo indeferiu o incidente.\n\nII. VOTO\nA relação entre as partes é empresarial. O pedido se apoia em dois fatos: não foram encontrados bens penhoráveis, e a empresa fechou sem baixa regular.\nEsses fatos não bastam. No Tema 1.210, o STJ fixou que a desconsideração, nas relações civis e empresariais, exige a comprovação de abuso, por desvio de finalidade ou confusão patrimonial, e que a falta de bens e o encerramento irregular são insuficientes. A agravante não alegou desvio nem confusão.\nVoto por negar provimento ao recurso.\n\nIII. DISPOSITIVO\nAcordam os Desembargadores da 15ª Câmara Cível do Tribunal de Justiça do Estado do Paraná, por unanimidade de votos, em negar provimento ao recurso.\nCuritiba, 7 de julho de 2026.\nFernando Zanlorenzi\nRelator(a)\n"
+  },
+  {
+   "name": "acordao-embargos.txt",
+   "role": "acordao_embargos",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n15ª CÂMARA CÍVEL\n\nEMBARGOS DE DECLARAÇÃO Nº 0000024-12.2025.8.16.9999/1\nEMBARGANTE: Fomento Mercantil Ipê Ltda.\nEMBARGADO: Confecções Linha Fina Ltda. e outros\nRELATOR(A): Des. Fernando Zanlorenzi\n\nEMENTA: EMBARGOS DE DECLARAÇÃO. VÍCIOS DO ART. 1.022 DO CPC. INEXISTÊNCIA. EMBARGOS REJEITADOS.\n\nI. RELATÓRIO E VOTO\nA embargante afirma que o encerramento irregular prova, por si, o abuso da personalidade jurídica.\nO acórdão examinou o ponto e decidiu, com base no Tema 1.210, que o encerramento irregular é insuficiente. Não há omissão, contradição, obscuridade ou erro material.\nVoto por rejeitar os embargos.\n\nII. DISPOSITIVO\nAcordam os Desembargadores da 15ª Câmara Cível do Tribunal de Justiça do Estado do Paraná, por unanimidade de votos, em rejeitar os embargos de declaração.\nCuritiba, 4 de agosto de 2026.\nFernando Zanlorenzi\nRelator(a)\n"
+  },
+  {
+   "name": "recurso-especial.txt",
+   "role": "recurso_especial",
+   "mimeType": "text/plain",
+   "textPreview": "EXCELENTÍSSIMO SENHOR DESEMBARGADOR 1º VICE-PRESIDENTE DO TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n\nAutos nº 0000024-12.2025.8.16.9999\n\nRECORRENTE: Fomento Mercantil Ipê Ltda.\nRECORRIDO: Confecções Linha Fina Ltda. e outros\n\nFomento Mercantil Ipê Ltda., já qualificado(a) nos autos, interpõe RECURSO ESPECIAL, com fundamento no art. 105, III, alínea \"a\", da Constituição Federal, contra o acórdão da 15ª Câmara Cível julgado em 7 de julho de 2026, integrado pelo julgamento dos embargos de declaração em 4 de agosto de 2026, pelas razões a seguir.\n\nI. CABIMENTO E TEMPESTIVIDADE\nO recurso é tempestivo, o preparo foi recolhido ou é dispensado, e a representação está regular. Trata-se de causa decidida em última instância por este Tribunal.\n\nII. DA OFENSA AO ART. 1.022 DO CPC\nO acórdão que julgou os embargos de declaração não sanou os vícios apontados e violou o art. 1.022 do CPC. O órgão julgador tinha o dever de se manifestar sobre todos os pontos relevantes suscitados pela recorrente e não o fez, o que impõe a nulidade do julgamento.\nIII. DA DESCONSIDERAÇÃO DA PERSONALIDADE JURÍDICA: ART. 50 DO CÓDIGO CIVIL\nA recorrida fechou as portas sem dar baixa na junta comercial e não deixou bens. Quem encerra a empresa desse modo abusa da personalidade jurídica, pois usa a sociedade como escudo contra os credores. O art. 50 do Código Civil autoriza que a execução alcance os sócios nessa situação. O acórdão, ao exigir prova de desvio de finalidade ou confusão patrimonial, tornou inútil o instituto.\n\nIV. PEDIDO\nDiante do exposto, pede o provimento do recurso, para que se anule o acórdão dos embargos ou se defira a desconsideração.\n\nCuritiba, 28 de agosto de 2026.\nAdvogado(a) do(a) recorrente\n"
+  }
+ ],
+ "gabarito": {
+  "dados": {
+   "autos": "0000024-12.2025.8.16.9999",
+   "recorrente": "Fomento Mercantil Ipê Ltda.",
+   "recorrido": "Confecções Linha Fina Ltda. e outros",
+   "orgao": "15ª Câmara Cível",
+   "alineas": "a",
+   "decisao": "acordao",
+   "embargos": "rejeitados",
+   "contrarrazoes": ""
+  },
+  "questoes": [
+   {
+    "numero": "1",
+    "titulo": "Negativa de prestação jurisdicional",
+    "argumento": "o acórdão dos embargos não sanou os vícios apontados",
+    "argumentoTrecho": "O órgão julgador tinha o dever de se manifestar sobre todos os pontos relevantes suscitados pela recorrente e não o fez",
+    "dispositivos": "art. 1.022 do CPC",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "negativa de prestação jurisdicional; alegação genérica; embargos de declaração"
+   },
+   {
+    "numero": "2",
+    "titulo": "Desconsideração da personalidade jurídica",
+    "argumento": "o encerramento irregular e a falta de bens autorizam atingir os sócios",
+    "argumentoTrecho": "Quem encerra a empresa desse modo abusa da personalidade jurídica",
+    "dispositivos": "art. 50 do Código Civil",
+    "tema": "conforme",
+    "temaNum": "1210",
+    "temaTribunal": "STJ",
+    "temaJustificativa": "O acórdão aplicou o Tema 1.210/STJ, julgado em 07/05/2026, que considera insuficientes exatamente os dois fatos alegados.",
+    "temasExaminados": "",
+    "termosBusca": "desconsideração da personalidade jurídica; ausência de bens; encerramento irregular"
+   }
+  ],
+  "requisitos": [
+   {
+    "numero": "1",
+    "objeto": "subsiste",
+    "norma": "federal",
+    "omissao": "generico",
+    "fundamentacao": "sim",
+    "prequestionamento": "sim",
+    "fundamentos": "sim",
+    "fatos": "nao",
+    "jurisprudencia": "naoVerificado",
+    "divergencia": "nao"
+   }
+  ]
+ }
+}

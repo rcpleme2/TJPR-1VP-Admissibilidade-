@@ -1,0 +1,61 @@
+{
+ "formato": "avaliacao-admissibilidade-1",
+ "processo": "Caso 22 - Colheitadeira com defeito e premissa invertida",
+ "criadoEm": "2026-12-28T00:00:00.000Z",
+ "instrucoes": "",
+ "arquivos": [
+  {
+   "name": "acordao.txt",
+   "role": "acordao",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n7ª CÂMARA CÍVEL\n\nAPELAÇÃO CÍVEL Nº 0000022-42.2025.8.16.9999\nAPELANTE: Agropecuária Três Marcos Ltda.\nAPELADO: Máquinas Cascavel Comércio Ltda.\nRELATOR(A): Des. Débora Lins Carneiro\n\nEMENTA: APELAÇÃO CÍVEL. COMPRA E VENDA DE COLHEITADEIRA USADA. VÍCIO REDIBITÓRIO. DECADÊNCIA. PRAZO DO ART. 445 DO CÓDIGO CIVIL. MATÉRIA DE DIREITO. RECURSO NÃO PROVIDO.\n\nI. RELATÓRIO\nA autora comprou uma colheitadeira usada em 5 de janeiro de 2024 e a recebeu no mesmo dia. Em 20 de maio de 2024, ajuizou ação para desfazer o negócio, por defeito no motor. A sentença reconheceu a decadência.\n\nII. VOTO\nO adquirente de bem móvel decai do direito de desfazer o negócio em trinta dias, contados da entrega efetiva, conforme o art. 445, caput, do Código Civil. O § 1º desse artigo prevê prazo maior quando o vício, por sua natureza, só puder ser conhecido mais tarde.\nO perito verificou que o vazamento de óleo e a perda de potência eram perceptíveis no primeiro uso, em exame comum de quem trabalha com esse tipo de máquina. O operador da autora confirmou, em depoimento, que notou o problema na primeira semana. O vício, portanto, era aparente ou de fácil constatação.\nAplica-se o prazo de trinta dias, que terminou em fevereiro de 2024.\nVoto por negar provimento ao recurso.\n\nIII. DISPOSITIVO\nAcordam os Desembargadores da 7ª Câmara Cível do Tribunal de Justiça do Estado do Paraná, por unanimidade de votos, em negar provimento ao recurso.\nCuritiba, 28 de julho de 2026.\nDébora Lins Carneiro\nRelator(a)\n"
+  },
+  {
+   "name": "recurso-especial.txt",
+   "role": "recurso_especial",
+   "mimeType": "text/plain",
+   "textPreview": "EXCELENTÍSSIMO SENHOR DESEMBARGADOR 1º VICE-PRESIDENTE DO TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n\nAutos nº 0000022-42.2025.8.16.9999\n\nRECORRENTE: Agropecuária Três Marcos Ltda.\nRECORRIDO: Máquinas Cascavel Comércio Ltda.\n\nAgropecuária Três Marcos Ltda., já qualificado(a) nos autos, interpõe RECURSO ESPECIAL, com fundamento no art. 105, III, alínea \"a\", da Constituição Federal, contra o acórdão da 7ª Câmara Cível julgado em 28 de julho de 2026, pelas razões a seguir.\n\nI. CABIMENTO E TEMPESTIVIDADE\nO recurso é tempestivo, o preparo foi recolhido ou é dispensado, e a representação está regular. Trata-se de causa decidida em última instância por este Tribunal.\n\nII. DA VIOLAÇÃO AO ART. 445, § 1º, DO CÓDIGO CIVIL\nA própria ementa do acórdão reconhece que se trata de matéria de direito. A recorrente aceita integralmente os fatos descritos no acórdão e discute apenas a norma aplicável.\nSendo oculto o vício do motor, que só se revelou em abril de 2024, com a máquina em plena colheita, o prazo é o do art. 445, § 1º, do Código Civil: até cento e oitenta dias, contados da ciência. O vazamento percebido na primeira semana era pequeno e não permitia conhecer a gravidade do defeito, que só o desmonte do motor revelou.\nA ação de maio de 2024 é, assim, tempestiva. O acórdão aplicou o caput quando devia aplicar o § 1º.\n\nIII. PEDIDO\nDiante do exposto, pede o provimento do recurso, para que se afaste a decadência.\n\nCuritiba, 28 de agosto de 2026.\nAdvogado(a) do(a) recorrente\n"
+  }
+ ],
+ "gabarito": {
+  "dados": {
+   "autos": "0000022-42.2025.8.16.9999",
+   "recorrente": "Agropecuária Três Marcos Ltda.",
+   "recorrido": "Máquinas Cascavel Comércio Ltda.",
+   "orgao": "7ª Câmara Cível",
+   "alineas": "a",
+   "decisao": "acordao",
+   "embargos": "",
+   "contrarrazoes": ""
+  },
+  "questoes": [
+   {
+    "numero": "1",
+    "titulo": "Prazo para reclamar do vício da máquina",
+    "argumento": "o vício era oculto, e o prazo é o do § 1º do art. 445",
+    "argumentoTrecho": "Sendo oculto o vício do motor, que só se revelou em abril de 2024",
+    "dispositivos": "art. 445, § 1º, do Código Civil",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "vício redibitório; decadência; vício oculto; prazo; máquina usada"
+   }
+  ],
+  "requisitos": [
+   {
+    "numero": "1",
+    "objeto": "subsiste",
+    "norma": "federal",
+    "omissao": "",
+    "fundamentacao": "sim",
+    "prequestionamento": "sim",
+    "fundamentos": "sim",
+    "fatos": "provas",
+    "jurisprudencia": "naoVerificado",
+    "divergencia": "nao"
+   }
+  ]
+ }
+}

@@ -1,0 +1,62 @@
+{
+ "formato": "avaliacao-admissibilidade-1",
+ "processo": "Caso 16 - Doação do avô e neto que pede a nulidade",
+ "criadoEm": "2026-12-28T00:00:00.000Z",
+ "instrucoes": "",
+ "arquivos": [
+  {
+   "name": "acordao.txt",
+   "role": "acordao",
+   "mimeType": "text/plain",
+   "textPreview": "TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n12ª CÂMARA CÍVEL\n\nAPELAÇÃO CÍVEL Nº 0000016-35.2025.8.16.9999\nAPELANTE: Caio Bertolini Sampaio\nAPELADO: Marcela Bertolini Assad\nRELATOR(A): Des. Cláudio Bevilacqua Nunes\n\nEMENTA: APELAÇÃO CÍVEL. DOAÇÃO INOFICIOSA. AÇÃO DE NULIDADE PROPOSTA POR NETO. PRESCRIÇÃO. ILEGITIMIDADE. PAI DO AUTOR VIVO. DUPLO FUNDAMENTO. RECURSO NÃO PROVIDO.\n\nI. RELATÓRIO\nO autor, neto do doador, pede a nulidade de doação de imóvel feita em 2004 à ré, sua tia, por exceder a parte disponível. A ação é de 2019. A sentença extinguiu o processo.\n\nII. VOTO\nA sentença deve ser mantida por dois fundamentos, cada um deles suficiente.\nO primeiro é a prescrição. O prazo é de dez anos e corre do registro da doação, ocorrido em agosto de 2004. A ação foi proposta em fevereiro de 2019.\nO segundo é a ilegitimidade do autor. O seu pai, filho do doador, está vivo e é o herdeiro necessário. Entre os descendentes, os de grau mais próximo excluem os mais remotos, conforme o art. 1.833 do Código Civil. O neto não tem legítima a defender e não pode pedir a nulidade em nome próprio.\nVoto por negar provimento ao recurso.\n\nIII. DISPOSITIVO\nAcordam os Desembargadores da 12ª Câmara Cível do Tribunal de Justiça do Estado do Paraná, por unanimidade de votos, em negar provimento ao recurso.\nCuritiba, 28 de julho de 2026.\nCláudio Bevilacqua Nunes\nRelator(a)\n"
+  },
+  {
+   "name": "recurso-especial.txt",
+   "role": "recurso_especial",
+   "mimeType": "text/plain",
+   "textPreview": "EXCELENTÍSSIMO SENHOR DESEMBARGADOR 1º VICE-PRESIDENTE DO TRIBUNAL DE JUSTIÇA DO ESTADO DO PARANÁ\n\nAutos nº 0000016-35.2025.8.16.9999\n\nRECORRENTE: Caio Bertolini Sampaio\nRECORRIDO: Marcela Bertolini Assad\n\nCaio Bertolini Sampaio, já qualificado(a) nos autos, interpõe RECURSO ESPECIAL, com fundamento no art. 105, III, alínea \"a\", da Constituição Federal, contra o acórdão da 12ª Câmara Cível julgado em 28 de julho de 2026, pelas razões a seguir.\n\nI. CABIMENTO E TEMPESTIVIDADE\nO recurso é tempestivo, o preparo foi recolhido ou é dispensado, e a representação está regular. Trata-se de causa decidida em última instância por este Tribunal.\n\nII. DA INEXISTÊNCIA DE PRESCRIÇÃO: ARTS. 189 E 549 DO CÓDIGO CIVIL\nO art. 549 do Código Civil declara nula a doação quanto à parte que exceder à de que o doador, no momento da liberalidade, poderia dispor em testamento. O negócio nulo não se confirma com o tempo.\nMesmo que se admita a prescrição, o prazo só pode correr do nascimento da pretensão, como dispõe o art. 189 do Código Civil. O recorrente só soube da doação em 2017, com a abertura do inventário do avô. Antes disso, não podia agir. O registro em cartório não supre a falta de conhecimento efetivo.\nO acórdão recorrido contou o prazo do registro e, com isso, premiou a ocultação do ato. A ação, proposta em 2019, é tempestiva.\n\nIII. PEDIDO\nDiante do exposto, pede o provimento do recurso, para que se afaste a prescrição e se julgue o mérito.\n\nCuritiba, 28 de agosto de 2026.\nAdvogado(a) do(a) recorrente\n"
+  }
+ ],
+ "gabarito": {
+  "dados": {
+   "autos": "0000016-35.2025.8.16.9999",
+   "recorrente": "Caio Bertolini Sampaio",
+   "recorrido": "Marcela Bertolini Assad",
+   "orgao": "12ª Câmara Cível",
+   "alineas": "a",
+   "decisao": "acordao",
+   "embargos": "",
+   "contrarrazoes": ""
+  },
+  "questoes": [
+   {
+    "numero": "1",
+    "titulo": "Prescrição da ação de nulidade de doação",
+    "argumento": "o prazo corre do conhecimento do ato, e não do registro",
+    "argumentoTrecho": "A ação, proposta em 2019, é tempestiva",
+    "dispositivos": "art. 189 do Código Civil; art. 549 do Código Civil",
+    "tema": "nao",
+    "temaNum": "",
+    "temaTribunal": "",
+    "temaJustificativa": "Nenhum tema repetitivo ou de repercussão geral decide a questão.",
+    "temasExaminados": "",
+    "termosBusca": "doação inoficiosa; prescrição; termo inicial; registro; legitimidade do neto"
+   }
+  ],
+  "requisitos": [
+   {
+    "numero": "1",
+    "objeto": "subsiste",
+    "norma": "federal",
+    "omissao": "",
+    "fundamentacao": "sim",
+    "prequestionamento": "sim",
+    "fundamentos": "naoAtacou",
+    "fatos": "nao",
+    "jurisprudencia": "naoVerificado",
+    "divergencia": "nao",
+    "fundamentoNaoAtacado": "o autor é neto do doador e não tem legitimidade, porque o seu pai, herdeiro necessário, está vivo"
+   }
+  ]
+ }
+}
