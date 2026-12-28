@@ -647,6 +647,12 @@ const CAMPOS_DADOS_TELA: Array<{
     },
   },
   {
+    k: 'recursoExtraordinario',
+    rotulo: 'Há recurso extraordinário concomitante?',
+    tipo: 'select',
+    opcoes: { '': 'Não informado', nao: 'Não', sim: 'Sim' },
+  },
+  {
     k: 'decisao',
     rotulo: 'Decisão recorrida',
     tipo: 'select',
@@ -1150,7 +1156,7 @@ export const AssistenteView: React.FC<Props> = ({
             const des = desfechoNoExame(r, q);
             const situacoes = new Map(situacaoRequisitos(r, q).map((s) => [s.conclusao, s]));
             const arrastada = des === 'INADMITIR' && r.questoes.some((x) => desfechoNoExame(r, x) === 'ADMITIR');
-            const obs = obicesDaQuestao(q, req);
+            const obs = obicesDaQuestao(q, req, r.dados);
             const temRequisitos = Boolean(req);
             const conclusoes: Conclusao[] = ['tema', ...(req ? CONCLUSOES_REQUISITOS.filter((c) => (c === 'norma' ? req.norma.trim() : c === 'objeto' ? req.objeto?.trim() || !r.aprovacao : true)) : [])];
             return (

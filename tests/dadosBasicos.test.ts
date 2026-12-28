@@ -45,7 +45,7 @@ describe('dados básicos lidos das peças, sem IA', () => {
     expect(extrairDadosBasicos([{ papel: 'recurso_especial', texto: 'Recorrente foi intimada em 1º de maio\nRECORRENTE NÃO TEM LEGITIMIDADE\nRecorrida apresentou defesa' }])).toEqual({});
   });
   it('a publicação pedida depende das peças juntadas', () => {
-    const fixos = ['autos', 'recorrente', 'recorrido'];
+    const fixos = ['autos', 'recorrente', 'recorrido', 'recursoExtraordinario'];
     expect(camposBasicosDe([])).toEqual(fixos);
     expect(camposBasicosDe(['recurso_especial'])).toEqual(fixos);
     expect(camposBasicosDe(['acordao', 'recurso_especial'])).toEqual([...fixos, 'dataAcordao', 'publicacaoAcordao']);

@@ -11,7 +11,7 @@ import { problemasDosBasicos } from './components/DadosBasicosForm';
 import { dadosDasPecas, extrairDadosBasicos } from '../shared/dadosBasicos';
 import { ListaAnalises } from './components/ListaAnalises';
 import { ProcessandoExame } from './components/ProcessandoExame';
-import { camposBasicosDe, comRequisitos, faltamRequisitos, normalizarRevisao, passoAtual, tarefasDaRevisao, type ItemRevisaoIa, questoesParaRequisitos, resultadoInicial, type CampoBasico, type DadosBasicos, type ItemVerificacao, type LogEtapa, type Requisitos, type ResultadoAssistente } from '../shared/assistente';
+import { recursoExtraordinarioDe, camposBasicosDe, comRequisitos, faltamRequisitos, normalizarRevisao, passoAtual, tarefasDaRevisao, type ItemRevisaoIa, questoesParaRequisitos, resultadoInicial, type CampoBasico, type DadosBasicos, type ItemVerificacao, type LogEtapa, type Requisitos, type ResultadoAssistente } from '../shared/assistente';
 import {
   AdmissibilityAnalysisResult,
   ChecklistStatus,
@@ -603,7 +603,7 @@ export default function App() {
   const basicosLidos = useMemo(() => (semResultado ? extrairDadosBasicos(files.filter((f) => !f.extraindo).map((f) => ({ papel: f.role, texto: f.textPreview ?? '' }))) : {}), [files, semResultado]);
   // só o que está na tela vale: a publicação do acórdão recorrido sai quando se junta o dos embargos
   const camposNaTela = camposBasicosDe(files.map((f) => f.role));
-  const basicos: DadosBasicos = Object.fromEntries(Object.entries({ ...basicosLidos, ...basicosCorrigidos }).filter(([c]) => camposNaTela.includes(c as CampoBasico)));
+  const basicos: DadosBasicos = Object.fromEntries(Object.entries({ recursoExtraordinario: 'nao', ...basicosLidos, ...basicosCorrigidos }).filter(([c]) => camposNaTela.includes(c as CampoBasico)));
   useEffect(() => {
     // outro exame: as correções eram das peças retiradas
     if (!files.length) setBasicosCorrigidos({});
@@ -768,7 +768,7 @@ export default function App() {
   const pedirConferencia = async <T extends { log: LogEtapa[] }>(
     etapa: 'verificacao' | 'revisao',
     motor: Provedor,
-    r: Pick<ResultadoAssistente, 'meta' | 'instrucoes'>,
+    r: Pick<ResultadoAssistente, 'meta' | 'instrucoes' | 'dados'>,
     corpo: Required<Pick<ParametrosAssistente, 'questoes' | 'requisitos'>> & Pick<ParametrosAssistente, 'tarefas'>,
     chamar: (p: ParametrosAssistente) => Promise<T>,
     aplicar: (resp: T) => void,
@@ -799,6 +799,7 @@ export default function App() {
         apiKey: chaveDe(motor),
         files,
         instrucoes: r.instrucoes ?? '',
+        recursoExtraordinario: recursoExtraordinarioDe(r.dados),
         prompts,
         ...corpo,
         anonimo,
@@ -832,7 +833,7 @@ export default function App() {
   };
 
   /** Verificação independente do pedido 3: o verificador confere as respostas do analista (não as correções da pessoa). */
-  const rodarVerificacao = async (r: Pick<ResultadoAssistente, 'questoes' | 'meta' | 'documentos' | 'instrucoes'>, reqs: Requisitos[]) => {
+  const rodarVerificacao = async (r: Pick<ResultadoAssistente, 'questoes' | 'meta' | 'documentos' | 'instrucoes' | 'dados'>, reqs: Requisitos[]) => {
     if (!verificadorApi || !reqs.length) return 'feita';
     if (!pecasProntas(r)) {
       setVerEstado({});
@@ -895,6 +896,7 @@ export default function App() {
         apiKey: chaveDe(provider),
         files,
         instrucoes: r.instrucoes ?? '',
+        recursoExtraordinario: recursoExtraordinarioDe(r.dados),
         prompts,
         questoes: qs,
         anonimo,
@@ -1149,6 +1151,7 @@ export default function App() {
         apiKey: chaveDe(provider),
         files,
         instrucoes: notes,
+        recursoExtraordinario: recursoExtraordinarioDe(basicos),
         prompts,
         anonimo,
         signal: controller.signal,

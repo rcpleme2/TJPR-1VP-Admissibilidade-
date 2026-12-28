@@ -23,7 +23,7 @@ describe('casos fictícios da avaliação', () => {
     for (const q of g.questoes) expect(recurso).toContain(q.argumentoTrecho);
     const obtido = g.questoes.map((q) => {
       const r = g.requisitos.find((x) => x.numero === q.numero);
-      const d = desfechoQuestao(q, r, g.dados.alineas);
+      const d = desfechoQuestao(q, r, g.dados);
       // Sem óbice e sem precedente verificado: a conclusão esperada é a verificação humana.
       return d === 'NAO_EXAMINADA' && r?.jurisprudencia === 'naoVerificado' ? 'VERIFICAR' : d;
     });

@@ -31,6 +31,8 @@ export interface ConfigMotor {
   usarChaveDoServidor: boolean;
   /** Claude: envio em lote (metade do preço dos tokens; a resposta pode demorar alguns minutos). */
   loteClaude: boolean;
+  /** Versão dos padrões já aplicada a esta configuração (ver `comPadraoNovo`). */
+  padroes: number;
   /** Última lista de modelos consultada em cada provedor. */
   modelosDisponiveis: Record<Provedor, Array<{ id: string; nome: string }>>;
   /** Modelo de cada nível para a chave, na última consulta. */
@@ -47,6 +49,7 @@ export const CONFIG_PADRAO: ConfigMotor = {
   // havendo chave geral, ela é usada por padrão (a própria chave é opcional)
   usarChaveDoServidor: true,
   loteClaude: true,
+  padroes: 2,
   modelosDisponiveis: { gemini: [], claude: [], gpt: [] },
 };
 
@@ -62,10 +65,25 @@ function etapasValidas(e: any, padrao: ConfigMotor['etapas']): ConfigMotor['etap
   return Object.fromEntries(ETAPAS_ASSISTENTE.map((k) => [k, e?.[k] === '' || (NIVEIS as readonly unknown[]).includes(e?.[k]) ? e[k] : padrao[k]])) as ConfigMotor['etapas'];
 }
 
+/**
+ * Padrão 2: no Gemini, o nível mínimo sugerido passou a ser o intermediário (Flash) em todas as etapas. O básico (Flash-Lite)
+ * errou demais na revisão contrária. Troca uma única vez quem estava no básico; depois disso, vale o que a pessoa escolher.
+ */
+export function comPadraoNovo(c: ConfigMotor, padroes: unknown): ConfigMotor {
+  if (typeof padroes === 'number' && padroes >= 2) return { ...c, padroes };
+  const usaGemini = c.papeis.analista === 'gemini' || c.papeis.verificador === 'gemini';
+  return {
+    ...c,
+    padroes: 2,
+    model: { ...c.model, gemini: nivelDoValor(c.model.gemini) === 'basico' ? valorNivel('intermediario') : c.model.gemini },
+    etapas: usaGemini ? (Object.fromEntries(ETAPAS_ASSISTENTE.map((e) => [e, c.etapas[e] === 'basico' ? '' : c.etapas[e]])) as ConfigMotor['etapas']) : c.etapas,
+  };
+}
+
 /** Aplica as preferências guardadas na conta (as mesmas no site e na extensão) sobre a configuração local. */
 export function comPreferencias(c: ConfigMotor, p: Record<string, any>): ConfigMotor {
   const prov = (PROVEDORES as readonly string[]).includes(p.provider) ? (p.provider as Provedor) : c.provider;
-  return {
+  return comPadraoNovo({
     ...c,
     provider: prov,
     papeis: p.papeis ? papeisValidos(p.papeis, prov) : c.papeis,
@@ -74,7 +92,7 @@ export function comPreferencias(c: ConfigMotor, p: Record<string, any>): ConfigM
     usarChaveDoServidor: typeof p.usarChaveDoServidor === 'boolean' ? p.usarChaveDoServidor : c.usarChaveDoServidor,
     lembrarChaves: typeof p.lembrarChaves === 'boolean' ? p.lembrarChaves : c.lembrarChaves,
     loteClaude: typeof p.loteClaude === 'boolean' ? p.loteClaude : c.loteClaude,
-  };
+  }, p.padroes);
 }
 
 /** O que vai para a conta: nada de chaves nem listas de modelos. */
@@ -86,13 +104,14 @@ export const preferenciasDe = (c: ConfigMotor, instrucoes: string) => ({
   usarChaveDoServidor: c.usarChaveDoServidor,
   lembrarChaves: c.lembrarChaves,
   loteClaude: c.loteClaude,
+  padroes: c.padroes,
   instrucoes,
 });
 
 export const lerConfig = (): ConfigMotor =>
   seguro(() => {
     const salvo = JSON.parse(localStorage.getItem(K_CONFIG) ?? '{}');
-    return {
+    return comPadraoNovo({
       ...CONFIG_PADRAO,
       ...salvo,
       papeis: papeisValidos(salvo.papeis, salvo.provider ?? CONFIG_PADRAO.provider),
@@ -102,7 +121,7 @@ export const lerConfig = (): ConfigMotor =>
       ) as Record<Provedor, string>,
       modelosDisponiveis: { ...CONFIG_PADRAO.modelosDisponiveis, ...salvo.modelosDisponiveis },
       etapas: etapasValidas(salvo.etapas, CONFIG_PADRAO.etapas),
-    };
+    }, salvo.padroes);
   }, CONFIG_PADRAO);
 
 const K_INSTRUCOES = 'tjpr1vp:instrucoes';

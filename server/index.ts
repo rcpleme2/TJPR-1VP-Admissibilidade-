@@ -41,7 +41,7 @@ import {
 import { z } from 'zod';
 import { AnaliseSchema, VerificacaoSchema } from '../shared/agente';
 import { niveisResolvidos, reserva } from './modelosNivel';
-import { NIVEIS } from '../shared/modelos';
+import { ETAPAS_ASSISTENTE, NIVEIS } from '../shared/modelos';
 import { baseStj, configurarBaseStj, statusBaseStj } from './temasStj';
 import { configurarFontesConfirmadas } from './fontesConfirmadas';
 import { atualizarSumulasStj, configurarSumulasStj } from './sumulasStj';
@@ -140,7 +140,8 @@ export function createApp(store: Store) {
     provider: z.enum(PROVEDORES).optional(),
     papeis: z.object({ analista: MotorPapelSchema, verificador: z.union([MotorPapelSchema, z.literal('nenhum')]) }).optional(),
     model: z.record(z.enum(PROVEDORES), z.string().regex(/^[\w.\-:/]{1,80}$/)).optional(),
-    etapas: z.partialRecord(z.enum(['dados', 'triagem', 'requisitos']), z.enum(['', 'basico', 'intermediario', 'complexo'])).optional(),
+    etapas: z.partialRecord(z.enum(['dados', ...ETAPAS_ASSISTENTE]), z.enum(['', ...NIVEIS])).optional(), // "dados": etapa que deixou de existir, ainda em contas antigas
+    padroes: z.number().int().min(0).max(1000).optional(),
     usarChaveDoServidor: z.boolean().optional(),
     loteClaude: z.boolean().optional(),
     lembrarChaves: z.boolean().optional(),

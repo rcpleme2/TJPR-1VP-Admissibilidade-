@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { FolderOpen, Loader2, Play, Square } from 'lucide-react';
 import { compararCaso, custoDoLog, fontesMedidas, porcento, questoesDoPedido3, resumirAvaliacao, type CasoAvaliacao, type Comparacao, type ResumoAvaliacao } from '../../shared/avaliacao';
-import { normalizarRevisao, tarefasDaRevisao } from '../../shared/assistente';
+import { recursoExtraordinarioDe, normalizarRevisao, tarefasDaRevisao } from '../../shared/assistente';
 import { dadosDasPecas, extrairDadosBasicos } from '../../shared/dadosBasicos';
 import { custoUsd, formatarUsd, tokensDeTexto, TOKENS_POR_PAGINA_PDF, USO_ZERO } from '../../shared/custos';
 import { assistente, type ParametrosAssistente } from '../lib/api';
@@ -51,10 +51,10 @@ const espera = (ms: number, signal: AbortSignal) =>
   });
 
 /** Mede o acerto da IA: refaz exames já conferidos com o motor e os prompts atuais e compara com o gabarito. */
-/** Os dados do processo saem das peças, sem IA: a medida mostra também o acerto dessa leitura. */
+/** Os dados do processo saem das peças, sem IA: a medida mostra também o acerto dessa leitura. O recurso extraordinário é informado pela pessoa: vem do gabarito. */
 const dadosLidos = (c: CasoAvaliacao) => {
   const pecas = c.arquivos.map((a) => ({ papel: a.role, nome: a.name, texto: a.textPreview ?? '' }));
-  return dadosDasPecas(pecas, extrairDadosBasicos(pecas));
+  return dadosDasPecas(pecas, { ...extrairDadosBasicos(pecas), recursoExtraordinario: recursoExtraordinarioDe(c.gabarito.dados) ?? 'nao' });
 };
 
 export const AvaliacaoModal: React.FC<Props> = ({ onClose, impedimento, descricao, modeloEstimativa, parametros }) => {
@@ -96,7 +96,8 @@ export const AvaliacaoModal: React.FC<Props> = ({ onClose, impedimento, descrica
     let modelo = '';
     for (const [i, c] of casos.entries()) {
       const nome = `Caso ${i + 1} de ${casos.length}`;
-      const comum = { ...parametros, files: pecasDoCaso(c), instrucoes: c.instrucoes, signal: ctl.signal, onStage: (m: string) => setAndamento(`${nome}: ${m}`) };
+      const dados = dadosLidos(c);
+      const comum = { ...parametros, files: pecasDoCaso(c), instrucoes: c.instrucoes, recursoExtraordinario: recursoExtraordinarioDe(dados), signal: ctl.signal, onStage: (m: string) => setAndamento(`${nome}: ${m}`) };
       // o servidor aceita um número limitado de pedidos por período: espera e tenta de novo
       const insistir = async <T,>(f: () => Promise<T>): Promise<T> => {
         for (let n = 0; ; n++) {
@@ -115,7 +116,6 @@ export const AvaliacaoModal: React.FC<Props> = ({ onClose, impedimento, descrica
         const qs = questoesDoPedido3(c);
         const req = qs.length ? await insistir(() => assistente.requisitos({ ...comum, questoes: qs })) : null;
         // a revisão contrária faz parte do resultado que a tela mostraria
-        const dados = dadosLidos(c);
         const tarefas = req ? tarefasDaRevisao({ dados, questoes: qs, requisitos: req.requisitos }) : [];
         const rev = req && tarefas.length ? await insistir(() => assistente.revisao({ ...comum, questoes: qs, requisitos: req.requisitos, tarefas })) : null;
         const revisao = rev ? { motor: rev.motor, em: '', ...normalizarRevisao(rev.itens, tarefas) } : undefined;

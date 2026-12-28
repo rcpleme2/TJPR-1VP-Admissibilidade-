@@ -8,6 +8,7 @@ const ROTULOS: Record<CampoBasico, string> = {
   autos: 'Número do processo (acórdão recorrido)',
   recorrente: 'Recorrente',
   recorrido: 'Recorrido',
+  recursoExtraordinario: 'Há recurso extraordinário concomitante?',
   dataAcordao: 'Julgamento do acórdão recorrido',
   publicacaoAcordao: 'Publicação do acórdão recorrido no DJEN',
   publicacaoEmbargos: 'Publicação do acórdão dos embargos no DJEN',
@@ -36,13 +37,18 @@ export const DadosBasicosForm: React.FC<{ valores: DadosBasicos; lidos: DadosBas
     <div className="mt-4 grid gap-x-6 gap-y-4 sm:grid-cols-2">
       {campos.map((c) => {
         const v = valores[c] ?? '';
-        const nota = v && v === lidos[c] ? 'Lido das peças.' : !v && campos.includes('dataAcordao') && !c.startsWith('publicacao') ? 'Não localizado nas peças: preencha.' : '';
+        const nota = c === 'recursoExtraordinario' ? 'Se houver, marque “Sim”: a Súmula 126/STJ deixa de ser óbice.' : v && v === lidos[c] ? 'Lido das peças.' : !v && campos.includes('dataAcordao') && !c.startsWith('publicacao') ? 'Não localizado nas peças: preencha.' : '';
         return (
           <div key={c} className="min-w-0">
             <label htmlFor={`b-${c}`} className="mb-1 block text-[13px] font-medium text-tinta-3">
               {ROTULOS[c]}
             </label>
-            {DATAS.includes(c) ? (
+            {c === 'recursoExtraordinario' ? (
+              <select id={`b-${c}`} value={v} onChange={(e) => onChange(c, e.target.value)} className={campo}>
+                <option value="nao">Não</option>
+                <option value="sim">Sim</option>
+              </select>
+            ) : DATAS.includes(c) ? (
               <CampoData id={`b-${c}`} valor={v} invalida={problemasDosBasicos({ [c]: v }).length > 0} onChange={(x) => onChange(c, x)} />
             ) : (
               <input id={`b-${c}`} value={v} onChange={(e) => onChange(c, e.target.value)} className={`${campo} ${c === 'autos' ? 'num' : ''}`} />

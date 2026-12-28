@@ -139,8 +139,8 @@ export function fontesMedidas(
 }
 
 /** Resultado que o gabarito espera. Sem óbice, mas com requisito que a equipe deu por não verificado, o certo é a verificação humana. */
-function desfechoEsperado(q: Questao, e: Requisitos | undefined, alineas: string): DesfechoQuestao {
-  const d = desfechoQuestao(q, e, alineas);
+function desfechoEsperado(q: Questao, e: Requisitos | undefined, dados: Dados): DesfechoQuestao {
+  const d = desfechoQuestao(q, e, dados);
   return d === 'NAO_EXAMINADA' && e && conclusoesSemResposta(q, e).every((k) => (e as unknown as Record<string, string>)[k]?.trim() === NAO_VERIFICADO) ? 'VERIFICAR' : d;
 }
 const minuscula = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
@@ -158,7 +158,7 @@ export function compararCaso(c: CasoAvaliacao, o: { dados: Dados; questoes: Ques
     const e = esperados.get(q.numero)!;
     const r = obtidos.get(q.numero);
     const onde = `Questão ${q.numero}`;
-    const de = desfechoEsperado(q, e, g.dados.alineas);
+    const de = desfechoEsperado(q, e, g.dados);
     for (const k of CONCLUSOES_REQUISITOS) {
       const ve = normalizarValor(k, e[k]);
       if ((k === 'norma' || k === 'objeto') && !ve) continue; // exames anteriores a este requisito
@@ -171,7 +171,7 @@ export function compararCaso(c: CasoAvaliacao, o: { dados: Dados; questoes: Ques
     const dob = fontes
         ? // o pedido 3 parte das questões e dos temas do gabarito, já conferidos pela equipe
           desfechoNoExame({ ...fontes, dados: o.dados, questoes: [q], requisitos: o.requisitos, ia: { dados: o.dados, questoes: [q], requisitos: o.requisitos }, conferidos: { [`q${q.numero}.tema`]: { por: 'gabarito', em: '' } } }, q)
-        : desfechoQuestao(q, r, o.dados.alineas);
+        : desfechoQuestao(q, r, o.dados);
     des.set(q.numero, [de, dob]);
     out.push({ chave: 'desfecho', rotulo: 'Resultado da questão', onde, esperado: ROTULO_DESFECHO[de], obtido: ROTULO_DESFECHO[dob], ok: de === dob });
   }

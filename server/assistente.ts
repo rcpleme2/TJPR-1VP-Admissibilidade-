@@ -84,6 +84,8 @@ export const PedidoAssistenteSchema = z.object({
   files: AnalyzeRequestSchema.shape.files,
   /** Os textos vêm com marcas no lugar dos dados das pessoas (shared/anonimizacao). */
   anonimizado: z.boolean().optional(),
+  /** Há recurso extraordinário concomitante, informado pela pessoa (decide a Súmula 126/STJ). Ausente = não informado. */
+  recursoExtraordinario: z.enum(['sim', 'nao']).optional(),
   /** Só no pedido 3 e na verificação: as questões a examinar. */
   questoes: z.array(QuestaoEntradaSchema).max(60).optional(),
   /** Na verificação, as respostas do analista no pedido 3; na revisão contrária, as respostas atuais do exame. */
@@ -433,7 +435,7 @@ export async function examinarRequisitos(
   const motor = retomavel(await resolverMotor(p.provider, p.modelos?.requisitos ?? p.model, apiKey, signal, p.lote ?? LOTE_PADRAO), aoCriarLote);
   const prompts = completarPrompts(p.prompts);
   const marca = marcaDoExame(p.files);
-  const partes = [...partesDosArquivos(p.files, []), citadosNasPecas(p.files, await baseStj(6000)).parte, ...juris.partes, blocoTarefa(marca, montarTarefa('requisitos', prompts, questoes))];
+  const partes = [...partesDosArquivos(p.files, []), citadosNasPecas(p.files, await baseStj(6000)).parte, ...juris.partes, blocoTarefa(marca, montarTarefa('requisitos', prompts, questoes, undefined, undefined, p.recursoExtraordinario))];
   const log: LogEtapa[] = [];
   const itens = await pedir('requisitos', motor, montarSistemaComum(prompts, p.instrucoes, marca, p.anonimizado), partes, RequisitosSchema, log, etapa, chamar);
   return {
@@ -464,7 +466,7 @@ export async function verificarRequisitos(
   const prompts = completarPrompts(p.prompts);
   const marca = marcaDoExame(p.files);
   const juris = await jurisprudenciaDasQuestoes(questoes, p.files);
-  const partes = [...partesDosArquivos(p.files, []), citadosNasPecas(p.files, await baseStj(6000)).parte, ...juris.partes, blocoTarefa(marca, montarTarefa('verificacao', prompts, questoes, respostas))];
+  const partes = [...partesDosArquivos(p.files, []), citadosNasPecas(p.files, await baseStj(6000)).parte, ...juris.partes, blocoTarefa(marca, montarTarefa('verificacao', prompts, questoes, respostas, undefined, p.recursoExtraordinario))];
   const log: LogEtapa[] = [];
   const brutos = await pedir('verificacao', motor, montarSistemaComum(prompts, p.instrucoes, marca, p.anonimizado), partes, ItemVerificacaoIaSchema, log, etapa, chamar);
   const itens = normalizarVerificacao(brutos as Array<Record<string, string>>, questoes.map((q) => q.numero));
@@ -492,7 +494,7 @@ export async function revisarExame(
   const prompts = completarPrompts(p.prompts);
   const marca = marcaDoExame(p.files);
   const [juris, base] = await Promise.all([jurisprudenciaDasQuestoes(questoes, p.files), baseStj(6000)]);
-  const partes = [...partesDosArquivos(p.files, []), citadosNasPecas(p.files, base).parte, ...juris.partes, blocoTarefa(marca, montarTarefa('revisao', prompts, questoes, respostas, tarefas))];
+  const partes = [...partesDosArquivos(p.files, []), citadosNasPecas(p.files, base).parte, ...juris.partes, blocoTarefa(marca, montarTarefa('revisao', prompts, questoes, respostas, tarefas, p.recursoExtraordinario))];
   const log: LogEtapa[] = [];
   const itens = await pedir('revisao', motor, montarSistemaComum(prompts, p.instrucoes, marca, p.anonimizado), partes, ItemRevisaoIaSchema, log, etapa, chamar);
   return { itens, log, motor: { provedor: motor.provider, modelo: motor.model } };
@@ -581,7 +583,7 @@ export async function loteRequisitos(p: PedidoAssistente, apiKey: string): Promi
   const juris = await jurisprudenciaDasQuestoes(questoes, p.files);
   const prompts = completarPrompts(p.prompts);
   const marca = marcaDoExame(p.files);
-  const partes = [...partesDosArquivos(p.files, []), citadosNasPecas(p.files, await baseStj(6000)).parte, ...juris.partes, blocoTarefa(marca, montarTarefa('requisitos', prompts, questoes))];
+  const partes = [...partesDosArquivos(p.files, []), citadosNasPecas(p.files, await baseStj(6000)).parte, ...juris.partes, blocoTarefa(marca, montarTarefa('requisitos', prompts, questoes, undefined, undefined, p.recursoExtraordinario))];
   const id = await criarLote(apiKey, [{ id: 'pedido', model: motor.model, system: montarSistemaComum(prompts, p.instrucoes, marca, p.anonimizado), partes, esforco: PESQUISA.requisitos.esforco }]);
   return { id, modelos: { pedido: motor.model }, previstoUsd: preverCusto(p.files, [motor.model]), ...(juris.em ? { acordaosStj: juris.acordaosStj, baseJurisEm: juris.em, pesquisaStj: juris.pesquisaStj } : {}) };
 }

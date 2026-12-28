@@ -32,7 +32,8 @@
    "alineas": "a",
    "decisao": "acordao",
    "embargos": "",
-   "contrarrazoes": ""
+   "contrarrazoes": "",
+   "recursoExtraordinario": "nao"
   },
   "questoes": [
    {

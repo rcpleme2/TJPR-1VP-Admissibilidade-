@@ -92,7 +92,7 @@ export function anonimizar(texto: string, partes: { recorrente: string; recorrid
 export function exameCompleto(r: ResultadoAssistente): boolean {
   if (r.prejudicial && r.decisaoPrejudicial !== 'discordo') return true;
   const reqs = new Map((r.requisitos ?? []).map((x) => [x.numero.trim(), x]));
-  return r.questoes.length > 0 && r.questoes.every((q) => desfechoQuestao(q, reqs.get(q.numero), r.dados.alineas) !== 'NAO_EXAMINADA');
+  return r.questoes.length > 0 && r.questoes.every((q) => desfechoQuestao(q, reqs.get(q.numero), r.dados) !== 'NAO_EXAMINADA');
 }
 
 /** Por que a análise ainda não pode ser aprovada; vazio se pode. */
@@ -124,10 +124,10 @@ export function montarDecisao(casoId: string, numeroProcesso: string, r: Resulta
   const anon = (s: string) => anonimizar(s, partes);
   const reqs = new Map((r.requisitos ?? []).map((x) => [x.numero.trim(), x]));
   const pre = r.prejudicial && r.decisaoPrejudicial !== 'discordo' ? r.prejudicial : null;
-  const admitido = !pre && r.questoes.some((q) => desfechoQuestao(q, reqs.get(q.numero), r.dados.alineas) === 'ADMITIR');
+  const admitido = !pre && r.questoes.some((q) => desfechoQuestao(q, reqs.get(q.numero), r.dados) === 'ADMITIR');
   const questoes: QuestaoDecisao[] = r.questoes.map((q) => {
     const req = reqs.get(q.numero);
-    const proprio = pre ? pre.destino : desfechoQuestao(q, req, r.dados.alineas);
+    const proprio = pre ? pre.destino : desfechoQuestao(q, req, r.dados);
     // com outra questão admitida, a que tem óbice segue por arrastamento: a decisão não aplica o óbice
     const arrastada = admitido && proprio === 'INADMITIR';
     const desfecho = arrastada ? 'ADMITIR' : proprio === 'PREJUDICADA' ? 'PREJUDICADO' : proprio;
@@ -139,7 +139,7 @@ export function montarDecisao(casoId: string, numeroProcesso: string, r: Resulta
         ? [numeroTema(q.temaNum) ? `Tema ${numeroTema(q.temaNum)}/${trib}` : trib === 'STF' ? 'Tema de repercussão geral' : 'Tema repetitivo']
         : arrastada
           ? ['Súmulas 292 e 528/STF (arrastamento)']
-          : obicesQueImpedem(obicesDaQuestao(q, req), r.dados.alineas).map((o) => o.fundamento);
+          : obicesQueImpedem(obicesDaQuestao(q, req, r.dados), r.dados.alineas).map((o) => o.fundamento);
     return {
       numero: q.numero,
       titulo: anon(q.titulo).slice(0, 300),

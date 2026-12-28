@@ -331,14 +331,15 @@ describe('API HTTP', () => {
   it('preferências ficam na conta (sem chaves) e valem em qualquer navegador', async () => {
     const h = { 'content-type': 'application/json', 'x-requested-with': 'fetch', cookie };
     expect((await (await fetch(`${base}/api/preferencias`, { headers: h })).json()).preferencias).toBeNull();
-    const prefs = { provider: 'gemini', papeis: { analista: 'copilot', verificador: 'nenhum' }, model: { claude: 'nivel:basico', gemini: 'nivel:complexo', gpt: 'nivel:intermediario' }, usarChaveDoServidor: false, lembrarChaves: true, instrucoes: 'teste', chave: 'sk-nao-deve-ficar' };
+    const prefs = { provider: 'gemini', papeis: { analista: 'copilot', verificador: 'nenhum' }, model: { claude: 'nivel:basico', gemini: 'nivel:complexo', gpt: 'nivel:intermediario' }, usarChaveDoServidor: false, lembrarChaves: true, instrucoes: 'teste', padroes: 2, chave: 'sk-nao-deve-ficar' };
     expect((await fetch(`${base}/api/preferencias`, { method: 'PUT', headers: h, body: JSON.stringify(prefs) })).status).toBe(200);
     const lido = (await (await fetch(`${base}/api/preferencias`, { headers: h })).json()).preferencias;
     expect(lido.papeis).toEqual({ analista: 'copilot', verificador: 'nenhum' });
     expect(lido.instrucoes).toBe('teste');
+    expect(lido.padroes).toBe(2);
     expect(JSON.stringify(lido)).not.toMatch(/sk-nao/);
     // níveis por etapa: os de hoje e os gravados quando ainda havia o pedido dos dados do processo
-    for (const etapas of [{ triagem: '', requisitos: 'complexo' }, { dados: 'basico', triagem: '', requisitos: '' }])
+    for (const etapas of [{ triagem: '', requisitos: 'complexo', revisao: 'complexo' }, { dados: 'basico', triagem: '', requisitos: '' }])
       expect((await fetch(`${base}/api/preferencias`, { method: 'PUT', headers: h, body: JSON.stringify({ ...prefs, etapas }) })).status).toBe(200);
     expect((await fetch(`${base}/api/preferencias`, { method: 'PUT', headers: h, body: JSON.stringify({ papeis: { analista: 'llama', verificador: 'claude' } }) })).status).toBe(400);
     expect((await fetch(`${base}/api/preferencias`, { headers: { 'x-requested-with': 'fetch' } })).status).toBe(401);

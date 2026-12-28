@@ -44,7 +44,7 @@ A IA lê as peças e **sugere**; a pessoa só **valida**. O código decide a pre
 
 **Trilha de alterações**: cada gravação de um registro do assistente guarda no histórico, campo a campo, o valor anterior e o novo, com quem alterou e quando (`shared/trilha.ts`), além da situação (em análise, revisado, concluído).
 
-**Nível por etapa**: em Configurações → Motor de IA, cada pedido do assistente (triagem, demais requisitos e revisão contrária) pode usar um nível diferente, por exemplo Haiku ou Gemini Flash-Lite na triagem e Sonnet ou Gemini Flash nos demais requisitos (`modelos` no corpo de `/api/assistente/*`). O registro técnico das etapas mostra o modelo usado em cada pedido.
+**Nível por etapa**: em Configurações → Motor de IA, cada pedido do assistente (triagem, demais requisitos e revisão contrária) pode usar um nível diferente, por exemplo Sonnet na triagem e Opus nos demais requisitos. No Gemini, o padrão é o Flash em todas as etapas: nos casos de teste, o Flash-Lite apontou óbices inexistentes e errou na revisão contrária. Quem usava o Flash-Lite passa ao Flash uma única vez (`padroes` nas preferências) e pode voltar atrás nas configurações (`modelos` no corpo de `/api/assistente/*`). O registro técnico das etapas mostra o modelo usado em cada pedido.
 
 **Cache das peças**: todos os pedidos (triagem, demais requisitos, verificação, revisão contrária e as correções de formato) enviam primeiro as mesmas instruções comuns e as peças, nesta ordem e byte a byte iguais, com um ponto de cache explícito depois da última peça; a tarefa de cada pedido vem por último, num bloco `<TAREFA_xxxx>` cuja marca é derivada das peças com o segredo do servidor (estável no exame, impossível de prever pelo documento). Assim as peças são lidas a preço de cache a partir do segundo pedido (Gemini e GPT reaproveitam o prefixo em todos; no Claude, como mudar o esforço ou as ferramentas invalida o cache, o reaproveitamento é entre pedido 3, verificação e correções). O cache dura poucos minutos e, no envio em lote, é aproveitado quando possível.
 
@@ -301,7 +301,7 @@ Corpus Christi, recesso de 20/12 a 20/01, prazo em dobro e interrupção por emb
 ## Conversão de PDF em texto (menos tokens)
 
 **Dados do processo** (`shared/dadosBasicos.ts`): número, partes e data do julgamento são lidos do texto por regras, sem IA, e aparecem no painel de
-juntada com a data de publicação no DJEN, que a pessoa informa: a do acórdão dos embargos, se ele foi juntado; senão, a do acórdão recorrido. O que estiver preenchido vale sobre a resposta da IA, que é instruída a não procurá-lo;
+juntada com a data de publicação no DJEN, que a pessoa informa: a do acórdão dos embargos, se ele foi juntado; senão, a do acórdão recorrido. A pessoa informa também se **há recurso extraordinário concomitante** (vem com "Não"): a informação vai no corpo de `/api/assistente/*` (`recursoExtraordinario`) e decide, no código, a Súmula 126/STJ. O que estiver preenchido vale sobre a resposta da IA, que é instruída a não procurá-lo;
 o que ficar vazio a IA procura.
 
 Ao anexar, cada PDF é convertido no navegador (pdf.js) para Markdown enxuto com marcadores `[p. N]`: sem cabeçalhos/rodapés repetidos, linhas

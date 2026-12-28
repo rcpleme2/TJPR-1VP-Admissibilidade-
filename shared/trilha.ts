@@ -28,6 +28,7 @@ const ROTULO_DADOS: Record<string, string> = {
   ementa: 'Ementa',
   embargos: 'Embargos de declaração',
   contrarrazoes: 'Contrarrazões',
+  recursoExtraordinario: 'Recurso extraordinário concomitante',
   decisao: 'Decisão recorrida',
   decisaoJustificativa: 'Decisão recorrida (justificativa)',
   decisaoTrecho: 'Decisão recorrida (trecho)',
@@ -35,6 +36,7 @@ const ROTULO_DADOS: Record<string, string> = {
 const VALORES_DADOS: Record<string, Record<string, string>> = {
   decisao: { acordao: 'Acórdão de Câmara do TJPR', monocratica: 'Monocrática, sem agravo interno', juizado: 'Turma Recursal' },
   contrarrazoes: { '': 'Não informado', sim: 'Apresentadas', nao: 'Não apresentadas' },
+  recursoExtraordinario: { '': 'Não informado', sim: 'Sim', nao: 'Não' },
   embargos: { '': 'Não houve' },
   topicoRelevancia: { '': 'Não informado', sim: 'Consta do recurso', nao: 'Não consta do recurso' },
 };

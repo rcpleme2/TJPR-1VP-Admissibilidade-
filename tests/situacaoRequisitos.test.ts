@@ -114,11 +114,34 @@ describe('óbice só com trecho ou fonte (controle inverso)', () => {
     ['Súmula 7 sem trecho', { fatos: 'provas', fatosTrecho: '' }, {}],
     ['Súmula 7 contestada pelo verificador', { fatos: 'provas' }, verificador('fatos', 'diverge')],
     ['Súmula 283 sem dizer o fundamento', { fundamentos: 'naoAtacou' }, {}],
-    ['Súmula 126 sem conferir se houve RE', { fundamentos: 'constitucional' }, {}],
+    ['Súmula 126 sem a informação sobre o recurso extraordinário (exame antigo)', { fundamentos: 'constitucional' }, {}],
     ['Súmula 83 sem precedente', { jurisprudencia: 'sim', precedentes: '' }, {}],
     ['Súmula 83 com precedente fora das fontes', { jurisprudencia: 'sim', precedentes: 'REsp 9.999.999/RJ' }, {}],
     ['embargos em contradição com os dados', { prequestionamento: 'edSem1022', naoPrequestionados: 'art. 413 do CC' }, {}],
   ])('%s: não inadmite', (_n, req, x) => expect(des(um(req, x))).toBe('VERIFICAR'));
+  it('Súmula 126: decide o recurso extraordinário informado pela pessoa', () => {
+    const com = (recursoExtraordinario: string, x: Partial<Requisitos> = {}) => {
+      const r = um({ fundamentos: 'constitucional', ...x });
+      return { ...r, dados: { ...r.dados, recursoExtraordinario } };
+    };
+    expect(des(com('nao'))).toBe('INADMITIR');
+    expect(resultadoProposto(com('nao'))).not.toBe(resultadoProposto(com('sim')));
+    expect(estado(com('sim'), 'fundamentos').estado).toBe('afastado');
+    expect(des(com('sim'))).toBe('ADMITIR');
+    // o fundamento legal não impugnado continua a ser óbice, com ou sem recurso extraordinário
+    expect(des(com('sim', { fundamentos: 'naoAtacou', fundamentoNaoAtacado: 'a preclusão' }))).toBe('INADMITIR');
+    // óbice sem trecho não se afirma, ainda que se saiba que não houve recurso extraordinário
+    expect(des(com('nao', { fundamentosTabela: '' }))).toBe('VERIFICAR');
+  });
+  it('a IA recebe a informação nos pedidos que examinam os fundamentos; sem ela, nada se diz', () => {
+    const t = (p: 'triagem' | 'requisitos' | 'verificacao' | 'revisao', re?: 'sim' | 'nao') => montarTarefa(p, PROMPTS_PADRAO, [questao()], [demonstrado()], [{ numero: '1', tarefa: 'obice' }], re);
+    for (const p of ['requisitos', 'verificacao', 'revisao'] as const) {
+      expect(t(p, 'sim')).toMatch(/RECURSO EXTRAORDINÁRIO CONCOMITANTE.*: sim\./);
+      expect(t(p, 'nao')).toMatch(/RECURSO EXTRAORDINÁRIO CONCOMITANTE.*: não\./);
+      expect(t(p)).not.toContain('RECURSO EXTRAORDINÁRIO CONCOMITANTE');
+    }
+    expect(t('triagem', 'sim')).not.toContain('RECURSO EXTRAORDINÁRIO CONCOMITANTE');
+  });
   it('Súmula 83 com precedente da base ou do trecho do acórdão: óbice configurado', () => {
     expect(des(um({ jurisprudencia: 'sim', precedentes: 'REsp 1.234.567/SP' }))).toBe('INADMITIR');
     expect(des(um({ jurisprudencia: 'sim', precedentes: 'AgInt no AREsp 7.654.321/MG', jurisprudenciaTrecho: 'nesse sentido: AREsp 7654321' }, { acordaosStj: {} }))).toBe('INADMITIR');

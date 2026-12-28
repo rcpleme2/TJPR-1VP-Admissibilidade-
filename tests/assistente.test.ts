@@ -183,11 +183,11 @@ describe('óbices e desfecho por questão', () => {
     };
     // a falha só na alínea "c" não impede a admissão pela "a"
     for (const a of ['"a" e "c"', 'a, c', '']) {
-      expect(desfechoQuestao(q('1'), completo('1', { divergencia: 'semCotejo' }), a)).toBe('ADMITIR');
+      expect(desfechoQuestao(q('1'), completo('1', { divergencia: 'semCotejo' }), { alineas: a })).toBe('ADMITIR');
       expect(minuta(a)).toContain('também segue ao exame do STJ (Súmula nº 292');
       expect(minuta(a)).not.toContain('cotejo analítico');
     }
-    expect(desfechoQuestao(q('1'), completo('1', { divergencia: 'semCotejo' }), '"c"')).toBe('INADMITIR');
+    expect(desfechoQuestao(q('1'), completo('1', { divergencia: 'semCotejo' }), { alineas: '"c"' })).toBe('INADMITIR');
     expect(minuta('"a" e "c"', { fatos: 'provas' })).toContain('cotejo analítico');
     const semCotejo = minuta('"c"');
     expect(semCotejo).toContain('demonstrar a semelhança entre eles');
