@@ -1713,7 +1713,9 @@ export function desfechoNoExame(r: ExameParaSituacao, q: Questao): DesfechoQuest
 /** Número da única questão admissível que leva consigo outras com óbice; null se não houver. Exige conferência própria. */
 export function questaoQueSustenta(r: Pick<ResultadoAssistente, 'dados' | 'questoes' | 'requisitos'> & Partial<Pick<ResultadoAssistente, 'prejudicial' | 'decisaoPrejudicial'>>): string | null {
   if (r.prejudicial && r.decisaoPrejudicial !== 'discordo') return null;
-  const des = r.questoes.map((q) => ({ n: q.numero, d: desfechoQuestao(q, reqDe(r, q.numero), r.dados.alineas) }));
+  return unicaQueSustenta(r.questoes.map((q) => ({ n: q.numero, d: desfechoQuestao(q, reqDe(r, q.numero), r.dados.alineas) })));
+}
+export function unicaQueSustenta(des: Array<{ n: string; d: DesfechoQuestao }>): string | null {
   const adm = des.filter((x) => x.d === 'ADMITIR');
   return adm.length === 1 && des.some((x) => x.d === 'INADMITIR') ? adm[0]!.n : null;
 }
@@ -2211,7 +2213,10 @@ export function resultadoProposto(r: ResultadoAssistente): string {
   if (nova) return `${ROTULO_DESTINO[nova.destino]} (${nova.fundamento})`;
   if (r.prejudicial && r.decisaoPrejudicial !== 'discordo') return `${ROTULO_DESTINO[r.prejudicial.destino]} (${r.prejudicial.fundamento})`;
   if (!r.requisitos && questoesParaRequisitos(r.questoes, r.decisaoPrejudicial === 'discordo').length) return 'Exame em andamento';
-  const des = r.questoes.map((q) => desfechoNoExame(r, q));
+  return resultadoDosDesfechos(r.questoes.map((q) => desfechoNoExame(r, q)));
+}
+/** Resultado do recurso a partir do resultado de cada questão (uma questão admitida leva consigo as que têm óbice). */
+export function resultadoDosDesfechos(des: DesfechoQuestao[]): string {
   if (!des.length || des.includes('NAO_EXAMINADA')) return 'Exame incompleto';
   if (des.includes('VERIFICAR')) return 'Exige verificação humana';
   if (des.every((x) => x === 'PREJUDICADA')) return ROTULO_DESTINO.PREJUDICADO;

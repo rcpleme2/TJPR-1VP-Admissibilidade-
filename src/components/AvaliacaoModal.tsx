@@ -208,14 +208,38 @@ export const AvaliacaoModal: React.FC<Props> = ({ onClose, impedimento, descrica
             <div>
               <h3 className="text-[15px] font-semibold text-tinta">Resultado em {resumo.casos} caso(s)</h3>
               <p className="mt-1 text-tinta-2">
-                {resumo.desfecho.total > 0 && (
-                  <>
-                    Resultado das questões: {porcento(resumo.desfecho.acertos, resumo.desfecho.total)} de acerto ({resumo.desfecho.acertos} de {resumo.desfecho.total}). Admitiu o que a equipe barrou: {resumo.desfecho.admitiuIndevidamente};
-                    barrou o que a equipe admitiu: {resumo.desfecho.barrouIndevidamente}. Deixou para verificação humana: {resumo.desfecho.exigiuVerificacao ?? 0}.{' '}
-                  </>
-                )}
                 Conclusões, uma a uma: {porcento(resumo.acertos, resumo.total)} ({resumo.acertos} de {resumo.total}).
               </p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[34rem] text-[13px]">
+                <thead>
+                  <tr className="border-b border-linha text-left text-tinta-3">
+                    {['Resultado', 'Acertos', 'Admissões indevidas', 'Inadmissões indevidas', 'Pediu verificação sem precisar'].map((h, i) => (
+                      <th key={h} className={`py-1.5 font-medium ${i ? 'pl-3 text-right' : ''}`}>
+                        {h}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {([['Por recurso', resumo.recurso], ['Por questão', resumo.desfecho]] as const).map(
+                    ([rotulo, p]) =>
+                      p &&
+                      p.total > 0 && (
+                        <tr key={rotulo} className="border-b border-linha/60">
+                          <td className="py-1.5 text-tinta">{rotulo}</td>
+                          <td className="num py-1.5 pl-3 text-right text-tinta">
+                            {p.acertos} de {p.total} ({porcento(p.acertos, p.total)})
+                          </td>
+                          <td className="num py-1.5 pl-3 text-right text-tinta">{p.admitiuIndevidamente}</td>
+                          <td className="num py-1.5 pl-3 text-right text-tinta">{p.barrouIndevidamente}</td>
+                          <td className="num py-1.5 pl-3 text-right text-tinta">{p.exigiuVerificacao ?? 0}</td>
+                        </tr>
+                      ),
+                  )}
+                </tbody>
+              </table>
             </div>
             <table className="w-full text-[13px]">
               <thead>
@@ -266,7 +290,7 @@ export const AvaliacaoModal: React.FC<Props> = ({ onClose, impedimento, descrica
               <table className="mt-2 w-full min-w-[36rem] text-[13px]">
                 <thead>
                   <tr className="border-b border-linha text-left text-tinta-3">
-                    {['Quando', 'Motor', 'Casos', 'Resultado', 'Conclusões', 'Custo'].map((h) => (
+                    {['Quando', 'Motor', 'Casos', 'Questões', 'Admissões indevidas', 'Inadmissões indevidas', 'Conclusões', 'Custo'].map((h) => (
                       <th key={h} className="py-1.5 pr-3 font-medium">
                         {h}
                       </th>
@@ -283,6 +307,8 @@ export const AvaliacaoModal: React.FC<Props> = ({ onClose, impedimento, descrica
                       </td>
                       <td className="py-1.5 pr-3">{x.resumo.casos}</td>
                       <td className="py-1.5 pr-3">{porcento(x.resumo.desfecho.acertos, x.resumo.desfecho.total)}</td>
+                      <td className="py-1.5 pr-3">{x.resumo.desfecho.admitiuIndevidamente}</td>
+                      <td className="py-1.5 pr-3">{x.resumo.desfecho.barrouIndevidamente}</td>
                       <td className="py-1.5 pr-3">{porcento(x.resumo.acertos, x.resumo.total)}</td>
                       <td className="py-1.5">{x.usd === null ? 'sem preço' : formatarUsd(x.usd)}</td>
                     </tr>
