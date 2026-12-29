@@ -14,6 +14,7 @@
  * Cache: todos os pedidos de um exame começam igual (instruções comuns + peças, com ponto de cache no fim das peças);
  * a tarefa de cada um vem depois. Assim os pedidos seguintes (e as correções de formato) leem as peças do cache.
  */
+import { instrucaoOcr } from '../shared/textoPdf';
 import crypto from 'node:crypto';
 import { z } from 'zod';
 import {
@@ -125,10 +126,11 @@ const nomeNoPrompt = (n: string) => n.replace(/[<>"\p{Cc}\p{Cf}\u2028\u2029]/gu,
  * A última parte marca o fim do trecho comum a todos os pedidos (ponto de cache).
  */
 export function partesDosArquivos(files: PedidoAssistente['files'], avisos: AlertaInjecao[]): ParteEntrada[] {
+  const ocr = instrucaoOcr(files.map((f) => f.textPreview));
   const partes: ParteEntrada[] = [
     {
       kind: 'text',
-      text: `Arquivos do processo, com o tipo indicado pelo usuário:\n${files.map((f) => `- "${nomeNoPrompt(f.name)}": ${ROTULO_TIPO[f.role] ?? f.role}${f.paginas ? ` (${f.paginas} páginas)` : ''}`).join('\n')}`,
+      text: `Arquivos do processo, com o tipo indicado pelo usuário:\n${files.map((f) => `- "${nomeNoPrompt(f.name)}": ${ROTULO_TIPO[f.role] ?? f.role}${f.paginas ? ` (${f.paginas} páginas)` : ''}`).join('\n')}${ocr ? `\n\n${ocr}` : ''}`,
     },
   ];
   for (const f of files) {

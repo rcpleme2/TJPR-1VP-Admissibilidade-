@@ -116,12 +116,13 @@ export const DocumentUploadSection: React.FC<DocumentUploadSectionProps> = ({
         extraindo: true,
       });
       try {
-        const r = await lerPeca(file);
+        const r = await lerPeca(file, (etapaLeitura) => onUpdateFile(id, { etapaLeitura }));
         const novoPapel = papelPeloConteudo(papel, r.textPreview);
         const alertas = r.textPreview ? detectarInjecao(r.textPreview, file.name) : [];
         onUpdateFile(id, {
           ...r,
           extraindo: false,
+          etapaLeitura: undefined,
           ...(novoPapel !== papel ? { role: novoPapel, avisoClassificacao: 'Classificado como acórdão dos embargos: o texto decide embargos de declaração.' } : {}),
           ...(alertas.length ? { alertasInjecao: alertas } : {}),
         });

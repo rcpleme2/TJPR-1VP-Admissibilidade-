@@ -85,7 +85,7 @@ export const LoteView: React.FC<Props> = ({ onClose, modelos, fila, onAbrir, sem
       const r = await lerPeca(obter);
       const texto = r.textPreview ?? '';
       if (r.arquivo) originais.current.set(id, r.arquivo);
-      return { ...base, tamanho: r.arquivo?.size ?? texto.length, modo: r.modo, texto, paginas: r.paginas, injecao: detectarInjecao(texto, nome).length > 0 };
+      return { ...base, tamanho: r.arquivo?.size ?? texto.length, modo: r.modo, texto, paginas: r.paginas, injecao: detectarInjecao(texto, nome).length > 0, avisoExtracao: r.avisoExtracao };
     } catch (e) {
       return { ...base, erro: (e as Error).message };
     }
@@ -112,6 +112,7 @@ export const LoteView: React.FC<Props> = ({ onClose, modelos, fila, onAbrir, sem
         label: i.nome.replace(/\.[^/.]+$/, ''),
         modo: i.modo,
         paginas: i.paginas,
+        avisoExtracao: i.avisoExtracao,
         ...(i.modo === 'pdf' ? { arquivo: originais.current.get(i.id) } : { textPreview: i.texto, caracteres: i.texto.length }),
       }));
   const enviar = () => {

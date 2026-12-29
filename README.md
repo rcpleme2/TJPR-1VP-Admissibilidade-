@@ -307,7 +307,14 @@ o que ficar vazio a IA procura.
 Ao anexar, cada PDF é convertido no navegador (pdf.js) para Markdown enxuto com marcadores `[p. N]`: sem cabeçalhos/rodapés repetidos, linhas
 reunidas e hifenização desfeita. O card mostra páginas, tokens estimados e a economia sobre o PDF (estimativa grosseira; o consumo real varia por provedor).
 O texto pode ser revisado/editado antes do envio (corrigir extração, tarjar dados pessoais). Só o texto vai ao servidor; no modo texto o limite de 22 MB
-de PDFs não se aplica. PDFs escaneados (sem camada de texto) são enviados como PDF original, com aviso; o usuário também pode forçar o envio do PDF por arquivo.
+de PDFs não se aplica. O usuário também pode forçar o envio do PDF por arquivo.
+
+**Páginas digitalizadas** (`src/lib/ocr.ts`): a página com pouco texto próprio (sem contar o carimbo) e imagem em boa parte dela é lida por OCR no navegador (Tesseract em português), cerca de 2 a 3 s por página, até 100 leituras por peça, contando as imagens coladas. Nada sai do computador, e não há custo por página.
+No texto, ela recebe uma marca logo depois do `[p. N]`: lida por OCR ou sem texto legível. O card (e a lista do lote) diz quais são, e a IA é avisada de que pode haver erro de leitura ou conteúdo não lido.
+Se a maior parte do PDF não puder ser lida, ele vai no original, com aviso.
+**Prints colados:** em página com texto, cada imagem com tamanho para ter texto (a partir de 2% da página) também passa pelo OCR, só na área dela, e o texto entra entre marcas, depois da linha que está acima. Ficam de fora o fundo de página inteira, o que se repete no mesmo lugar (logotipo, marca-d'água) e as imagens pequenas (brasão, rubrica). Imagem sem texto legível, a partir de 5% da página, só é avisada.
+Os arquivos do motor (cerca de 5 MB, baixados só quando há o que ler) são servidos pelo próprio sistema em `/ocr/` (`vite.config.ts`). A CSP libera `wasm-unsafe-eval` por causa deles.
+
 No modo texto a varredura de prompt injection alcança o conteúdo dos autos.
 
 ## Anonimização das peças
@@ -319,7 +326,7 @@ A troca é feita no navegador, sem IA (`shared/anonimizacao.ts`). **O lote por p
 - **Mantém:** entes públicos, Caixa Econômica Federal, Banco do Brasil e Banco Central, ministros, autores citados, cidades, órgãos julgadores, datas processuais, valores e números de outros julgados.
 - **Como acha os nomes:** rótulos ("Apelante:", "Advogado:"), qualificação, OAB, assinatura, lista de prenomes e sufixos societários; depois troca as outras formas do mesmo nome em todas as peças. Palavra que aparece em minúsculas nas peças ou no vocabulário jurídico (`shared/nomesDados.ts`) não conta como nome.
 - **Dúvidas:** o que parece nome e não foi trocado aparece na lista "Pode ser nome". Se houver alguma no envio, a janela de conferência abre e só libera com todas resolvidas. Em **Prévia da anonimização** o texto pode ser visto antes, mas as escolhas feitas ali não passam para o envio.
-- **Limite:** nenhuma regra acha todos os nomes. PDF escaneado não tem texto: vai como imagem, com os nomes, e só depois de confirmado peça por peça.
+- **Limite:** nenhuma regra acha todos os nomes. PDF digitalizado é lido por OCR, e um nome lido errado pode não ser reconhecido: confira a prévia. O que o OCR não consegue ler vai como imagem, com os nomes, e só depois de confirmado peça por peça.
 - **Travas:** o envio para se restar no texto um nome completo do mapa, CPF, CNPJ, OAB ou e-mail; o servidor confere de novo os identificadores e recusa o pedido (o log guarda só tipo e quantidade).
 - **Nomes de arquivo:** vão como "Acórdão recorrido 1", "Recurso especial 1".
 - **Registro:** o servidor guarda as marcas; só o número do processo fica real, porque identifica o registro. Os nomes ficam no IndexedDB do navegador que fez o exame (`src/lib/mapaNomes.ts`) e voltam na tela, na minuta e no Word. São apagados com o registro.

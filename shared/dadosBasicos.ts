@@ -5,6 +5,7 @@
  *   extrairDadosBasicos → campos do painel de juntada (número, partes e data do julgamento)
  *   dadosDasPecas       → todos os dados do exame: os do painel (com as correções da pessoa) e os demais, lidos aqui
  */
+import { semMarcasOcr } from './textoPdf';
 import { DadosSchema, type Dados, type DadosBasicos } from './assistente';
 import { detectarInjecao } from './injecao';
 import { numerosCnj } from './lotePasta';
@@ -28,7 +29,7 @@ function iso(v: string): string {
   return a >= 2000 && x.getUTCMonth() === m - 1 && x.getUTCDate() === d ? x.toISOString().slice(0, 10) : '';
 }
 
-const semPaginas = (s: string) => s.replace(/^\[p\. \d+\]$/gm, '');
+const semPaginas = (s: string) => semMarcasOcr(s).replace(/^\[p\. \d+\]$/gm, '');
 /** Linhas do carimbo e da validação do Projudi: não são texto da peça. */
 const semCarimbo = (s: string) => semPaginas(s).replace(/^.*(?:PROJUDI\s*-|JUNTADA\s+DE|Valida[çc][ãa]o\s+deste).*$/gim, '');
 
