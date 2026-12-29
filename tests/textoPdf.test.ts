@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { montarEnvio, SEM_ESCOLHAS } from '../src/lib/envioAnonimo';
 import { extrairDadosBasicos } from '../shared/dadosBasicos';
-import { areaDeImagens, avisoDigitalizadas, caracteresUteis, instrucaoOcr, juntarOcr, listaPaginas, MARCA_ILEGIVEL, MARCA_OCR, montarMarkdown, precisaOcr } from '../shared/textoPdf';
+import { areaDeImagens, avisoDigitalizadas, caracteresUteis, instrucaoOcr, juntarOcr, listaPaginas, MARCA_FIM_IMAGEM, MARCA_ILEGIVEL, MARCA_IMAGEM, MARCA_IMAGEM_ILEGIVEL, MARCA_OCR, montarMarkdown, posicaoDaImagem, precisaOcr, printsColados, retangulosDeImagens, semMarcasOcr, textoDaImagem } from '../shared/textoPdf';
 
 const CARIMBO = ['PROJUDI - Recurso: 0010045-96.2026.8.16.0045 - Ref. mov. 1.1 - Assinado digitalmente por Fulano', '20/07/2026: JUNTADA DE PETIÇÃO DE RECURSO ESPECIAL. Arq: Petição'];
 const OPS = { save: 1, restore: 2, transform: 3, paintImageXObject: 4, paintFormXObjectBegin: 5, paintFormXObjectEnd: 6, paintInlineImageXObject: 7, paintImageMaskXObject: 8, paintImageXObjectRepeat: 9, paintInlineImageXObjectGroup: 10 };
-const area = (...l: Array<[number, unknown?]>) => areaDeImagens({ fnArray: l.map((x) => x[0]), argsArray: l.map((x) => x[1] ?? null) }, OPS, 100 * 200);
+const area = (...l: Array<[number, unknown?]>) => areaDeImagens(retangulosDeImagens({ fnArray: l.map((x) => x[0]), argsArray: l.map((x) => x[1] ?? null) }, OPS), 100 * 200);
 
 describe('páginas digitalizadas', () => {
   it('o carimbo do Projudi não conta como texto da página, mesmo em peça curta', () => {
@@ -57,5 +57,48 @@ describe('páginas digitalizadas', () => {
     expect(t).not.toContain('MARIA');
     const ler = (texto: string) => extrairDadosBasicos([{ papel: 'recurso_especial', texto }]);
     expect(ler(com)).toEqual(ler(`[p. 1]\n${corpo}`));
+  });
+});
+
+describe('prints colados em página com texto', () => {
+  const caixa = [0, 0, 595, 842];
+  const PRINT = { x: 80, y: 400, w: 430, h: 60 };
+  const LOGO = { x: 200, y: 770, w: 200, h: 60 };
+
+  it('acha o print e ignora brasão, fundo da página e o que se repete no mesmo lugar', () => {
+    const brasao = { x: 260, y: 700, w: 60, h: 60 };
+    const fundo = { x: 0, y: 0, w: 595, h: 842 };
+    const paginas = [[LOGO, PRINT, brasao], [LOGO, fundo], [LOGO], []].map((imagens) => ({ caixa, imagens }));
+    expect(printsColados(paginas)).toEqual([[PRINT], [], [], []]);
+    // no meio da página, a mesma posição em poucas páginas ainda é print
+    expect(printsColados([PRINT, PRINT, PRINT, null, null, null, null].map((r) => ({ caixa, imagens: r ? [r] : [] }))).flat()).toHaveLength(3);
+  });
+
+  it('junta o print cortado em tiras e corta o que sai da página', () => {
+    const tiras = [0, 40, 20].map((d) => ({ x: 80, y: 400 + d, w: 430, h: 20 }));
+    expect(printsColados([{ caixa, imagens: tiras }])).toEqual([[PRINT]]);
+    expect(printsColados([{ caixa, imagens: [{ x: 300, y: 400, w: 900, h: 100 }] }])).toEqual([[{ x: 300, y: 400, w: 295, h: 100 }]]);
+  });
+
+  it('põe o texto depois da linha de cima, mesmo com carimbo no fim da lista', () => {
+    expect(posicaoDaImagem(['Consta do acórdão:', 'Como se vê', 'carimbo no alto'], [480, 380, 830], PRINT)).toBe(1);
+    expect(posicaoDaImagem(['Abaixo da imagem'], [100], PRINT)).toBe(0);
+  });
+
+  it('marca o que foi lido, avisa o ilegível e não repete o que a página já tem', () => {
+    const lido = { confianca: 90, texto: 'A matéria foi expressamente enfrentada no julgamento.' };
+    expect(textoDaImagem(['Consta do acórdão:'], lido, 0.1)).toEqual({ situacao: 'ocr', linhas: [MARCA_IMAGEM, lido.texto, MARCA_FIM_IMAGEM] });
+    expect(textoDaImagem([lido.texto], lido, 0.1)).toBeNull();
+    expect(textoDaImagem([], null, 0.1)).toEqual({ situacao: 'ilegivel', linhas: [MARCA_IMAGEM_ILEGIVEL] });
+    expect(textoDaImagem([], null, 0.03)).toBeNull(); // assinatura
+  });
+
+  it('as marcas não somem como cabeçalho repetido, saem na leitura dos dados e geram aviso', () => {
+    const pagina = (i: number) => [MARCA_IMAGEM, `trecho ${'abcdef'[i]} da decisão`, MARCA_FIM_IMAGEM];
+    const { texto } = montarMarkdown([0, 1, 2, 3].map(pagina));
+    expect(texto.split(MARCA_IMAGEM)).toHaveLength(5);
+    expect(semMarcasOcr(texto)).not.toMatch(/Imagem|imagem/);
+    expect(instrucaoOcr([texto])).toContain('faz parte dela');
+    expect(avisoDigitalizadas(new Map(), [[3, 'ocr'], [3, 'ocr'], [5, 'ilegivel']])).toMatch(/^Página 3: imagem colada com texto.*Página 5: imagem colada sem texto legível/);
   });
 });

@@ -1,6 +1,21 @@
 import { extrairDataProtocolo, type ProtocoloDetectado } from '../../shared/protocolo';
-import { areaDeImagens, avisoDigitalizadas, caracteresUteis, juntarOcr, montarMarkdown, pareceEscaneado, precisaOcr, type PaginaDigitalizada } from '../../shared/textoPdf';
-import { abrirOcr, MAX_PAGINAS_OCR, WASM_PDFJS } from './ocr';
+import {
+  areaDeImagens,
+  avisoDigitalizadas,
+  caracteresUteis,
+  juntarOcr,
+  montarMarkdown,
+  pareceEscaneado,
+  posicaoDaImagem,
+  precisaOcr,
+  printsColados,
+  retangulosDeImagens,
+  textoDaImagem,
+  type ImagensDaPagina,
+  type PaginaDigitalizada,
+  type Retangulo,
+} from '../../shared/textoPdf';
+import { abrirOcr, MAX_LEITURAS_OCR, WASM_PDFJS } from './ocr';
 
 export interface PdfExtraido {
   texto: string;
@@ -9,7 +24,7 @@ export interface PdfExtraido {
   escaneado: boolean;
   linhasRemovidas: number;
   protocolo: ProtocoloDetectado | null;
-  /** Páginas lidas por OCR ou que ficaram sem leitura. */
+  /** Páginas e imagens lidas por OCR ou que ficaram sem leitura. */
   aviso?: string;
 }
 
@@ -27,12 +42,16 @@ export async function extrairPdf(file: File, onProgresso?: (etapa: string) => vo
   const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), wasmUrl: WASM_PDFJS() });
   const doc = await task.promise;
   const linhasPorPagina: string[][] = [];
+  /** Altura de cada linha na página, para pôr o texto das imagens no lugar. */
+  const alturas: number[][] = [];
   const digitalizadas = new Map<number, PaginaDigitalizada>();
+  const imagensColadas: Array<[number, PaginaDigitalizada]> = [];
   try {
     for (let n = 1; n <= doc.numPages; n++) {
       const page = await doc.getPage(n);
       const content = await page.getTextContent();
       const linhas: string[] = [];
+      const ys: number[] = [];
       let atual = '';
       let ultimoY: number | null = null;
       for (const it of content.items as ItemTexto[]) {
@@ -41,39 +60,61 @@ export async function extrairPdf(file: File, onProgresso?: (etapa: string) => vo
         const altura = Math.abs(it.transform?.[3] ?? 10) || 10;
         if (ultimoY !== null && Math.abs(y - ultimoY) > altura * 0.6) {
           linhas.push(atual);
+          ys.push(ultimoY);
           atual = '';
         }
         atual += it.str;
         ultimoY = y;
         if (it.hasEOL) {
           linhas.push(atual);
+          ys.push(y);
           atual = '';
           ultimoY = null;
         }
       }
-      if (atual) linhas.push(atual);
+      if (atual) {
+        linhas.push(atual);
+        ys.push(ultimoY ?? 0);
+      }
+      alturas.push(ys);
       linhasPorPagina.push(linhas);
       page.cleanup();
     }
-    // páginas que são imagem: sem o OCR, o conteúdo delas sumiria do texto sem aviso
+    // páginas que são imagem e prints colados: sem o OCR, o conteúdo deles sumiria do texto sem aviso
     const uteis = caracteresUteis(linhasPorPagina);
-    const candidatas: number[] = [];
+    const comImagens: ImagensDaPagina[] = [];
+    const inteiras = new Set<number>();
     for (let n = 1; n <= doc.numPages; n++) {
-      if (!precisaOcr(uteis[n - 1], 1)) continue;
       const page = await doc.getPage(n);
-      const { width, height } = page.getViewport({ scale: 1 });
-      if (precisaOcr(uteis[n - 1], areaDeImagens(await page.getOperatorList(), pdfjs.OPS, width * height))) candidatas.push(n);
+      const caixa = page.view;
+      const imagens = retangulosDeImagens(await page.getOperatorList(), pdfjs.OPS);
+      if (precisaOcr(uteis[n - 1], areaDeImagens(imagens, (caixa[2] - caixa[0]) * (caixa[3] - caixa[1])))) inteiras.add(n);
+      comImagens.push({ caixa, imagens });
       page.cleanup();
     }
-    if (candidatas.length) {
+    const prints = printsColados(comImagens);
+    const leituras = prints.flatMap((l, i): Array<{ n: number; area?: Retangulo }> => (inteiras.has(i + 1) ? [{ n: i + 1 }] : l.map((area) => ({ n: i + 1, area }))));
+    if (leituras.length) {
       const ocr = abrirOcr();
       try {
-        for (const [i, n] of candidatas.entries()) {
-          onProgresso?.(`lendo página digitalizada ${i + 1} de ${candidatas.length} (OCR)…`);
-          const lido = i < MAX_PAGINAS_OCR ? await ocr.ler(await doc.getPage(n)) : null;
-          const r = juntarOcr(linhasPorPagina[n - 1], lido);
-          linhasPorPagina[n - 1] = r.linhas;
-          if (r.situacao) digitalizadas.set(n, r.situacao);
+        for (const [i, { n, area }] of leituras.entries()) {
+          onProgresso?.(`lendo ${area ? 'imagem colada' : 'página digitalizada'}, ${i + 1} de ${leituras.length} (OCR)…`);
+          const lido = i < MAX_LEITURAS_OCR ? await ocr.ler(await doc.getPage(n), area) : null;
+          const linhas = linhasPorPagina[n - 1];
+          if (!area) {
+            const r = juntarOcr(linhas, lido);
+            linhasPorPagina[n - 1] = r.linhas;
+            if (r.situacao) digitalizadas.set(n, r.situacao);
+            continue;
+          }
+          const c = comImagens[n - 1].caixa;
+          const r = textoDaImagem(linhas, lido, (area.w * area.h) / ((c[2] - c[0]) * (c[3] - c[1])));
+          if (!r) continue;
+          const em = posicaoDaImagem(linhas, alturas[n - 1], area);
+          linhas.splice(em, 0, ...r.linhas);
+          // as linhas da imagem ficam na altura dela, para a próxima imagem da página achar o lugar certo
+          alturas[n - 1].splice(em, 0, ...r.linhas.map(() => area.y + area.h / 2));
+          imagensColadas.push([n, r.situacao]);
         }
       } finally {
         ocr.fechar();
@@ -92,6 +133,6 @@ export async function extrairPdf(file: File, onProgresso?: (etapa: string) => vo
     escaneado: pareceEscaneado(md) || ilegiveis > doc.numPages / 2,
     linhasRemovidas: md.linhasRepetidasRemovidas,
     protocolo: extrairDataProtocolo(linhasPorPagina.map((l) => l.join('\n'))),
-    aviso: avisoDigitalizadas(digitalizadas),
+    aviso: avisoDigitalizadas(digitalizadas, imagensColadas),
   };
 }

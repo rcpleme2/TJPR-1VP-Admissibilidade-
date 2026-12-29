@@ -309,9 +309,10 @@ reunidas e hifenização desfeita. O card mostra páginas, tokens estimados e a 
 O texto pode ser revisado/editado antes do envio (corrigir extração, tarjar dados pessoais). Só o texto vai ao servidor; no modo texto o limite de 22 MB
 de PDFs não se aplica. O usuário também pode forçar o envio do PDF por arquivo.
 
-**Páginas digitalizadas** (`src/lib/ocr.ts`): a página com pouco texto próprio (sem contar o carimbo) e imagem em boa parte dela é lida por OCR no navegador (Tesseract em português), cerca de 2 a 3 s por página, até 100 por peça. Nada sai do computador, e não há custo por página.
+**Páginas digitalizadas** (`src/lib/ocr.ts`): a página com pouco texto próprio (sem contar o carimbo) e imagem em boa parte dela é lida por OCR no navegador (Tesseract em português), cerca de 2 a 3 s por página, até 100 leituras por peça, contando as imagens coladas. Nada sai do computador, e não há custo por página.
 No texto, ela recebe uma marca logo depois do `[p. N]`: lida por OCR ou sem texto legível. O card (e a lista do lote) diz quais são, e a IA é avisada de que pode haver erro de leitura ou conteúdo não lido.
-Se a maior parte do PDF não puder ser lida, ele vai no original, com aviso. Imagem pequena com texto dentro de página que já tem texto (ex.: print colado na petição) não é lida nem avisada.
+Se a maior parte do PDF não puder ser lida, ele vai no original, com aviso.
+**Prints colados:** em página com texto, cada imagem com tamanho para ter texto (a partir de 2% da página) também passa pelo OCR, só na área dela, e o texto entra entre marcas, depois da linha que está acima. Ficam de fora o fundo de página inteira, o que se repete no mesmo lugar (logotipo, marca-d'água) e as imagens pequenas (brasão, rubrica). Imagem sem texto legível, a partir de 5% da página, só é avisada.
 Os arquivos do motor (cerca de 5 MB, baixados só quando há o que ler) são servidos pelo próprio sistema em `/ocr/` (`vite.config.ts`). A CSP libera `wasm-unsafe-eval` por causa deles.
 
 No modo texto a varredura de prompt injection alcança o conteúdo dos autos.
