@@ -42,7 +42,7 @@ async function lerMd(f: File): Promise<string> {
 export type Leitura = Pick<UploadedFileItem, 'modo' | 'arquivo' | 'paginas' | 'textPreview' | 'caracteres' | 'linhasRemovidas' | 'protocolo' | 'avisoExtracao'>;
 
 /** Lê uma peça no navegador. PDF sem texto (ou ilegível) segue no original; .md vazio lança erro. */
-export async function lerPeca(origem: File | (() => Promise<File>)): Promise<Leitura> {
+export async function lerPeca(origem: File | (() => Promise<File>), onProgresso?: (etapa: string) => void): Promise<Leitura> {
   const f = await copiarArquivo(typeof origem === 'function' ? origem : async () => origem);
   if (!ehPdf(f)) {
     const texto = await lerMd(f);
@@ -50,10 +50,10 @@ export async function lerPeca(origem: File | (() => Promise<File>)): Promise<Lei
     return { modo: 'texto', textPreview: texto, caracteres: texto.length };
   }
   try {
-    const r = await extrairPdf(f);
+    const r = await extrairPdf(f, onProgresso);
     if (r.escaneado || r.caracteres === 0)
-      return { modo: 'pdf', arquivo: f, paginas: r.paginas, avisoExtracao: 'PDF sem camada de texto (escaneado): será enviado como PDF, com mais tokens. Se possível, use uma versão pesquisável.' };
-    return { modo: 'texto', paginas: r.paginas, textPreview: r.texto, caracteres: r.caracteres, linhasRemovidas: r.linhasRemovidas, protocolo: r.protocolo ?? undefined };
+      return { modo: 'pdf', arquivo: f, paginas: r.paginas, avisoExtracao: 'PDF digitalizado, e o OCR não conseguiu ler a maior parte: será enviado como PDF, com mais tokens. Se possível, use uma versão pesquisável.' };
+    return { modo: 'texto', paginas: r.paginas, textPreview: r.texto, caracteres: r.caracteres, linhasRemovidas: r.linhasRemovidas, protocolo: r.protocolo ?? undefined, avisoExtracao: r.aviso };
   } catch {
     return { modo: 'pdf', arquivo: f, avisoExtracao: 'Não foi possível ler o texto deste PDF: será enviado o arquivo original.' };
   }

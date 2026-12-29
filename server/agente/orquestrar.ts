@@ -7,6 +7,7 @@
  *   4 (código) consolidação
  * A etapa 5 (correção opcional) não é feita: o que não se confirmou vai como destaque para o assessor.
  */
+import { instrucaoOcr } from '../../shared/textoPdf';
 import {
   AnaliseSchema,
   VerificacaoSchema,
@@ -62,6 +63,8 @@ function partesDosAutos(docs: DocumentoNumerado[], notas: string, avisos: Alerta
   const partes: ParteEntrada[] = [];
   let intro = 'Autos do processo para o exame de admissibilidade. Cada documento está identificado (DOC-n); cite-os por esse identificador e pela página ("[p. N]").\n';
   intro += docs.map((d) => `- ${d.id}: ${ROTULO_PAPEL[d.papel] ?? d.papel} (${d.nome})`).join('\n');
+  const ocr = instrucaoOcr(docs.map((d) => d.arquivo.textPreview));
+  if (ocr) intro += `\n\n${ocr}`;
   if (notas.trim()) {
     const { sanitized, alertas } = sanitizeUntrustedInput(notas, 'Observações');
     avisos.push(...alertas);

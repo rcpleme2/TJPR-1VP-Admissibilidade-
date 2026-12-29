@@ -32,6 +32,8 @@ export interface UploadedFileItem {
   /** "texto": envia o texto extraído em Markdown (menos tokens). "pdf": envia o PDF original. */
   modo: 'texto' | 'pdf';
   extraindo?: boolean;
+  /** O que está sendo lido agora (OCR demora alguns segundos por página). */
+  etapaLeitura?: string;
   paginas?: number;
   /** Texto extraído (editável pelo usuário, p. ex. para tarjar dados pessoais). */
   textPreview?: string;

@@ -85,7 +85,8 @@ export function createApp(store: Store) {
         ? {
             directives: {
               defaultSrc: ["'self'"],
-              scriptSrc: ["'self'"],
+              // WebAssembly do OCR e do leitor de PDF, que rodam no navegador
+              scriptSrc: ["'self'", "'wasm-unsafe-eval'"],
               styleSrc: ["'self'", "'unsafe-inline'"],
               imgSrc: ["'self'", 'data:'],
               connectSrc: ["'self'"],

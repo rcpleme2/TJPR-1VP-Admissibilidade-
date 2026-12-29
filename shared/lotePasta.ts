@@ -23,6 +23,8 @@ export interface PecaLida {
   erro?: string;
   /** O texto tem trecho com cara de ordem à IA. */
   injecao?: boolean;
+  /** Páginas digitalizadas: lidas por OCR ou sem leitura. */
+  avisoExtracao?: string;
 }
 
 export interface ItemLote extends PecaLida {
@@ -174,6 +176,7 @@ export function montarProcessos(itens: ItemLote[], registrados: ReadonlySet<stri
     const avisos: string[] = [];
     if (!de('contrarrazoes').length) avisos.push('Sem contrarrazões.');
     if (pdfs.length) avisos.push(`${plural(pdfs.length, 'PDF escaneado vai', 'PDFs escaneados vão')} como imagem, com custo maior.`);
+    for (const i of enviados) if (i.modo === 'texto' && i.avisoExtracao) avisos.push(`${i.nome}: ${i.avisoExtracao}`);
     if (enviados.some((i) => i.injecao)) avisos.push('Há trecho com aparência de instrução à IA.');
 
     return {

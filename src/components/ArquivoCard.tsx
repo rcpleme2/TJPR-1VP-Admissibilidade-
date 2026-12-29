@@ -31,7 +31,7 @@ export const ArquivoCard: React.FC<Props> = ({ file, papeis, onUpdateRole, onRem
 
   const meta = [
     tamanho(file.size),
-    file.extraindo ? 'lendo o texto…' : file.paginas ? `${file.paginas} ${file.paginas === 1 ? 'página' : 'páginas'}` : '',
+    file.extraindo ? (file.etapaLeitura ?? 'lendo o texto…') : file.paginas ? `${file.paginas} ${file.paginas === 1 ? 'página' : 'páginas'}` : '',
     !file.extraindo && file.modo === 'texto' && tokTexto > 0 ? `≈ ${mil(tokTexto)} tokens${economia ? ` (${economia}% a menos que o PDF)` : ''}` : '',
     !file.extraindo && file.modo === 'pdf' && tokPdf > 0 ? `enviado como PDF, ≈ ${mil(tokPdf)} tokens` : '',
   ].filter(Boolean);
@@ -124,7 +124,7 @@ export const ArquivoCard: React.FC<Props> = ({ file, papeis, onUpdateRole, onRem
           {file.arquivo && ehPdf(file.arquivo) && (
             <label className="flex cursor-pointer items-center gap-2 text-[13px] text-tinta-2">
               <input type="checkbox" checked={file.modo === 'pdf'} onChange={(e) => onUpdate(file.id, { modo: e.target.checked || !file.textPreview ? 'pdf' : 'texto' })} />
-              Enviar o PDF original em vez do texto (use se a extração saiu truncada)
+              Enviar o PDF original em vez do texto (use se a extração saiu truncada ou o OCR errou muito)
             </label>
           )}
         </div>
