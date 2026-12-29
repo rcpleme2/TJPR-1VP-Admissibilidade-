@@ -27,6 +27,8 @@ const docUsoProprio = (mes: string) => `uso-chave-propria-${mes}`;
 export const mesAtual = (d = new Date()) => d.toISOString().slice(0, 7);
 /** Reserva por pedido (US$): o que se presume que um pedido pode custar, até a medição real. */
 export const RESERVA_USD = Number(process.env.CHAVE_GERAL_RESERVA_USD) || 0.5;
+/** Pedidos simultâneos de uma pessoa com a chave geral. */
+const MAX_EM_CURSO = 6;
 /** Reservas mais antigas que isto são descartadas (ex.: o servidor caiu no meio de um exame). */
 const RESERVA_VALIDADE_MS = 2 * 3600_000;
 const CACHE_MS = 15_000;
@@ -218,7 +220,7 @@ export function criarChaveGeral(store: Store) {
   }
 
   /** Reserva o valor de um pedido; recusa se o limite geral ou o do usuário já foi atingido. */
-  async function reservar(usuario: string, agora = Date.now()): Promise<{ ok: true; reserva: Reserva } | { ok: false; erro: string }> {
+  async function reservar(usuario: string, agora = Date.now(), previstoUsd = RESERVA_USD): Promise<{ ok: true; reserva: Reserva } | { ok: false; erro: string }> {
     const cfg = await config();
     const mes = mesAtual(new Date(agora));
     const id = crypto.randomUUID();
@@ -235,7 +237,14 @@ export function criarChaveGeral(store: Store) {
       if (cfg.limiteIndividualUsd !== null && meu >= cfg.limiteIndividualUsd) {
         return { resultado: { ok: false as const, erro: `Você atingiu o seu limite mensal de uso da chave geral (US$ ${cfg.limiteIndividualUsd.toFixed(2)}). Use a sua própria chave de API nas configurações ou fale com o administrador.` } };
       }
-      u.reservas[id] = { usuario, usd: RESERVA_USD, em: new Date(agora).toISOString() };
+      // um pedido sozinho pode passar do limite pelo próprio custo; vários ao mesmo tempo, não
+      const emCurso = Object.values(u.reservas).filter((x) => x.usuario === usuario).length;
+      const estouraGeral = cfg.limiteGeralUsd !== null && reservado(u) > 0 && geral + previstoUsd > cfg.limiteGeralUsd;
+      const estouraMeu = cfg.limiteIndividualUsd !== null && emCurso > 0 && meu + previstoUsd > cfg.limiteIndividualUsd;
+      if (emCurso >= MAX_EM_CURSO || estouraGeral || estouraMeu) {
+        return { resultado: { ok: false as const, erro: 'Há pedidos demais em andamento para o limite da chave geral. Aguarde a conclusão de algum e tente de novo.' } };
+      }
+      u.reservas[id] = { usuario, usd: previstoUsd, em: new Date(agora).toISOString() };
       return { valor: u, resultado: { ok: true as const, reserva: { id, mes, usuario } } };
     });
   }

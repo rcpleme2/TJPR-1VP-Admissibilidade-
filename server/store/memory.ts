@@ -231,6 +231,12 @@ export function criarStoreMemoria(arquivo?: string): Store {
         decisoes.set(d.id, clone(d));
         persistir();
       },
+      async atualizar(d) {
+        if (!decisoes.has(d.id)) return false;
+        decisoes.set(d.id, clone(d));
+        persistir();
+        return true;
+      },
       async excluir(id) {
         const ok = decisoes.delete(id);
         if (ok) persistir();

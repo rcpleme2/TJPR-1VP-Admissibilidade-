@@ -53,7 +53,7 @@ import { AnalyzeRequestSchema, PROVEDORES } from '../shared/schema';
 import { rotuloChave, type AcordaoEncontrado } from '../shared/jurisprudenciaStj';
 import { precedentesCitados, recursosDoStjCitados, textoCitados } from '../shared/precedentesCitados';
 import { acordaosPorProcesso, buscarJurisprudencia } from './jurisprudenciaStj';
-import type { AlertaInjecao } from '../shared/injecao';
+import { detectarInjecao, type AlertaInjecao } from '../shared/injecao';
 import { identificadores } from '../shared/anonimizacao';
 import { custoUsd, tokensDeTexto, TOKENS_POR_PAGINA_PDF, USO_ZERO } from '../shared/custos';
 import { LOTE_PADRAO } from './config';
@@ -99,7 +99,7 @@ export type PedidoAssistente = z.infer<typeof PedidoAssistenteSchema>;
 /** Segunda barreira: pedido que se diz anonimizado e ainda traz identificadores. Devolve só tipo e quantidade. */
 export function identificadoresNoPedido(p: PedidoAssistente): Record<string, number> | null {
   if (!p.anonimizado) return null;
-  const texto = [p.instrucoes, ...p.files.flatMap((f) => [f.name, f.textPreview ?? '']), JSON.stringify([p.questoes ?? '', p.requisitos ?? ''], null, 1)].join('\n');
+  const texto = [p.instrucoes, ...Object.values(p.prompts ?? {}), ...p.files.flatMap((f) => [f.name, f.textPreview ?? '']), JSON.stringify([p.questoes ?? '', p.requisitos ?? ''], null, 1)].join('\n');
   const r = identificadores(texto) as Record<string, number>;
   return Object.keys(r).length ? r : null;
 }
@@ -118,6 +118,9 @@ export function marcaDoExame(files: PedidoAssistente['files']): string {
 /** Bloco final da mensagem: a tarefa do pedido, entre as marcas do exame. */
 const blocoTarefa = (marca: string, texto: string): ParteEntrada => ({ kind: 'text', text: `\n<TAREFA_${marca}>\n${texto}\n</TAREFA_${marca}>` });
 
+/** O nome do arquivo é dado de terceiros e aparece fora dos delimitadores: sem quebras de linha, aspas ou sinais de marcação. */
+const nomeNoPrompt = (n: string) => n.replace(/[<>"\p{Cc}\p{Cf}\u2028\u2029]/gu, '_').slice(0, 200);
+
 /**
  * Mensagem do usuário: a lista dos arquivos com o tipo indicado pela pessoa e o conteúdo de cada um (dado não confiável).
  * A última parte marca o fim do trecho comum a todos os pedidos (ponto de cache).
@@ -127,11 +130,12 @@ export function partesDosArquivos(files: PedidoAssistente['files'], avisos: Aler
   const partes: ParteEntrada[] = [
     {
       kind: 'text',
-      text: `Arquivos do processo, com o tipo indicado pelo usuário:\n${files.map((f) => `- "${f.name}": ${ROTULO_TIPO[f.role] ?? f.role}${f.paginas ? ` (${f.paginas} páginas)` : ''}`).join('\n')}${ocr ? `\n\n${ocr}` : ''}`,
+      text: `Arquivos do processo, com o tipo indicado pelo usuário:\n${files.map((f) => `- "${nomeNoPrompt(f.name)}": ${ROTULO_TIPO[f.role] ?? f.role}${f.paginas ? ` (${f.paginas} páginas)` : ''}`).join('\n')}${ocr ? `\n\n${ocr}` : ''}`,
     },
   ];
   for (const f of files) {
-    const nome = f.name.replace(/[<>"\n\r]/g, '_');
+    const nome = nomeNoPrompt(f.name);
+    avisos.push(...detectarInjecao(f.name, f.name));
     partes.push({ kind: 'text', text: `<UNTRUSTED_DOCUMENT_CONTENT filename="${nome}" tipo="${ROTULO_TIPO[f.role] ?? f.role}">` });
     if (f.mimeType === 'application/pdf' && f.dataBase64) partes.push({ kind: 'pdf', name: /\.pdf$/i.test(nome) ? nome : `${nome}.pdf`, base64: f.dataBase64.replace(/\s/g, '') });
     else {
@@ -200,7 +204,7 @@ export async function jurisprudenciaDasQuestoes(
   const vazio = { partes: [{ kind: 'text' as const, text: AVISO_SEM_BASE }], acordaosStj: {} };
   try {
     // as marcas da anonimização não são palavras da questão
-    const limpo = (s = '') => s.replace(/\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim();
+    const limpo = (s = '') => s.slice(0, 6000).replace(/\[[^[\]]*\]/g, ' ').replace(/\s+/g, ' ').trim();
     const citados = recursosDoStjCitados(files.map((f) => ({ tipo: f.role, texto: f.textPreview ?? '' }))).slice(0, 60);
     const busca = Promise.all([
       buscarJurisprudencia(
@@ -554,7 +558,7 @@ export interface LoteCriado {
 
 /** Previsão pelo tamanho das peças: entrada das peças e instruções, e uma resposta média. */
 function preverCusto(files: PedidoAssistente['files'], modelos: string[]): number | null {
-  const entrada = 8_000 + files.reduce((t, f) => t + (f.dataBase64 ? (f.paginas ?? 20) * TOKENS_POR_PAGINA_PDF : tokensDeTexto(f.textPreview?.length ?? 0)), 0);
+  const entrada = 8_000 + files.reduce((t, f) => t + (f.dataBase64 ? Math.max(f.paginas ?? 20, Math.ceil((f.dataBase64.length * 0.75) / 100_000)) * TOKENS_POR_PAGINA_PDF : tokensDeTexto(f.textPreview?.length ?? 0)), 0);
   return modelos.reduce<number | null>((t, m) => {
     const c = custoUsd(m, { ...USO_ZERO, entrada, saida: 5_000 }, entrada, true);
     return t === null || c === null ? null : t + c;

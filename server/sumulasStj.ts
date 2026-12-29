@@ -3,6 +3,7 @@
  * enunciados, lê, confere e guarda a cópia no armazenamento do sistema (Firestore em produção). As instâncias leem a
  * cópia ao subir; os navegadores a recebem por GET /api/sumulas-stj.
  */
+import { baixarOficial } from './baixarOficial';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { definirSumulasStj, diferencasSumulas, lerSumulasStj, sumulasStj, validarSumulasStj, type SumulaStj } from '../shared/sumulasStj';
 import { textoDoPdf } from './pdfTexto';
@@ -62,9 +63,9 @@ export async function atualizarSumulasStj(
 }
 
 async function baixarPdf(url: string): Promise<Uint8Array> {
-  const r = await fetch(url, { signal: AbortSignal.timeout(60_000), headers: { accept: 'application/pdf' } });
+  const r = await baixarOficial(url, 60_000, 'application/pdf', 60 * 1024 * 1024);
   if (!r.ok) throw new Error(`O STJ respondeu HTTP ${r.status} ao baixar o PDF das súmulas.`);
-  const b = new Uint8Array(await r.arrayBuffer());
+  const b = new Uint8Array(r.dados);
   if (b.length < 10_000 || String.fromCharCode(...b.slice(0, 4)) !== '%PDF') throw new Error('O endereço do STJ não devolveu um PDF.');
   return b;
 }

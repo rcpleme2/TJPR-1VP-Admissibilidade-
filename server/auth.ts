@@ -49,20 +49,22 @@ let segredoEfemero: string | undefined;
 const assinar = (corpo: string) => crypto.createHmac('sha256', segredo()).update(corpo).digest('base64url');
 
 /** Selo da senha atual: trocar a senha (ou o admin redefini-la) invalida todas as sessões abertas. */
-const seloSenha = (senhaHash: string) => assinar(`senha:${senhaHash}`).slice(0, 16);
+/** O contador `sessao` sobe a cada saída: o selo muda e os tokens emitidos antes deixam de valer. */
+const seloSenha = (senhaHash: string, sessao = 0) => assinar(sessao ? `senha:${senhaHash}:${sessao}` : `senha:${senhaHash}`).slice(0, 16);
 
-export function criarSessao(uid: string, senhaHash: string, agora = Date.now()): string {
-  const corpo = `${uid}.${Math.floor(agora / 1000) + SESSAO_SEG}.${seloSenha(senhaHash)}`;
+export function criarSessao(uid: string, senhaHash: string, agora = Date.now(), sessao = 0): string {
+  const corpo = `${uid}.${Math.floor(agora / 1000) + SESSAO_SEG}.${seloSenha(senhaHash, sessao)}`;
   return `${corpo}.${assinar(corpo)}`;
 }
 
-/** Sessão lida do cookie; `selo` vazio = token do formato anterior (sem selo da senha), aceito até vencer e trocado pelo novo. */
+/** Sessão lida do cookie. O formato antigo (sem selo da senha) não vale mais: sobreviveria à troca de senha. */
 export function lerSessao(token: string | undefined, agora = Date.now()): { uid: string; exp: number; selo: string } | null {
   if (!token) return null;
   const partes = token.split('.');
-  if (partes.length !== 3 && partes.length !== 4) return null;
-  const [uid, exp, selo, sig] = partes.length === 4 ? partes : [partes[0], partes[1], '', partes[2]];
-  const esperado = assinar(selo ? `${uid}.${exp}.${selo}` : `${uid}.${exp}`);
+  if (partes.length !== 4) return null;
+  const [uid, exp, selo, sig] = partes;
+  if (!selo) return null;
+  const esperado = assinar(`${uid}.${exp}.${selo}`);
   const a = Buffer.from(sig);
   const b = Buffer.from(esperado);
   if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
@@ -70,12 +72,12 @@ export function lerSessao(token: string | undefined, agora = Date.now()): { uid:
   return { uid, exp: Number(exp), selo };
 }
 
-/** A sessão vale para este usuário se a senha não mudou desde o login. */
-export const sessaoConfere = (s: { selo: string }, u: Pick<Usuario, 'senhaHash'>) => s.selo === '' || s.selo === seloSenha(u.senhaHash);
+/** A sessão vale para este usuário se ele não trocou a senha nem saiu desde o login. */
+export const sessaoConfere = (s: { selo: string }, u: Pick<Usuario, 'senhaHash' | 'sessao'>) => s.selo === seloSenha(u.senhaHash, u.sessao);
 
 /** Precisa renovar o cookie? (emitido há mais de um dia) */
-export const sessaoParaRenovar = (s: { exp: number; selo: string }, agora = Date.now()) =>
-  s.selo === '' || s.exp - Math.floor(agora / 1000) < SESSAO_SEG - RENOVAR_APOS_SEG;
+export const sessaoParaRenovar = (s: { exp: number }, agora = Date.now()) =>
+  s.exp - Math.floor(agora / 1000) < SESSAO_SEG - RENOVAR_APOS_SEG;
 
 /**
  * Todos os valores do cookie: o navegador pode mandar mais de um `sid` (ex.: um antigo, de outro contexto, ao lado
@@ -95,7 +97,7 @@ const limparCookie = (res: Response) => res.append('Set-Cookie', `${COOKIE}=; Ma
 
 // --- usuários ---------------------------------------------------------------------------------------
 
-export const publico = ({ senhaHash: _s, ...u }: Usuario): UsuarioPublico => u;
+export const publico = ({ senhaHash: _s, sessao: _n, ...u }: Usuario): UsuarioPublico => u;
 const normalizaEmail = (e: string) => e.trim().toLowerCase();
 
 declare module 'express-serve-static-core' {
@@ -140,31 +142,33 @@ export function criarAuth(store: Store) {
     const c = cache.get(uid);
     if (c && c.ate > Date.now()) return c.u;
     const u = await store.usuarios.porId(uid);
-    cache.set(uid, { u, ate: Date.now() + 30_000 });
+    cache.set(uid, { u, ate: Date.now() + 3_000 });
     return u;
   };
   const invalidar = (uid: string) => cache.delete(uid);
 
+  const sessaoDe = async (tokens: string[]) => {
+    for (const t of tokens) {
+      const s = lerSessao(t);
+      const u = s ? await carregar(s.uid) : null;
+      if (s && u && u.ativo && sessaoConfere(s, u)) return { s, u };
+    }
+    return null;
+  };
+
   /** Exige sessão válida de usuário ativo. */
   const autenticar = async (req: Request, res: Response, next: NextFunction) => {
     try {
+      if (req.usuario) return next(); // já conferida antes da leitura do corpo
       const tokens = lerCookies(req.headers.cookie, COOKIE);
-      let achou: { s: NonNullable<ReturnType<typeof lerSessao>>; u: Usuario } | null = null;
-      for (const t of tokens) {
-        const s = lerSessao(t);
-        const u = s ? await carregar(s.uid) : null;
-        if (s && u && u.ativo && sessaoConfere(s, u)) {
-          achou = { s, u };
-          break;
-        }
-      }
+      const achou = await sessaoDe(tokens);
       if (!achou) {
         if (tokens.length) limparCookie(res); // apaga o cookie inválido, para não atrapalhar o próximo login
         return res.status(401).json({ error: 'Sessão expirada ou inválida. Entre novamente.', codigo: 'nao_autenticado' });
       }
       const { s, u } = achou;
       req.usuario = u;
-      if (sessaoParaRenovar(s)) definirCookie(res, criarSessao(u.id, u.senhaHash));
+      if (sessaoParaRenovar(s)) definirCookie(res, criarSessao(u.id, u.senhaHash, Date.now(), u.sessao));
       next();
     } catch (e) {
       next(e);
@@ -176,26 +180,35 @@ export function criarAuth(store: Store) {
 
   const auth = Router();
   const limiteLogin = rateLimit({ windowMs: 15 * 60_000, limit: 10, standardHeaders: true, legacyHeaders: false, message: { error: 'Muitas tentativas de login. Aguarde alguns minutos.' } });
+  // por conta, além de por IP: só as tentativas que falham contam
+  const limitePorConta = rateLimit({ windowMs: 15 * 60_000, limit: 20, skipSuccessfulRequests: true, standardHeaders: false, legacyHeaders: false, keyGenerator: (req) => `conta:${normalizaEmail(String(req.body?.email ?? '')).slice(0, 200)}`, message: { error: 'Muitas tentativas de login para esta conta. Aguarde alguns minutos.' } });
+  const limiteSenha = rateLimit({ windowMs: 15 * 60_000, limit: 10, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => `senha:${(req as Request).usuario!.id}`, message: { error: 'Muitas tentativas. Aguarde alguns minutos.' } });
   const DUMMY = hashSenha('senha-fictícia-para-igualar-o-tempo');
 
-  auth.post('/login', limiteLogin, async (req, res) => {
+  auth.post('/login', limiteLogin, limitePorConta, async (req, res) => {
     const p = z.object({ email: z.string().email().max(200), senha: z.string().min(1).max(200) }).safeParse(req.body);
     if (!p.success) return res.status(400).json({ error: 'Informe e-mail e senha.' });
     const u = await store.usuarios.porEmail(normalizaEmail(p.data.email));
     const ok = await verificarSenha(p.data.senha, u ? u.senhaHash : await DUMMY);
     if (!u || !ok || !u.ativo) return res.status(401).json({ error: 'E-mail ou senha inválidos.' });
-    definirCookie(res, criarSessao(u.id, u.senhaHash));
+    definirCookie(res, criarSessao(u.id, u.senhaHash, Date.now(), u.sessao));
     res.json({ usuario: publico(u) });
   });
 
-  auth.post('/logout', (_req, res) => {
+  /** Sair encerra as sessões da conta em todos os aparelhos. */
+  auth.post('/logout', async (req, res) => {
+    const achou = await sessaoDe(lerCookies(req.headers.cookie, COOKIE));
+    if (achou) {
+      await store.usuarios.atualizar(achou.u.id, { sessao: (achou.u.sessao ?? 0) + 1 });
+      invalidar(achou.u.id);
+    }
     limparCookie(res);
     res.json({ ok: true });
   });
 
   auth.get('/me', autenticar, (req, res) => res.json({ usuario: publico(req.usuario!) }));
 
-  auth.post('/senha', autenticar, async (req, res) => {
+  auth.post('/senha', autenticar, limiteSenha, async (req, res) => {
     const p = z.object({ atual: z.string().min(1), nova: SenhaSchema }).safeParse(req.body);
     if (!p.success) return res.status(400).json({ error: p.error.issues[0]?.message ?? 'Dados inválidos.' });
     if (!(await verificarSenha(p.data.atual, req.usuario!.senhaHash))) return res.status(400).json({ error: 'A senha atual não confere.' });
@@ -203,7 +216,7 @@ export function criarAuth(store: Store) {
     await store.usuarios.atualizar(req.usuario!.id, { senhaHash });
     invalidar(req.usuario!.id);
     // as outras sessões caem com a troca de senha; esta continua
-    definirCookie(res, criarSessao(req.usuario!.id, senhaHash));
+    definirCookie(res, criarSessao(req.usuario!.id, senhaHash, Date.now(), req.usuario!.sessao));
     res.json({ ok: true });
   });
 

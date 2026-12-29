@@ -31,6 +31,7 @@ import { FilaCopilotView } from './components/FilaCopilotView';
 import { copilotDisponivel, listarExames, novoId, pastaSalva, removerExame, salvarExame, type ExameCopilot, type PastaCopilot } from './lib/filaCopilot';
 import { avancarTudo, SemAcessoPasta } from './lib/exameCopilot';
 import { baixarMinutaWord, baixarTextoWord } from './lib/exportWord';
+import { trocarDono } from './lib/dono';
 import { apagarDadosLocais, comPreferencias, lerChaves, lerConfig, lerInstrucoes, lerPrompts, preferenciasDe, salvarPrompts, salvarChaves, salvarConfig, salvarInstrucoes, type ConfigMotor } from './lib/storage';
 import { chavesDaExtensao, guardarChavesNaExtensao } from './lib/extensao';
 import { ErroApi, nuvem, type PecaNoServidor, type SituacaoChaveGeral, type UsuarioNuvem } from './lib/nuvem';
@@ -214,12 +215,15 @@ export default function App() {
     if (!chavesProntasRef.current) return;
     const t = setTimeout(() => guardarChavesNaExtensao(config.lembrarChaves ? (chaves as Record<string, string>) : null), 500);
     return () => clearTimeout(t);
-  }, [chaves, config.lembrarChaves]);
+  }, [chaves, config.lembrarChaves, usuario?.id]);
 
   useEffect(() => {
     nuvem
       .me()
-      .then(setUsuario)
+      .then(async (u) => {
+        if (u && (await trocarDono(u.id))) return window.location.reload();
+        setUsuario(u);
+      })
       .catch(() => setUsuario(null))
       .finally(() => setAutenticando(false));
   }, []);
@@ -1419,7 +1423,13 @@ export default function App() {
   };
 
   const sair = async () => {
-    await nuvem.logout().catch(() => {});
+    try {
+      await nuvem.logout();
+    } catch (e) {
+      // sessão já encerrada é saída feita; qualquer outra falha deixa a sessão aberta no servidor
+      if (!(e instanceof ErroApi && e.status === 401)) return setErrorMessage('Não foi possível sair: a sessão continua aberta. Tente de novo.');
+    }
+    guardarChavesNaExtensao(null);
     if (!config.lembrarChaves) setChaves({});
     handleReset();
     setUsuario(null);
@@ -1448,7 +1458,12 @@ export default function App() {
   );
 
   if (autenticando) return <div className="min-h-screen" aria-busy="true" />;
-  if (!usuario) return <LoginView onLogin={setUsuario} />;
+  // outra conta neste navegador: apaga o que era da anterior e recomeça com a memória vazia
+  const entrar = async (u: UsuarioNuvem) => {
+    if (await trocarDono(u.id)) return window.location.reload();
+    setUsuario(u);
+  };
+  if (!usuario) return <LoginView onLogin={(u) => void entrar(u)} />;
 
   return (
     <div className="flex min-h-screen flex-col">

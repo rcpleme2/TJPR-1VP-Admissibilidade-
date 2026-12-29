@@ -8,6 +8,7 @@
  *
  * STJ_JURIS_MESES: quantos meses manter (padrão 24). STJ_JURIS_URL: endereço do portal (testes).
  */
+import { baixarOficial } from './baixarOficial';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import {
   acordaoDoRegistro,
@@ -271,9 +272,9 @@ export function limiteMeses(hoje = new Date(), meses = MESES): string {
 }
 
 async function obterJson<T>(url: string, ms: number): Promise<T> {
-  const r = await fetch(url, { signal: AbortSignal.timeout(ms), headers: { accept: 'application/json' } });
+  const r = await baixarOficial(url, ms, 'application/json', 150 * 1024 * 1024);
   if (!r.ok) throw new Error(`O portal de dados abertos do STJ respondeu HTTP ${r.status}.`);
-  return (await r.json()) as T;
+  return JSON.parse(r.dados.toString('utf8')) as T;
 }
 
 /** Arquivos mensais de cada órgão no portal, dentro do período mantido. */

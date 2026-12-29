@@ -63,6 +63,15 @@ export type QuestaoDecisao = z.infer<typeof QuestaoDecisaoSchema>;
 // --- Sem o nome das partes ------------------------------------------------------------------------------
 
 const escapar = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const ACENTOS: Record<string, string> = { a: 'aáàâãä', e: 'eéèêë', i: 'iíìîï', o: 'oóòôõö', u: 'uúùûü', c: 'cç', n: 'nñ' };
+/** Padrão do nome que ignora acentos e aceita qualquer espaçamento entre as palavras. */
+const padraoDoNome = (nome: string) =>
+  nome
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .split(/\s+/)
+    .map((p) => [...p].map((c) => (ACENTOS[c.toLowerCase()] ? `[${ACENTOS[c.toLowerCase()]}]` : escapar(c))).join(''))
+    .join('\\s+');
 const SUFIXOS = /[\s,]+(?:ltda\.?|s\.?\s?\/?a\.?|me|epp|eireli|s\.?\s?c\.?|e outros?|e outras?)\s*$/i;
 
 /** Variações do nome a ocultar: completo, sem o sufixo societário e cada parte separada por ";". */
@@ -70,11 +79,14 @@ function variacoes(nomes: string): string[] {
   const out = new Set<string>();
   for (const n of nomes.split(/;|\n/).map((x) => x.trim()).filter(Boolean)) {
     out.add(n);
+    // nomes unidos por "e": cada um também sozinho, se tiver ao menos duas palavras
+    const juntos = n.split(/\s+e\s+/i).filter((x) => x.trim().split(/\s+/).length >= 2);
+    if (juntos.length > 1) juntos.forEach((x) => out.add(x.trim()));
     let semSufixo = n;
     while (SUFIXOS.test(semSufixo)) semSufixo = semSufixo.replace(SUFIXOS, '').trim();
     out.add(semSufixo);
   }
-  return [...out].filter((n) => n.replace(/\W/g, '').length >= 4).sort((a, b) => b.length - a.length);
+  return [...out].filter((n) => n.replace(/\W/g, '').length >= 4).sort((a, b) => b.length - a.length).slice(0, 50);
 }
 
 /** Substitui os nomes do recorrente e do recorrido por [RECORRENTE] e [RECORRIDO]. */
@@ -84,7 +96,7 @@ export function anonimizar(texto: string, partes: { recorrente: string; recorrid
     ...variacoes(partes.recorrente).map((n) => [n, '[RECORRENTE]'] as [string, string]),
     ...variacoes(partes.recorrido).map((n) => [n, '[RECORRIDO]'] as [string, string]),
   ].sort((a, b) => b[0].length - a[0].length);
-  for (const [nome, marca] of pares) t = t.replace(new RegExp(`(?<![\\p{L}\\d])${escapar(nome)}(?![\\p{L}\\d])`, 'giu'), marca);
+  for (const [nome, marca] of pares) t = t.replace(new RegExp(`(?<![\\p{L}\\d])${padraoDoNome(nome)}(?![\\p{L}\\d])`, 'giu'), marca);
   return t;
 }
 

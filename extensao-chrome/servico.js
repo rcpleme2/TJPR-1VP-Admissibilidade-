@@ -3,6 +3,7 @@
 import { baixar, LIMITE } from './baixar.js';
 import { lerEndereco, padrao } from './config.js';
 import { operarChaves } from './chaves.js';
+import { esquecerPasta } from './pasta.js';
 
 const MENU_JANELA = 'abrir-janela';
 
@@ -28,7 +29,11 @@ function configurar() {
 chrome.runtime.onInstalled.addListener(configurar);
 chrome.runtime.onStartup.addListener(configurar);
 chrome.storage.onChanged.addListener((mudancas, area) => {
-  if (area === 'sync' && 'enderecoApp' in mudancas) registrarPonte();
+  if (area !== 'sync' || !('enderecoApp' in mudancas)) return;
+  // chaves e pasta foram autorizadas ao endereço anterior: não passam para o novo
+  chrome.storage.local.remove('chavesApi');
+  esquecerPasta().catch(() => {});
+  registrarPonte();
 });
 chrome.permissions.onAdded.addListener(registrarPonte);
 

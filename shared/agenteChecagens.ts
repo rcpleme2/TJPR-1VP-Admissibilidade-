@@ -120,8 +120,10 @@ export function checarPorCodigo(a: Analise, baseStj?: ConfirmarBaseStj, fonteAnt
   const citacoesSemMarcador: string[] = [];
   for (const re of RE_CITACOES) {
     for (const m of texto.matchAll(re)) {
-      const fimFrase = texto.slice(m.index! + m[0].length).search(/[.;\n](\s|$)/);
-      const ate = fimFrase < 0 ? texto.length : m.index! + m[0].length + fimFrase + 1;
+      if (citacoesSemMarcador.length >= 100) break;
+      const apos = m.index! + m[0].length;
+      const fimFrase = texto.slice(apos, apos + 1000).search(/[.;\n](\s|$)/);
+      const ate = fimFrase < 0 ? Math.min(texto.length, apos + 1000) : apos + fimFrase + 1;
       if (!marcas.some((k) => k.ini >= m.index! && k.ini <= ate + 2)) citacoesSemMarcador.push(m[0].trim());
     }
   }
@@ -183,26 +185,53 @@ export function estadoAfirmacoes(a: Analise, ch: ChecagensCodigo, v: Verificacao
   return out;
 }
 
+const MAX_MARCAS = 500;
+/** Ponto que não encerra a frase: abreviaturas usuais nas decisões. */
+const ABREVIATURA = /(?:^|[\s(])(?:arts?|n|nº|min|rel|des|fls?|p|pp|inc|dr|dra|sr|sra|exmo|proc|[A-Z])\.$/i;
+
+/** Início da frase que termina em `ate`, procurado numa janela limitada do texto original. */
+function inicioDaFrase(texto: string, ate: number): number {
+  const base = Math.max(0, ate - 2000);
+  const janela = texto.slice(base, ate);
+  for (let i = janela.length - 2; i >= 0; i--) {
+    const c = janela[i];
+    if (c === '\n') return base + i + 1;
+    if ((c === '.' || c === ':') && /\s/.test(janela[i + 1]!) && !ABREVIATURA.test(janela.slice(Math.max(0, i - 8), i + 1))) return base + i + 1;
+  }
+  return base;
+}
+
 /** Minuta consolidada: trecho com afirmação descartada sai; com afirmação não confirmada fica marcado. */
 export function minutaConsolidada(texto: string, est: Consolidacao['afirmacoes']): string {
-  const marcas = marcadoresDaMinuta(texto).reverse();
-  let t = texto;
-  for (const m of marcas) {
+  const trechos: Array<{ ini: number; fim: number; removidas: string[]; naoConf: string[] }> = [];
+  for (const m of marcadoresDaMinuta(texto).slice(0, MAX_MARCAS)) {
     const removidas = m.ids.filter((i) => est[i]?.destaque === 'removida');
     const naoConf = m.ids.filter((i) => est[i]?.destaque === 'nao_confirmada' || !est[i]);
     if (!removidas.length && !naoConf.length) continue;
-    // a frase que contém o marcador: do fim da frase anterior até o marcador (e o ponto que o segue)
-    const antes = t.slice(0, m.ini);
-    const ini = Math.max(antes.lastIndexOf('. '), antes.lastIndexOf('.\n'), antes.lastIndexOf('\n'), antes.lastIndexOf(': ')) + 1;
-    let fim = m.fim;
-    if (/[.;]/.test(t[fim] ?? '')) fim += 1;
-    const frase = t.slice(ini, fim).trim();
-    const novo = removidas.length
-      ? `⚠ [REMOVIDO: ${est[removidas[0]]?.motivo ?? 'afirmação descartada'} — ${removidas.join(', ')}]`
-      : `⚠ [NÃO CONFIRMADO: ${est[naoConf[0]]?.motivo ?? 'sem confirmação'}] ${frase} [/]`;
-    t = `${t.slice(0, ini)}${ini > 0 ? ' ' : ''}${novo}${t.slice(fim)}`;
+    // a frase que contém o marcador; marcador depois do ponto pertence à frase anterior
+    let ate = m.ini;
+    while (ate > 0 && /[ \t]/.test(texto[ate - 1]!)) ate--;
+    const ini = inicioDaFrase(texto, /[.;]/.test(texto[ate - 1] ?? '') ? ate - 1 : m.ini);
+    const fim = /[.;]/.test(texto[m.fim] ?? '') ? m.fim + 1 : m.fim;
+    const anterior = trechos[trechos.length - 1];
+    if (anterior && ini < anterior.fim) {
+      anterior.fim = Math.max(anterior.fim, fim);
+      anterior.removidas.push(...removidas);
+      anterior.naoConf.push(...naoConf);
+    } else trechos.push({ ini, fim, removidas, naoConf });
   }
-  return t;
+  const saida: string[] = [];
+  let pos = 0;
+  for (const t of trechos) {
+    const ids = [...new Set(t.removidas)];
+    const novo = ids.length
+      ? `⚠ [REMOVIDO: ${est[ids[0]!]?.motivo ?? 'afirmação descartada'} — ${ids.join(', ')}]`
+      : `⚠ [NÃO CONFIRMADO: ${est[t.naoConf[0]!]?.motivo ?? 'sem confirmação'}] ${texto.slice(t.ini, t.fim).trim()} [/]`;
+    saida.push(texto.slice(pos, t.ini), t.ini > 0 ? ' ' : '', novo);
+    pos = t.fim;
+  }
+  saida.push(texto.slice(pos));
+  return saida.join('');
 }
 
 /** Etapa 4 (4.6), com as resoluções manuais do assessor. */
@@ -214,7 +243,7 @@ export function consolidar(a: Analise, ch: ChecagensCodigo, v: Verificacao | nul
   const destaques: Destaque[] = [];
   /** Registra a inconsistência; se o assessor a marcou como resolvida, ela não pesa mais. */
   const registrar = (d: Omit<Destaque, 'resolvido' | 'resolvivel'> & { resolvivel?: boolean }): boolean => {
-    const resolvido = Boolean(res.inconsistencias[d.chave]) || Boolean(d.recurso_id && res.providencias[d.recurso_id] && ['capitulo', 'admissao', 'classificacao', 'estrutural'].includes(d.tipo));
+    const resolvido = Boolean(res.inconsistencias[d.chave]) || Boolean(d.recurso_id && Object.hasOwn(res.providencias, d.recurso_id) && ['capitulo', 'admissao', 'classificacao', 'estrutural'].includes(d.tipo));
     destaques.push({ ...d, texto: d.texto.slice(0, 1000), resolvido, resolvivel: d.resolvivel ?? true });
     return resolvido;
   };
@@ -274,7 +303,7 @@ export function consolidar(a: Analise, ch: ChecagensCodigo, v: Verificacao | nul
       const resolvida = registrar({ chave: `estrutural:${r.id}:${hashTexto(x.regra)}`, tipo: 'estrutural', recurso_id: r.id, texto: `${r.id}: ${x.regra}` });
       if (!resolvida) providencia = 'INDEFINIDO';
     }
-    const manual = res.providencias[r.id];
+    const manual = Object.hasOwn(res.providencias, r.id) ? res.providencias[r.id] : undefined;
     recursos.push({
       recurso_id: r.id,
       providenciaOriginal: r.providencia,

@@ -17,8 +17,7 @@ import {
   type StatusVerificacao,
   type Providencia,
   type ResultadoAgente,
-  type ResultadoCapitulo,
-} from '../../shared/agente';
+  type ResultadoCapitulo, dominioOficial } from '../../shared/agente';
 import { Abas, Botao, campoArea, Folha, Marca, TituloSecao, type Tom } from './ui';
 import { BaseTemasStj } from './BaseTemasStj';
 import { formatarUsd } from '../../shared/custos';
@@ -903,9 +902,12 @@ export const ResultadoAgenteView: React.FC<Props> = ({ dados, usuarioNome, onRes
                             </p>
                           )}
                           {v?.correcao && <p className="mt-0.5 text-[13px] text-atencao">Correção: {v.correcao}</p>}
-                          {v?.url_confirmacao_independente && (
+                          {v?.url_confirmacao_independente && !dominioOficial(v.url_confirmacao_independente) && (
+                            <p className="mt-0.5 break-all text-[12px] text-atencao">Confirmação indicada em endereço não oficial: {v.url_confirmacao_independente}</p>
+                          )}
+                          {v?.url_confirmacao_independente && dominioOficial(v.url_confirmacao_independente) && (
                             <a href={v.url_confirmacao_independente} target="_blank" rel="noopener noreferrer" className="mt-0.5 inline-flex items-center gap-1 text-[12px] text-toga underline-offset-2 hover:underline">
-                              Confirmação independente <ExternalLink className="size-3" />
+                              Confirmação independente ({new URL(v.url_confirmacao_independente).hostname}) <ExternalLink className="size-3" />
                             </a>
                           )}
                           <p className="mt-1 text-[12px] text-tinta-3">

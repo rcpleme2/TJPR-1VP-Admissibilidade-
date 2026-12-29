@@ -12,10 +12,12 @@ export interface Usuario {
   papel: Papel;
   ativo: boolean;
   senhaHash: string;
+  /** Sobe a cada saída da conta, para encerrar os tokens já emitidos. */
+  sessao?: number;
   criadoEm: string;
   atualizadoEm: string;
 }
-export type UsuarioPublico = Omit<Usuario, 'senhaHash'>;
+export type UsuarioPublico = Omit<Usuario, 'senhaHash' | 'sessao'>;
 
 export interface EntradaBaseNuvem extends EntradaBase {
   atualizadoPor: Autor;
@@ -95,6 +97,8 @@ export interface Store {
     listar(): Promise<Decisao[]>;
     obter(id: string): Promise<Decisao | null>;
     salvar(d: Decisao): Promise<void>;
+    /** Regrava só se a decisão ainda existe (uma restrição concorrente a remove do banco). */
+    atualizar(d: Decisao): Promise<boolean>;
     excluir(id: string): Promise<boolean>;
   };
   /** Documentos pequenos de configuração do sistema (ex.: chave geral cifrada e consumo do mês), com alteração atômica. */

@@ -19,6 +19,8 @@ interface Guardado {
 
 let usuario = '';
 const memoria = new Map<string, Guardado>();
+/** Exames cujo mapa pertence a outro registro que não o aberto: os nomes não são postos de volta. */
+const bloqueados = new Set<string>();
 let falhou = false;
 
 /** Cada pessoa só usa os mapas dos exames que ela mesma processou neste navegador. */
@@ -26,6 +28,7 @@ export function definirUsuarioDosMapas(id: string | undefined) {
   if ((id ?? '') === usuario) return;
   usuario = id ?? '';
   memoria.clear();
+  bloqueados.clear();
 }
 /** O navegador não conseguiu guardar algum mapa: os nomes somem quando a página fechar. */
 export const mapasNaoGuardados = () => falhou;
@@ -52,7 +55,7 @@ async function comLoja<T>(modo: IDBTransactionMode, fn: (s: IDBObjectStore) => I
 
 const chaveDe = (exame: string) => `${usuario}:${exame}`;
 /** Mapa já carregado (sem esperar o banco do navegador). */
-export const mapaCarregado = (exame: string): MapaExame | undefined => memoria.get(chaveDe(exame))?.mapa;
+export const mapaCarregado = (exame: string): MapaExame | undefined => (bloqueados.has(chaveDe(exame)) ? undefined : memoria.get(chaveDe(exame))?.mapa);
 
 export async function lerMapa(exame: string): Promise<MapaExame | undefined> {
   const k = chaveDe(exame);
@@ -60,11 +63,12 @@ export async function lerMapa(exame: string): Promise<MapaExame | undefined> {
     const g = await comLoja<Guardado | undefined>('readonly', (s) => s.get(k)).catch(() => undefined);
     if (g && !memoria.has(k)) memoria.set(k, g);
   }
-  return memoria.get(k)?.mapa;
+  return bloqueados.has(k) ? undefined : memoria.get(k)?.mapa;
 }
 
 export async function salvarMapa(exame: string, mapa: MapaExame, casoId?: string): Promise<void> {
   const k = chaveDe(exame);
+  if (bloqueados.has(k)) return; // não sobrescreve o mapa de outro registro
   const g: Guardado = { chave: k, usuario, casoId: casoId ?? memoria.get(k)?.casoId, em: Date.now(), mapa };
   memoria.set(k, g);
   try {
@@ -121,6 +125,14 @@ export async function daNuvem<T extends RegistroDados>(dados: T): Promise<T> {
 }
 
 export async function casoDaNuvem(c: Caso): Promise<Caso> {
+  // o exame é identificado por um campo do próprio registro: o mapa só vale para o registro a que foi ligado
+  if (ehAssistente(c.dados) && c.dados.anonimizacao) {
+    const k = chaveDe(c.dados.meta.geradoEm);
+    bloqueados.delete(k);
+    await lerMapa(c.dados.meta.geradoEm);
+    const ligado = memoria.get(k)?.casoId;
+    if (ligado && ligado !== c.id) bloqueados.add(k);
+  }
   const dados = await daNuvem(c.dados);
   // o mapa nasce antes do registro: aqui ele passa a saber de qual registro é
   if (ehAssistente(dados) && dados.anonimizacao) {

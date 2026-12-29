@@ -155,6 +155,12 @@ export function apagarDadosLocais() {
   }, undefined);
 }
 
+/** Ao entrar outra conta neste navegador: apaga chaves, preferências, instruções e prompts da anterior. */
+export function apagarDadosDaConta() {
+  apagarDadosLocais();
+  seguro(() => [K_INSTRUCOES, K_PROMPTS].forEach((k) => localStorage.removeItem(k)), undefined);
+}
+
 export const PROVEDORES_UI = PROVEDORES;
 
 // Prompts do assistente: só o que a pessoa alterou (o resto vem do padrão do sistema).

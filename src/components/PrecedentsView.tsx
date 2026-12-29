@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { ChevronDown, Download, ExternalLink, Plus, RefreshCw, Trash2, Upload } from 'lucide-react';
-import { criarCitacaoManual, resumoPrecedentes } from '../../shared/precedentes';
+import { criarCitacaoManual, resumoPrecedentes, linkOficial } from '../../shared/precedentes';
 import type { EntradaBase } from '../../shared/precedentesBase';
 import type { CitacaoPrecedente } from '../types/admissibility';
 import { exportarBase, importarBase } from '../lib/baseIO';
@@ -170,7 +170,7 @@ export const PrecedentsView: React.FC<Props> = ({ citacoes, baseCustom, onChange
                           </option>
                         ))}
                       </select>
-                      <a href={c.linkOficial} target="_blank" rel="noopener noreferrer" aria-label={`Abrir ${c.rotulo} no portal oficial`} title="Portal oficial" className="rounded-md p-2 text-tinta-3 hover:bg-papel hover:text-toga">
+                      <a href={linkOficial(c.tipo, c.tribunal, c.numero)} target="_blank" rel="noopener noreferrer" aria-label={`Abrir ${c.rotulo} no portal oficial`} title="Portal oficial" className="rounded-md p-2 text-tinta-3 hover:bg-papel hover:text-toga">
                         <ExternalLink className="size-4" />
                       </a>
                     </div>

@@ -28,6 +28,7 @@ import { EntradasPrazoSchema } from '../shared/schema';
 import { relatorioDivergencias, type RegistroParaRelatorio } from '../shared/divergencias';
 import { aplicarEdicao, EdicaoDecisaoSchema, exameCompleto, filtrarDecisoes, FiltroDecisoesSchema, indiceDecisoes, montarDecisao, type Decisao } from '../shared/decisoes';
 import { alteracoesDetalhadas } from '../shared/trilha';
+import { carimbarAssinaturas, conferirFontesOficiais } from './assinaturas';
 import { criarLimpeza, gravarPecas, identificadoresNasPecas, lerPecas, PecasSchema } from './pecas';
 import type { Store } from './store/types';
 
@@ -88,9 +89,14 @@ export function criarRotasCasos(store: Store, avisar: (e: Record<string, unknown
     return itens;
   };
   /** Ao concluir um registro do assistente, se a pessoa escolher, a decisão entra (ou é regerada) no banco, sem o nome das partes. */
-  const incluirNoBanco = async (caso: Caso, autor: Autor) => {
+  const incluirNoBanco = async (caso: Caso, autor: Autor, admin: boolean) => {
     if (caso.status !== 'concluido' || caso.acesso?.restrito || !ehAssistente(caso.dados) || !exameCompleto(caso.dados)) return;
+    // a decisão aprovada por outra pessoa não é sobrescrita (só ela, ou o administrador)
+    const atual = await store.decisoes.obter(caso.id);
+    if (atual && !admin && atual.aprovadoPor.id !== autor.id) return;
     await store.decisoes.salvar(montarDecisao(caso.id, caso.numeroProcesso, caso.dados, autor, new Date().toISOString()));
+    // restrição feita enquanto a decisão era gravada
+    if ((await store.casos.obter(caso.id))?.acesso?.restrito) await store.decisoes.excluir(caso.id);
     cacheDecisoes = null;
   };
 
@@ -140,8 +146,9 @@ export function criarRotasCasos(store: Store, avisar: (e: Record<string, unknown
 
   /** O registro, se existe e a pessoa pode abri-lo; senão responde 404 ou 403 e devolve null. */
   const casoPermitido = async (req: Request, res: Response): Promise<Caso | null> => {
-    const c = await store.casos.obter(req.params.id);
-    if (!c) {
+    // um id com "/" (%2F na URL) abriria um subdocumento, sem a restrição de acesso do registro
+    const c = /^[\w-]{1,128}$/.test(req.params.id) ? await store.casos.obter(req.params.id) : null;
+    if (!c || c.id !== req.params.id) {
       res.status(404).json({ error: 'Registro não encontrado.' });
       return null;
     }
@@ -175,10 +182,11 @@ export function criarRotasCasos(store: Store, avisar: (e: Record<string, unknown
   casos.post('/', async (req, res) => {
     const corpo = validar(req.body, RegistroNovoSchema, res);
     if (!corpo) return;
-    const dados = canonizar(corpo.dados, await baseCompartilhada());
+    const autor = autorDe(req);
+    const conferidos = await conferirFontesOficiais(carimbarAssinaturas(corpo.dados, undefined, autor));
+    const dados = canonizar(conferidos, await baseCompartilhada());
     if (JSON.stringify(dados).length > MAX_BYTES_REGISTRO) return res.status(413).json({ error: 'Registro grande demais.' });
     const agora = new Date().toISOString();
-    const autor = autorDe(req);
     const caso: Caso = {
       id: crypto.randomUUID(),
       numeroProcesso: numeroDe(dados),
@@ -198,7 +206,7 @@ export function criarRotasCasos(store: Store, avisar: (e: Record<string, unknown
     for (let n = 2; !r.ok && corpo.outroRecurso && n <= 20; n++) r = await store.casos.criar({ ...caso, recurso: n });
     if (!r.ok) return duplicado(req, res, r.existente, 'Já existe um registro para este número de processo.');
     cacheResumos = null;
-    if (corpo.incluirNoBanco) await incluirNoBanco(r.caso, autor);
+    if (corpo.incluirNoBanco) await incluirNoBanco(r.caso, autor, req.usuario!.papel === 'admin');
     res.status(201).json({ caso: r.caso });
   });
 
@@ -217,9 +225,10 @@ export function criarRotasCasos(store: Store, avisar: (e: Record<string, unknown
     if (!c) return;
     if (req.usuario!.papel !== 'admin' && c.criadoPor.id !== req.usuario!.id) return res.status(403).json({ error: 'Só o autor do registro ou um administrador muda quem pode abri-lo.' });
     const acesso = { restrito: p.data.restrito, autorizados: p.data.restrito ? [...new Set(p.data.autorizados)] : [] };
+    // restringe primeiro, para uma conclusão simultânea não devolver a decisão ao banco
+    await store.casos.definirAcesso(c.id, acesso);
     // o banco de decisões é aberto a todos: a decisão de um registro restrito sai dele
     if (acesso.restrito && (await store.decisoes.excluir(c.id))) cacheDecisoes = null;
-    await store.casos.definirAcesso(c.id, acesso);
     cacheResumos = null;
     await store.casos.registrarAcesso(c.id, { por: autorDe(req), em: new Date().toISOString(), acao: acesso.restrito ? 'restringiu' : 'liberou' });
     res.json({ acesso });
@@ -235,11 +244,14 @@ export function criarRotasCasos(store: Store, avisar: (e: Record<string, unknown
   casos.put('/:id', async (req, res) => {
     const corpo = validar(req.body, RegistroAtualizacaoSchema, res);
     if (!corpo) return;
-    const base = await baseCompartilhada();
-    const dados = canonizar(corpo.dados, base);
-    if (JSON.stringify(dados).length > MAX_BYTES_REGISTRO) return res.status(413).json({ error: 'Registro grande demais.' });
     const autor = autorDe(req);
-    if (!(await casoPermitido(req, res))) return;
+    const gravado = await casoPermitido(req, res);
+    if (!gravado) return;
+    const base = await baseCompartilhada();
+    // as assinaturas comparam com a versão gravada: a atualização só vale se ela ainda for a mesma (baseVersao)
+    const conferidos = await conferirFontesOficiais(carimbarAssinaturas(corpo.dados, gravado.dados, autor));
+    const dados = canonizar(conferidos, base);
+    if (JSON.stringify(dados).length > MAX_BYTES_REGISTRO) return res.status(413).json({ error: 'Registro grande demais.' });
 
     let concluiu = false;
     const r = await store.casos.atualizar(req.params.id, corpo.baseVersao, (atual) => {
@@ -259,7 +271,7 @@ export function criarRotasCasos(store: Store, avisar: (e: Record<string, unknown
     });
     if (r.ok) {
       cacheResumos = null;
-      if (concluiu && corpo.incluirNoBanco) await incluirNoBanco(r.caso, autor);
+      if (concluiu && corpo.incluirNoBanco) await incluirNoBanco(r.caso, autor, req.usuario!.papel === 'admin');
       return res.json({ caso: r.caso });
     }
     if (r.motivo === 'nao_encontrado') return res.status(404).json({ error: 'Registro não encontrado.' });
@@ -300,6 +312,7 @@ export function criarRotasCasos(store: Store, avisar: (e: Record<string, unknown
   casos.get('/:id/pecas', async (req, res) => {
     const c = await casoPermitido(req, res);
     if (!c) return;
+    registrarConsulta(c.id, autorDe(req));
     limpar();
     const g = await lerPecas(store, c.id);
     res.json(g ?? { pecas: null });
@@ -307,6 +320,7 @@ export function criarRotasCasos(store: Store, avisar: (e: Record<string, unknown
 
   casos.get('/:id/historico', async (req, res) => {
     if (!(await casoPermitido(req, res))) return;
+    registrarConsulta(req.params.id, autorDe(req));
     res.json({ historico: await store.casos.historico(req.params.id) });
   });
 
@@ -314,6 +328,7 @@ export function criarRotasCasos(store: Store, avisar: (e: Record<string, unknown
     if (!(await casoPermitido(req, res))) return;
     const d = await store.casos.versao(req.params.id, Number(req.params.versao));
     if (!d) return res.status(404).json({ error: 'Versão não encontrada.' });
+    registrarConsulta(req.params.id, autorDe(req));
     res.json({ dados: d });
   });
 
@@ -395,7 +410,7 @@ export function criarRotasCasos(store: Store, avisar: (e: Record<string, unknown
     if (!d) return res.status(404).json({ error: 'Decisão não encontrada.' });
     if (req.usuario!.papel !== 'admin' && d.aprovadoPor.id !== req.usuario!.id) return res.status(403).json({ error: 'Só quem aprovou a decisão ou um administrador pode editá-la.' });
     const nova = aplicarEdicao(d, e.data, autorDe(req), new Date().toISOString());
-    await store.decisoes.salvar(nova);
+    if (!(await store.decisoes.atualizar(nova))) return res.status(404).json({ error: 'Decisão não encontrada.' });
     cacheDecisoes = null;
     res.json({ decisao: nova });
   });

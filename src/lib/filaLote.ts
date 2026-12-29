@@ -61,7 +61,21 @@ const soDoProcesso = (e: unknown) => {
   return (x.status === 400 && !x.codigo) || x.status === 413;
 };
 
-export function criarFila(s: ServicosFila) {
+export function criarFila(servicos: ServicosFila) {
+  // encerrada (a pessoa saiu): nada mais é enviado nem gravado, nem por uma passada já em curso
+  let parada = false;
+  const seAtiva = <A extends unknown[], R>(f: (...a: A) => R) => (...a: A): R => {
+    if (parada) throw Object.assign(new Error('A fila foi encerrada.'), { status: 401 });
+    return f(...a);
+  };
+  const s: ServicosFila = {
+    ...servicos,
+    enviar: seAtiva((...a: Parameters<ServicosFila['enviar']>) => servicos.enviar(...a)),
+    consultar: seAtiva((...a: Parameters<ServicosFila['consultar']>) => servicos.consultar(...a)),
+    criarCaso: seAtiva((...a: Parameters<ServicosFila['criarCaso']>) => servicos.criarCaso(...a)),
+    atualizarCaso: seAtiva((...a: Parameters<ServicosFila['atualizarCaso']>) => servicos.atualizarCaso(...a)),
+    gravar: (v) => void (parada || servicos.gravar(v)),
+  };
   const pecas = new Map<string, UploadedFileItem[]>();
   const ouvintes = new Set<() => void>();
   let rodando = false;
@@ -222,7 +236,7 @@ export function criarFila(s: ServicosFila) {
 
   /** Consulta os lotes e faz os envios que faltam. Só uma aba por vez trabalha na fila. */
   async function rodar() {
-    if (rodando) return;
+    if (rodando || parada) return;
     rodando = true;
     try {
       const travas = globalThis.navigator?.locks;
@@ -245,6 +259,8 @@ export function criarFila(s: ServicosFila) {
       ouvintes.forEach((f) => f());
     },
     rodar,
+    ligar: () => void (parada = false),
+    parar: () => void (parada = true),
     pecas: (id: string) => pecas.get(id),
     incluir(novos: Array<{ chave: string; numero: string; nome: string; files: UploadedFileItem[] }>, restrito: boolean) {
       const processos = novos.map(({ chave, numero, nome, files }): ProcessoNaFila => {

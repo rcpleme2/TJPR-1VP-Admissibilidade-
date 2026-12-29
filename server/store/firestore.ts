@@ -48,6 +48,9 @@ export async function criarStoreFirestore(projectId?: string): Promise<Store> {
   const PARTE = 900 * 1024;
   const apagarPecas = async (ref: FirebaseFirestore.DocumentReference) => void (await db.recursiveDelete(ref));
 
+  /** `doc()` aceita caminhos: um id com "/" abriria um subdocumento (ex.: o histórico de um registro restrito). */
+  const idValido = (id: string) => /^[\w-]{1,128}$/.test(id);
+
   return {
     usuarios: {
       async contar() {
@@ -100,6 +103,7 @@ export async function criarStoreFirestore(projectId?: string): Promise<Store> {
         return [...todos.values()].filter((c) => casoDaPessoa(c, id)).sort((a, b) => b.atualizadoEm.localeCompare(a.atualizadoEm));
       },
       async obter(id) {
+        if (!idValido(id)) return null;
         const d = await db.collection('casos').doc(id).get();
         return d.exists ? paraCaso(d.data()!) : null;
       },
@@ -146,12 +150,20 @@ export async function criarStoreFirestore(projectId?: string): Promise<Store> {
         });
       },
       async excluir(id) {
+        if (!idValido(id)) return false;
         const ref = db.collection('casos').doc(id);
         const d = await ref.get();
         if (!d.exists) return false;
         const num = d.data()!.numeroProcesso ? chaveUnica(d.data() as CasoResumo) : '';
         await db.recursiveDelete(ref);
-        if (num) await db.collection('numeros').doc(num).delete();
+        // só libera o número se ele ainda aponta para este registro
+        if (num) {
+          const trava = db.collection('numeros').doc(num);
+          await db.runTransaction(async (tx) => {
+            const t = await tx.get(trava);
+            if (t.exists && t.data()!.casoId === id) tx.delete(trava);
+          });
+        }
         return true;
       },
       async historico(id) {
@@ -271,13 +283,23 @@ export async function criarStoreFirestore(projectId?: string): Promise<Store> {
         return q.docs.map((d) => JSON.parse(d.data().dadosJson) as Decisao);
       },
       async obter(id) {
+        if (!idValido(id)) return null;
         const d = await db.collection('decisoes').doc(id).get();
         return d.exists ? (JSON.parse(d.data()!.dadosJson) as Decisao) : null;
       },
       async salvar(d) {
         await db.collection('decisoes').doc(d.id).set({ id: d.id, aprovadoEm: d.aprovadoEm, dadosJson: JSON.stringify(d) });
       },
+      async atualizar(d) {
+        const ref = db.collection('decisoes').doc(d.id);
+        return db.runTransaction(async (tx) => {
+          if (!(await tx.get(ref)).exists) return false;
+          tx.set(ref, { id: d.id, aprovadoEm: d.aprovadoEm, dadosJson: JSON.stringify(d) });
+          return true;
+        });
+      },
       async excluir(id) {
+        if (!idValido(id)) return false;
         const ref = db.collection('decisoes').doc(id);
         if (!(await ref.get()).exists) return false;
         await ref.delete();

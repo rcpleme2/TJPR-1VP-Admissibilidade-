@@ -39,16 +39,13 @@ describe('senhas e sessões', () => {
     expect(lerSessao(t, Date.now() + 401 * 86_400_000)).toBeNull();
     expect(lerSessao(undefined)).toBeNull();
   });
-  it('lê todos os cookies de sessão (um antigo não bloqueia o novo) e aceita o formato anterior', () => {
+  it('lê todos os cookies de sessão (um antigo não bloqueia o novo) e recusa o formato sem selo da senha', () => {
     const novo = criarSessao('u1', 'hash-1');
     expect(lerCookies(`tema=x; sid=velho.123.abc; sid=${novo}`, 'sid')).toEqual(['velho.123.abc', novo]);
     expect(lerCookies(undefined, 'sid')).toEqual([]);
     const corpo = `u1.${Math.floor(Date.now() / 1000) + 3600}`;
     const antigo = `${corpo}.${crypto.createHmac('sha256', process.env.SESSION_SECRET!).update(corpo).digest('base64url')}`;
-    const s = lerSessao(antigo)!;
-    expect(s.uid).toBe('u1');
-    expect(sessaoConfere(s, { senhaHash: 'qualquer' })).toBe(true);
-    expect(sessaoParaRenovar(s)).toBe(true);
+    expect(lerSessao(antigo)).toBeNull();
   });
   it('sessão persistente: vale meses, renova com o uso e cai com a troca de senha', () => {
     const agora = Date.now();
@@ -56,6 +53,7 @@ describe('senhas e sessões', () => {
     expect(s.uid).toBe('u1');
     expect(sessaoConfere(s, { senhaHash: 'hash-1' })).toBe(true);
     expect(sessaoConfere(s, { senhaHash: 'hash-2' })).toBe(false);
+    expect(sessaoConfere(s, { senhaHash: 'hash-1', sessao: 1 })).toBe(false); // saiu da conta
     const nova = lerSessao(criarSessao('u1', 'hash-1', agora), agora)!;
     expect(sessaoParaRenovar(nova, agora + 3600_000)).toBe(false);
     expect(sessaoParaRenovar(nova, agora + 2 * 86_400_000)).toBe(true);
